@@ -295,6 +295,59 @@ def is_o_series_model(model_name: str) -> bool:
     # O-series models start with 'o' (not to be confused with gpt-4o which starts with 'gpt')
     return name.startswith("o") and not name.startswith("gpt")
 
+# Claude model names: family and version, e.g. ``claude-opus-5-5``, ``us.anthropic.claude-sonnet-4-6``,
+# ``claude-sonnet-4-20250514`` (version 4, the date is not a minor version).
+_CLAUDE_VERSION_RE = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)")
+
+
+def _claude_version(model: str) -> tuple[str, int, int] | None:
+    """(family, major, minor) for a Claude model id (any provider prefix), else None."""
+    m = _CLAUDE_VERSION_RE.search((model or "").lower())
+    if not m:
+        return None
+    return m.group(1), int(m.group(2)), int(m.group(3) or 0)
+
+
+def claude_rejects_sampling_params(model: str) -> bool:
+    """True for Claude models that refuse ``temperature``/``top_p``/``top_k`` with a 400: the 5.x
+    family (Opus/Fable/Mythos refuse them outright, Sonnet/Haiku 5.5 any non-default value) and
+    Opus 4.7/4.8. LiteLLM still lists ``temperature`` as supported for them, so ``drop_params``
+    does not remove it: callers must leave it out."""
+    version = _claude_version(model)
+    if version is None:
+        return False
+    family, major, minor = version
+    return major >= 5 or (family == "opus" and major == 4 and minor in (7, 8))
+
+
+def claude_uses_adaptive_thinking(model: str) -> bool:
+    """True for Claude 4.6 and later, which take ``thinking={"type": "adaptive"}``. A fixed
+    ``budget_tokens`` budget is refused (400) from Opus 4.7 / the 5.x family on."""
+    version = _claude_version(model)
+    if version is None:
+        return False
+    _family, major, minor = version
+    return major >= 5 or (major == 4 and minor >= 6)
+
+
+def reasoning_thinking_param(model: str) -> Dict[str, Any]:
+    """The ``thinking`` parameter for a reasoning model: adaptive for Claude 4.6+, otherwise the
+    fixed 4096-token budget used so far (LiteLLM maps it for other providers' reasoning models)."""
+    if claude_uses_adaptive_thinking(model):
+        return {"type": "adaptive"}
+    return {"type": "enabled", "budget_tokens": 4096}
+
+
+def sampling_params(model: str, *, thinking: Optional[Dict] = None) -> Dict[str, Any]:
+    """``{"temperature": ...}`` for the request, or ``{}`` for models that refuse sampling params."""
+    if claude_rejects_sampling_params(model):
+        return {}
+    if thinking is not None:
+        # Anthropic requires temperature=1 when extended thinking is enabled
+        return {"temperature": 1.0}
+    return {"temperature": get_temperature(model)}
+
+
 def get_temperature(model: str) -> float:
     """
     Get the temperature setting for a given model.
@@ -364,16 +417,12 @@ async def _litellm_acompletion_with_retry(
     are injected via add_aws_params / add_gcp_params / add_azure_params using
     analytiq_client so each retry always gets fresh credentials.
     """
-    temperature = get_temperature(model)
-    if thinking is not None:
-        # Anthropic requires temperature=1 when extended thinking is enabled
-        temperature = 1.0
     messages_to_send = _apply_prompt_caching(model, messages, tools=tools) if use_prompt_caching else messages
     params = {
         "model": model,
         "messages": messages_to_send,
         "api_key": api_key,
-        "temperature": temperature,
+        **sampling_params(model, thinking=thinking),
         "response_format": response_format,
         # litellm's timeout kwarg (overall request timeout in seconds)
         "timeout": LLM_REQUEST_TIMEOUT_SECS,
@@ -448,15 +497,12 @@ async def agent_completion_stream(
     then ("message", message_like) with accumulated content and tool_calls, then ("usage", usage_like) if present.
     Caller must record SPU using the usage object when present.
     """
-    temperature = get_temperature(model)
-    if thinking is not None:
-        temperature = 1.0
     messages_to_send = _apply_prompt_caching(model, messages, tools=tools)
     params: Dict[str, Any] = {
         "model": model,
         "messages": messages_to_send,
         "api_key": api_key,
-        "temperature": temperature,
+        **sampling_params(model, thinking=thinking),
         "response_format": response_format,
         "stream": True,
         "stream_options": {"include_usage": True},
@@ -1729,7 +1775,9 @@ async def run_llm_chat(
         params = {
             "model": request.model,
             "messages": messages,
-            "temperature": request.temperature,
+            # The model's default temperature (request.temperature has never been applied), or
+            # none at all for models that refuse sampling params.
+            **sampling_params(request.model),
         }
         
         if request.max_tokens:
@@ -1764,7 +1812,6 @@ async def run_llm_chat(
             # Streaming response
             async def generate_stream():
                 try:
-                    params["temperature"] = get_temperature(params["model"])
                     async with ad.llm.llm_concurrency(request.model):
                         response = await litellm.acompletion(**params, stream=True)
                         async for chunk in response:
@@ -1784,7 +1831,6 @@ async def run_llm_chat(
             )
         else:
             # Non-streaming response
-            params["temperature"] = get_temperature(params["model"])
             async with ad.llm.llm_concurrency(request.model):
                 response = await litellm.acompletion(**params)
             

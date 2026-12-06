@@ -1,0 +1,97 @@
+"""Claude 5.x models (Anthropic direct and Bedrock): configured, known to LiteLLM, and called
+without the parameters they refuse (``temperature`` and fixed thinking budgets)."""
+
+import os
+from unittest.mock import AsyncMock, patch
+
+import litellm
+import pytest
+
+import analytiq_data as ad
+from analytiq_data.llm.llm import (
+    _litellm_acompletion_with_retry,
+    claude_rejects_sampling_params,
+    claude_uses_adaptive_thinking,
+    reasoning_thinking_param,
+    sampling_params,
+)
+
+assert os.environ["ENV"] == "pytest"
+
+NEW_ANTHROPIC = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]
+NEW_BEDROCK = [f"us.anthropic.{m}" for m in NEW_ANTHROPIC]
+
+
+@pytest.mark.parametrize("provider,models", [("anthropic", NEW_ANTHROPIC), ("bedrock", NEW_BEDROCK)])
+def test_new_claude_models_are_available_enabled_and_known_to_litellm(provider, models):
+    config = ad.llm.get_llm_providers()[provider]
+    known = set(litellm.models_by_provider[config["litellm_provider"]])
+    for model in models:
+        assert model in config["litellm_models_available"]
+        assert model in config["litellm_models_enabled"]
+        assert model in known, f"{model} would be dropped at startup: LiteLLM does not list it"
+
+
+@pytest.mark.parametrize(
+    "model,rejects,adaptive",
+    [
+        ("claude-opus-5-5", True, True),
+        ("claude-sonnet-5-5", True, True),
+        ("claude-haiku-5-5", True, True),
+        ("claude-fable-5-2", True, True),
+        ("us.anthropic.claude-opus-5-5", True, True),
+        ("us.anthropic.claude-fable-5-2", True, True),
+        ("claude-opus-4-8", True, True),
+        ("claude-opus-4-7", True, True),
+        ("claude-opus-4-6", False, True),
+        ("us.anthropic.claude-sonnet-4-6", False, True),
+        ("us.anthropic.claude-opus-4-6-v1", False, True),
+        ("claude-sonnet-4-5-20250929", False, False),
+        ("claude-sonnet-4-20250514", False, False),  # the date is not a minor version
+        ("claude-opus-4-1-20250805", False, False),
+        ("us.anthropic.claude-haiku-4-5-20251001-v1:0", False, False),
+        ("gpt-5.2", False, False),
+        ("gemini/gemini-3.5-flash", False, False),
+    ],
+)
+def test_claude_version_rules(model, rejects, adaptive):
+    assert claude_rejects_sampling_params(model) is rejects
+    assert claude_uses_adaptive_thinking(model) is adaptive
+    expected_thinking = {"type": "adaptive"} if adaptive else {"type": "enabled", "budget_tokens": 4096}
+    assert reasoning_thinking_param(model) == expected_thinking
+
+
+def test_sampling_params():
+    assert sampling_params("claude-opus-5-5") == {}
+    assert sampling_params("claude-opus-5-5", thinking={"type": "adaptive"}) == {}
+    assert sampling_params("claude-sonnet-4-6") == {"temperature": 0.1}
+    assert sampling_params("claude-sonnet-4-6", thinking={"type": "adaptive"}) == {"temperature": 1.0}
+    assert sampling_params("gemini/gemini-3.5-flash") == {"temperature": 1.0}
+
+
+async def _call(model: str, **kw) -> dict:
+    with patch("analytiq_data.llm.llm.litellm.acompletion", new_callable=AsyncMock) as acompletion, patch(
+        "analytiq_data.llm.llm.add_aws_params", new_callable=AsyncMock, create=True
+    ), patch("analytiq_data.llm.llm_aws.add_aws_params", new_callable=AsyncMock):
+        acompletion.return_value = object()
+        await _litellm_acompletion_with_retry(
+            None, model=model, messages=[{"role": "user", "content": "hi"}], api_key="k", **kw
+        )
+    return acompletion.call_args.kwargs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", NEW_ANTHROPIC + NEW_BEDROCK)
+async def test_new_models_are_called_without_temperature(test_db, model):
+    params = await _call(model, thinking=reasoning_thinking_param(model))
+    assert "temperature" not in params
+    assert params["thinking"] == {"type": "adaptive"}
+
+
+@pytest.mark.asyncio
+async def test_older_claude_keeps_temperature_and_budget(test_db):
+    params = await _call("claude-sonnet-4-20250514", thinking=reasoning_thinking_param("claude-sonnet-4-20250514"))
+    assert params["temperature"] == 1.0  # thinking on: Anthropic requires temperature 1
+    assert params["thinking"] == {"type": "enabled", "budget_tokens": 4096}
+    params = await _call("claude-sonnet-4-20250514")
+    assert params["temperature"] == 0.1

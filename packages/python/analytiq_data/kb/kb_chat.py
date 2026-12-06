@@ -9,7 +9,7 @@ import litellm
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
-from analytiq_data.llm.llm import _litellm_acompletion_with_retry, get_temperature
+from analytiq_data.llm.llm import _litellm_acompletion_with_retry, sampling_params
 from analytiq_data.payments.exceptions import SPUCreditException
 
 logger = logging.getLogger(__name__)
@@ -184,7 +184,7 @@ async def run_kb_chat(
                         "model": request.model,
                         "messages": messages,
                         "api_key": api_key,
-                        "temperature": get_temperature(request.model),
+                        **sampling_params(request.model),
                         "tools": tools,
                         "tool_choice": "auto",
                         "stream": False  # Non-streaming for proper tool call handling

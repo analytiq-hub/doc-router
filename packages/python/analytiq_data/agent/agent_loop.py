@@ -381,7 +381,7 @@ async def run_agent_turn(
         thinking_param = None
         if getattr(litellm, "supports_reasoning", None) and litellm.supports_reasoning(model=model):
             if _should_use_thinking_param(llm_messages):
-                thinking_param = {"type": "enabled", "budget_tokens": 4096}
+                thinking_param = ad.llm.reasoning_thinking_param(model)
 
         if stream_handler:
             # Phase 2: true LLM streaming — stream content/thinking deltas with round_index, then thinking_done, assistant_text_done, done
@@ -567,7 +567,7 @@ async def run_agent_approve(
     thinking_param = None
     if getattr(litellm, "supports_reasoning", None) and litellm.supports_reasoning(model=model):
         if _should_use_thinking_param(llm_messages):
-            thinking_param = {"type": "enabled", "budget_tokens": 4096}
+            thinking_param = ad.llm.reasoning_thinking_param(model)
 
     response = await ad.llm.agent_completion(
         analytiq_client,
@@ -644,7 +644,7 @@ async def run_agent_approve(
     thinking_param = None
     if getattr(litellm, "supports_reasoning", None) and litellm.supports_reasoning(model=model):
         if _should_use_thinking_param(llm_messages):
-            thinking_param = {"type": "enabled", "budget_tokens": 4096}
+            thinking_param = ad.llm.reasoning_thinking_param(model)
 
     response = await ad.llm.agent_completion(
         analytiq_client,
