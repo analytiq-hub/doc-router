@@ -205,6 +205,15 @@ call internal addresses, and password guessing is throttled.
 
 ## Phase 0b: dependency vulnerabilities (Dependabot)
 
+**Status (2026-12-06): done on `security/phase0`** except the image scan (step 6). Python: Pillow 13,
+certifi, litellm 1.112.2, dnspython, pyasn1, filelock, opentelemetry-api. LiteLLM ≥ 1.100 needs
+boto3 ≥ 1.43, which `aioboto3` (latest 15.5.0) cannot use, so **`aioboto3` was replaced by
+`aiobotocore` 3.10 directly** (`ServiceSession` in `aws_client.py`). npm: non-breaking `audit fix`
+in frontend, sdk, mcp, tests-ui; sdk / mcp / tests-ui have **no runtime alerts** (only Jest-internal
+`glob` / `minimatch`, dev-only). **Left:** `i18next` (moderate) and `quill` (low, no fix) are pinned
+by `formiojs` 4; they go away with a migration to `@formio/js` 5 (follow-up). `.github/dependabot.yml`
+added (weekly grouped updates). The Vertex `LITELLM_MODEL_PATCHES` are still needed with 1.112.
+
 AWS scans published AMIs (and the container images baked into them) for known vulnerabilities and
 asks for a fixed AMI by a deadline. Clearing the open Dependabot alerts **before the first
 submission** avoids an immediate rescan finding. As of 2026-12-06 the default branch has **97 open
