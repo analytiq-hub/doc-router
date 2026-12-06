@@ -124,7 +124,8 @@ export default function SigninPage() {
                   </Field>
                 ) : null}
                 <Field>
-                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  {/* Sign-in accepts any account name, not only emails (e.g. the AMI's bootstrap `admin`). */}
+                  <FieldLabel htmlFor="email">{isLoginMode ? 'Email or username' : 'Email'}</FieldLabel>
                   <Input
                     id="email"
                     name="email"
