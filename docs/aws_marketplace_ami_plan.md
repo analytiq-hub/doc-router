@@ -8,8 +8,9 @@ stack on a single instance, without disturbing any other way DocRouter is instal
 **Code changes outside it:** Phase 0 (security fixes, all installs) and Phase 1 (optional email,
 password change for the bootstrap admin, opt-in). All of them also benefit on-prem installs.
 
-**Implementation order:** **Phase 0 (security fixes — first, blocks everything else)** → Phase 1
-(email optional + forced admin password change) → Phase 2 (first-boot secrets, HTTPS, compose
+**Implementation order:** **Phase 0 (security fixes — first, blocks everything else)** →
+Phase 0b (dependency vulnerabilities, before the first AMI build) → Phase 1
+(email optional + bootstrap admin password change) → Phase 2 (first-boot secrets, HTTPS, compose
 overlay, upgrade/backup scripts) → Phase 3 (Packer pipeline) → Phase 4 (test + Marketplace
 submission) →
 Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (container / Helm listing).
@@ -201,6 +202,66 @@ call internal addresses, and password guessing is throttled.
 
 ---
 
+## Phase 0b: dependency vulnerabilities (Dependabot)
+
+AWS scans published AMIs (and the container images baked into them) for known vulnerabilities and
+asks for a fixed AMI by a deadline. Clearing the open Dependabot alerts **before the first
+submission** avoids an immediate rescan finding. As of 2026-12-06 the default branch has **97 open
+alerts: 6 critical, 42 high, 40 medium, 9 low**.
+
+### Alerts by package (open, 2026-12-06)
+
+| Priority | Ecosystem / manifest | Package (current → fixed) | Alerts | Ships in the AMI? |
+|---|---|---|---|---|
+| **P1 critical** | pip `packages/python/requirements.txt` | **Pillow 12.3.0 → ≥ 13.0.0** (heap overflows in TIFF/FPX decoding, bundled libopenjp2) | 43 | Yes (backend image) |
+| **P1 critical** | pip | **certifi 2026.1.4 → ≥ 2026.10.18** (compromised emSign intermediates) | 1 | Yes |
+| **P1 high** | pip | **litellm 1.97.0 → ≥ 1.100.4** (proxy-admin privilege escalation; we do not run the proxy, but the scanner flags the version) | 1 | Yes |
+| **P1 high** | pip | dnspython 2.8.0 → ≥ 2.9.2; pyasn1 0.6.4 → ≥ 0.6.5 (CPU/memory DoS) | 6 | Yes |
+| **P2 high** | npm `frontend/package-lock.json` | dompurify → ≥ 3.5.0 (sanitizer bypasses: XSS); follow-redirects → ≥ 1.16.2 | 8 | Yes (frontend bundle) |
+| **P2 high** | npm `sdk/package-lock.json` | follow-redirects → ≥ 1.16.2 | 1 | Via the frontend bundle |
+| **P3 high/medium** | npm `mcp/package-lock.json` | body-parser, zod, hono, @hono/node-server, qs, ip-address, fast-uri, cross-spawn | 15 | No (separate MCP package) |
+| **P3 medium** | pip | filelock → ≥ 4.2.1; opentelemetry-api → ≥ 1.45.2 | 3 | Yes |
+| **P3 medium** | npm frontend | fast-uri, i18next → ≥ 26.3.4 | 5 | Yes |
+| **P4 dev-only** | npm frontend, sdk, mcp, tests-ui | cross-spawn (Windows-only), glob, minimatch, @vitest/mocker | 11 | No |
+| **Low, no fix** | npm frontend | quill (XSS via HTML export) | 1 | Yes |
+
+### Steps
+
+1. **Python (P1/P3)** — bump in `packages/python/requirements.txt`: Pillow 13, certifi, litellm,
+   dnspython, pyasn1, filelock, opentelemetry-api.
+   - **litellm**: go to the current release (1.112.x, not just ≥ 1.100.4). This also brings Gemini 4
+     on Vertex and newer model metadata. Re-run `tests/test_llm_new_models.py`: the
+     `LITELLM_MODEL_PATCHES` entries and the temperature / adaptive-thinking rules depend on LiteLLM's
+     model map, and newer releases may list the patched Vertex names themselves (then drop the
+     patches).
+   - **Pillow 13** is a major version: check the OCR / image paths (PDF rendering, image upload,
+     thumbnails) and the PyMuPDF / pdf2image interplay; run the OCR tests.
+2. **Frontend and SDK npm (P2/P3)** — `npm update` / targeted `npm install <pkg>@<fixed>` for
+   dompurify, follow-redirects, fast-uri, i18next; transitive-only packages via `overrides` in
+   `package.json` when the parent has not released a fix. Rebuild the SDK `dist/`; run frontend
+   typecheck, lint, vitest, and the SDK unit tests; click through document views that render
+   sanitized HTML (DOMPurify).
+3. **MCP server npm (P3)** — same in `packages/typescript/mcp`. Not part of the AMI, so it can follow.
+4. **Dev-only (P4)** — refresh lockfiles in frontend, sdk, mcp, tests-ui; no runtime impact.
+5. **quill (no fix)** — confirm whether the HTML-export path is reachable from user content; if not,
+   dismiss the alert with that reason, otherwise sanitize the exported HTML with DOMPurify.
+6. **Verify** — full Python suite, frontend and SDK tests, build the backend and frontend images,
+   then scan the images (e.g. `trivy image` or Amazon Inspector on the Packer build instance) so the
+   AMI starts clean. Confirm the Dependabot count on `main` drops to the expected residue.
+
+### Keep it clean afterwards
+
+- `.github/dependabot.yml`: weekly grouped updates for pip (`packages/python`) and npm (frontend,
+  sdk, mcp, tests-ui), security updates enabled, so fixes arrive as small PRs.
+- Before each AMI build (Phase 3), require zero open critical/high alerts on runtime dependencies,
+  and scan the built images; AWS's rescans then mostly find base-image (Ubuntu) issues, which a
+  rebuild picks up.
+
+**Done when:** no open critical or high alert on a runtime dependency that ships in the AMI, the
+remaining alerts are dev-only or dismissed with a reason, and the image scan is clean.
+
+---
+
 ## Context and constraints
 
 **Releases:**
@@ -273,7 +334,7 @@ Jenkins). The recording is a few years old; points marked *dated* have likely ch
 
 ---
 
-## Phase 1: application changes (email optional, forced admin password change)
+## Phase 1: application changes (email optional, bootstrap admin password change)
 
 ### 1a. Make email optional (SES / SMTP / none)
 
