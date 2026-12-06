@@ -212,6 +212,14 @@ LITELLM_MODEL_PATCHES: dict = {
 }
 
 
+# LiteLLM 1.97 prices these Vertex models (``model_cost`` has the ``vertex_ai/``-prefixed names) but
+# lists them under ``models_by_provider["vertex_ai"]`` only without the prefix (or not at all), so the
+# startup check would drop them. Register the prefixed names; pricing stays LiteLLM's (an existing
+# ``model_cost`` entry is never overwritten by ``patch_litellm_models``).
+for _vertex_model in ("vertex_ai/gemini-3.8-flash", "vertex_ai/gemini-4-carbon", "vertex_ai/gemini-4-neon"):
+    LITELLM_MODEL_PATCHES.setdefault(_vertex_model, {"litellm_provider": "vertex_ai", "mode": "chat"})
+
+
 def patch_litellm_models() -> None:
     """Patch litellm's model registry with models not yet in its built-in list."""
     for model_name, model_data in LITELLM_MODEL_PATCHES.items():
@@ -542,6 +550,9 @@ def get_llm_providers() -> dict:
                 "gemini/gemini-3.1-flash-lite",
                 "gemini/gemini-3.1-pro-preview",
                 "gemini/gemini-3.5-flash",
+                "gemini/gemini-3.8-flash",
+                "gemini/gemini-4-neon",
+                "gemini/gemini-4-carbon",
             ],
             "litellm_models_enabled": [
                 "gemini/gemini-2.5-flash", 
@@ -549,16 +560,25 @@ def get_llm_providers() -> dict:
                 "gemini/gemini-3.1-flash-lite",
                 "gemini/gemini-3.1-pro-preview",
                 "gemini/gemini-3.5-flash",
+                "gemini/gemini-3.8-flash",
+                "gemini/gemini-4-neon",
+                "gemini/gemini-4-carbon",
             ],
             "litellm_models_chat_agent": [
                 "gemini/gemini-3.1-flash-lite",
                 "gemini/gemini-3.1-pro-preview",
                 "gemini/gemini-3.5-flash",
+                "gemini/gemini-3.8-flash",
+                "gemini/gemini-4-neon",
+                "gemini/gemini-4-carbon",
             ],
             "litellm_models_ocr": [
                 "gemini/gemini-3.1-flash-lite",
                 "gemini/gemini-3.1-pro-preview",
                 "gemini/gemini-3.5-flash",
+                "gemini/gemini-3.8-flash",
+                "gemini/gemini-4-neon",
+                "gemini/gemini-4-carbon",
             ],
             "enabled": True,
             "token" : "",
@@ -596,6 +616,8 @@ def get_llm_providers() -> dict:
                 "gpt-4o-mini", 
                 "gpt-5.1",
                 "gpt-5.2",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
                 "text-embedding-3-small",
                 "text-embedding-3-large"
             ],
@@ -603,14 +625,20 @@ def get_llm_providers() -> dict:
                 "gpt-4o-mini", 
                 "gpt-5.1",
                 "gpt-5.2",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
                 "text-embedding-3-small",
                 "text-embedding-3-large"
             ],
             "litellm_models_chat_agent": [
-                "gpt-5.2"
+                "gpt-5.2",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
             ],
             "litellm_models_ocr": [
                 "gpt-5.2",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
             ],
             "enabled": True,
             "token" : "",
@@ -638,6 +666,9 @@ def get_llm_providers() -> dict:
                 "vertex_ai/gemini-3.1-flash-lite",
                 "vertex_ai/gemini-3.1-pro-preview",
                 "vertex_ai/gemini-3.5-flash",
+                "vertex_ai/gemini-3.8-flash",
+                "vertex_ai/gemini-4-neon",
+                "vertex_ai/gemini-4-carbon",
                 "vertex_ai/gemini-embedding-001",
             ],
             "litellm_models_enabled": [
@@ -646,17 +677,26 @@ def get_llm_providers() -> dict:
                 "vertex_ai/gemini-3.1-flash-lite",
                 "vertex_ai/gemini-3.1-pro-preview",
                 "vertex_ai/gemini-3.5-flash",
+                "vertex_ai/gemini-3.8-flash",
+                "vertex_ai/gemini-4-neon",
+                "vertex_ai/gemini-4-carbon",
                 "vertex_ai/gemini-embedding-001",
             ],
             "litellm_models_chat_agent": [
                 "vertex_ai/gemini-3.1-flash-lite",
                 "vertex_ai/gemini-3.1-pro-preview",
                 "vertex_ai/gemini-3.5-flash",
+                "vertex_ai/gemini-3.8-flash",
+                "vertex_ai/gemini-4-neon",
+                "vertex_ai/gemini-4-carbon",
             ],
             "litellm_models_ocr": [
                 "vertex_ai/gemini-3.1-flash-lite",
                 "vertex_ai/gemini-3.1-pro-preview",
                 "vertex_ai/gemini-3.5-flash",
+                "vertex_ai/gemini-3.8-flash",
+                "vertex_ai/gemini-4-neon",
+                "vertex_ai/gemini-4-carbon",
             ],
             "enabled": False,
             "token" : "",

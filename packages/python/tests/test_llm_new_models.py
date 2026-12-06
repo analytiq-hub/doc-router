@@ -1,5 +1,7 @@
-"""Claude 5.x models (Anthropic direct and Bedrock): configured, known to LiteLLM, and called
-without the parameters they refuse (``temperature`` and fixed thinking budgets)."""
+"""Newer LLM versions: Claude 5.x (Anthropic direct and Bedrock), OpenAI GPT-6.2, Gemini 4 / 3.8
+(Gemini API and Vertex AI). Each is configured, survives the startup check against LiteLLM's model
+lists, routes to the right provider and has pricing; Claude 5.x is called without the parameters it
+refuses (``temperature`` and fixed thinking budgets)."""
 
 import os
 from unittest.mock import AsyncMock, patch
@@ -95,3 +97,32 @@ async def test_older_claude_keeps_temperature_and_budget(test_db):
     assert params["thinking"] == {"type": "enabled", "budget_tokens": 4096}
     params = await _call("claude-sonnet-4-20250514")
     assert params["temperature"] == 0.1
+
+
+# --- OpenAI GPT-6.2 and Gemini 4 / 3.8 (Gemini API and Vertex AI) --------------------------------
+
+NEW_OTHER = {
+    "openai": (["gpt-6.2-sol", "gpt-6.2-astra"], "openai"),
+    "gemini": (["gemini/gemini-3.8-flash", "gemini/gemini-4-neon", "gemini/gemini-4-carbon"], "gemini"),
+    "vertex_ai": (["vertex_ai/gemini-3.8-flash", "vertex_ai/gemini-4-neon", "vertex_ai/gemini-4-carbon"], "vertex_ai"),
+}
+
+
+@pytest.mark.parametrize("provider", list(NEW_OTHER))
+def test_new_models_configured_survive_startup_and_route(provider):
+    models, expected_provider = NEW_OTHER[provider]
+    config = ad.llm.get_llm_providers()[provider]
+    known = set(litellm.models_by_provider[config["litellm_provider"]])
+    for model in models:
+        for key in ("litellm_models_available", "litellm_models_enabled", "litellm_models_chat_agent", "litellm_models_ocr"):
+            assert model in config[key], (model, key)
+        assert model in known, f"{model} would be dropped at startup"
+        assert ad.llm.get_llm_model_provider(model) == expected_provider
+        assert litellm.get_llm_provider(model)[1] == expected_provider
+        assert litellm.model_cost[model]["input_cost_per_token"] > 0  # SPU pricing available
+
+
+def test_vertex_patch_keeps_litellm_pricing():
+    """The startup patch only registers the name; LiteLLM's own price entry is kept."""
+    entry = litellm.model_cost["vertex_ai/gemini-4-carbon"]
+    assert entry.get("max_input_tokens") and entry["output_cost_per_token"] > 0
