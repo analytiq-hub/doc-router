@@ -1,10 +1,9 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aioboto3
 import pytest
 
-from analytiq_data.aws.aws_client import AsyncAWSClient
+from analytiq_data.aws.aws_client import AsyncAWSClient, ServiceSession, default_chain_session, static_key_session
 
 
 @pytest.mark.asyncio
@@ -62,9 +61,9 @@ async def test_refresh_assumed_role_credentials_force_path():
 
 
 @pytest.mark.asyncio
-async def test_refresh_credentials_keeps_same_aioboto3_session():
+async def test_refresh_credentials_keeps_same_service_session():
     client = AsyncAWSClient(MagicMock(env="test"), "us-east-1")
-    session = MagicMock(name="aioboto3_session")
+    session = MagicMock(name="service_session")
     client.session = session
     client.assumed_role_credentials = MagicMock()
     client._refresh_assumed_role_credentials = AsyncMock()
@@ -137,17 +136,30 @@ async def test_sts_client_creator_passes_source_keys_and_region():
 
 
 @pytest.mark.asyncio
-async def test_aioboto3_session_yields_async_client_context():
-    session = aioboto3.Session(
-        aws_access_key_id="key",
-        aws_secret_access_key="secret",
-        region_name="us-east-1",
-    )
+async def test_service_session_yields_async_client_context():
+    session = static_key_session("us-east-1", "key", "secret")
     cm = session.client("s3")
     assert hasattr(cm, "__aenter__")
     assert type(cm).__name__ == "ClientCreatorContext"
     async with cm as client:
         assert client is not None
+        assert client.meta.region_name == "us-east-1"
+        creds = client._get_credentials()
+        assert creds.access_key == "key" and creds.secret_key == "secret"
+
+
+@pytest.mark.asyncio
+async def test_service_session_region_can_be_overridden_per_client():
+    session = static_key_session("us-east-1", "key", "secret")
+    async with session.client("s3", region_name="eu-west-1") as client:
+        assert client.meta.region_name == "eu-west-1"
+
+
+def test_default_chain_session_has_no_static_credentials():
+    session = default_chain_session("us-west-2")
+    assert isinstance(session, ServiceSession)
+    assert session.region_name == "us-west-2"
+    assert session.aio_session.get_config_variable("region") == "us-west-2"
 
 
 @pytest.mark.asyncio
@@ -164,7 +176,7 @@ async def test_init_runs_assumed_role_setup():
 
     async def _setup_assumed_role_session():
         setup_calls.append(True)
-        client.session = MagicMock(name="aioboto3_session")
+        client.session = MagicMock(name="service_session")
 
     async def _bucket_name(_client):
         return "test-bucket"
@@ -272,7 +284,7 @@ async def test_setup_default_chain_session_verifies_identity():
     session = MagicMock()
     session.client.return_value = _sts_client_context(enter_result=sts_client)
 
-    with patch("analytiq_data.aws.aws_client.aioboto3.Session", return_value=session):
+    with patch("analytiq_data.aws.aws_client.default_chain_session", return_value=session):
         await client._setup_default_chain_session()
 
     assert client.session is session
@@ -289,7 +301,7 @@ async def test_setup_default_chain_session_raises_troubleshootable_error():
         enter_error=Exception("Unable to locate credentials")
     )
 
-    with patch("analytiq_data.aws.aws_client.aioboto3.Session", return_value=session):
+    with patch("analytiq_data.aws.aws_client.default_chain_session", return_value=session):
         with pytest.raises(Exception) as exc_info:
             await client._setup_default_chain_session()
 

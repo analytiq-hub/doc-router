@@ -1,6 +1,5 @@
 import boto3
 import botocore
-import aioboto3
 import aiobotocore.session
 from aiobotocore.credentials import (
     AioAssumeRoleCredentialFetcher,
@@ -19,11 +18,39 @@ import analytiq_data as ad
 
 logger = logging.getLogger(__name__)
 
-# One initialized AsyncAWSClient per (env, region) per process — avoids aioboto3/aiohttp
+# One initialized AsyncAWSClient per (env, region) per process — avoids aiobotocore/aiohttp
 # session churn when many flow OCR items run Textract in parallel.
 # Init locks are retained for the process lifetime (few distinct env/region keys).
 _async_aws_clients: dict[tuple[str, str], "AsyncAWSClient"] = {}
 _async_aws_client_init_locks: dict[tuple[str, str], asyncio.Lock] = {}
+
+class ServiceSession:
+    """Opens async AWS service clients: ``client(name, **kwargs)`` returns an async context
+    manager, as ``aioboto3.Session`` did. A thin wrapper over ``aiobotocore``'s ``AioSession``
+    (aioboto3 pinned an aiobotocore/botocore too old for current LiteLLM)."""
+
+    def __init__(self, aio_session: aiobotocore.session.AioSession, region_name: str):
+        self.aio_session = aio_session
+        self.region_name = region_name
+
+    def client(self, service_name: str, **kwargs):
+        kwargs.setdefault("region_name", self.region_name)
+        return self.aio_session.create_client(service_name, **kwargs)
+
+
+def static_key_session(region_name: str, access_key_id: str, secret_access_key: str) -> ServiceSession:
+    aio_session = aiobotocore.session.AioSession()
+    aio_session.set_config_variable("region", region_name)
+    aio_session.set_credentials(access_key_id, secret_access_key)
+    return ServiceSession(aio_session, region_name)
+
+
+def default_chain_session(region_name: str) -> ServiceSession:
+    """The botocore default credential chain: env vars, ~/.aws, EC2/ECS instance profile."""
+    aio_session = aiobotocore.session.AioSession()
+    aio_session.set_config_variable("region", region_name)
+    return ServiceSession(aio_session, region_name)
+
 
 async def get_s3_bucket_name(analytiq_client) -> str:
     """
@@ -155,7 +182,7 @@ class AsyncAWSClient:
     - Track A (config keys): ``aws_access_key_id`` / ``aws_secret_access_key`` from cloud
       config — static, used by Bedrock via litellm. Never rotated by assume-role refresh.
     - Track B (assumed role): ``AioDeferredRefreshableCredentials`` on a stable
-      ``aioboto3.Session`` — used by ``client()`` for service API calls.
+      ``ServiceSession`` (aiobotocore) — used by ``client()`` for service API calls.
 
     When no static keys are configured, both tracks fall back to the boto3 default
     credential chain (env vars, shared config, EC2/ECS instance profile) — the
@@ -197,10 +224,8 @@ class AsyncAWSClient:
         except Exception as e:
             logger.error(f"AWS role assumption failed: {e}")
             logger.info("Async AWS client falling back to basic AWS credentials")
-            self.session = aioboto3.Session(
-                aws_access_key_id=self.aws_access_key_id,
-                aws_secret_access_key=self.aws_secret_access_key,
-                region_name=self.region_name,
+            self.session = static_key_session(
+                self.region_name, self.aws_access_key_id, self.aws_secret_access_key
             )
             self.s3_bucket_name = await get_s3_bucket_name(self.analytiq_client)
 
@@ -211,7 +236,7 @@ class AsyncAWSClient:
         credential source fails loudly at init with a troubleshootable error,
         not deep inside the first S3/Textract call.
         """
-        session = aioboto3.Session(region_name=self.region_name)
+        session = default_chain_session(self.region_name)
         try:
             async with session.client("sts") as sts_client:
                 identity = await sts_client.get_caller_identity()
@@ -244,7 +269,7 @@ class AsyncAWSClient:
         return await asyncio.to_thread(_sync)
 
     async def _setup_assumed_role_session(self) -> None:
-        """Build stable aioboto3 session with async assume-role credentials."""
+        """Build a stable service session with async assume-role credentials."""
         self.assume_role_arn = await self._resolve_assume_role_arn()
 
         self._source_credentials = AioCredentials(
@@ -284,8 +309,8 @@ class AsyncAWSClient:
 
         await self.assumed_role_credentials.get_frozen_credentials()
 
-        # botocore_session= binds the AioSession; region is configured on _aio_session above.
-        self.session = aioboto3.Session(botocore_session=self._aio_session)
+        # Region is configured on _aio_session above; clients pick up the refreshable credentials.
+        self.session = ServiceSession(self._aio_session, self.region_name)
 
     def _bind_assumed_role_to_aio_session(self) -> None:
         """Attach assumed-role credentials to the service AioSession.
@@ -297,7 +322,7 @@ class AsyncAWSClient:
         self._aio_session._credentials = self.assumed_role_credentials
 
     async def _refresh_assumed_role_credentials(self, *, force: bool = False) -> None:
-        """Refresh Track B assumed-role tokens in place (aioboto3 session unchanged).
+        """Refresh Track B assumed-role tokens in place (service session unchanged).
 
         Locking: ``_session_lock`` serializes refresh vs client open; ``credentials._refresh_lock``
         (asyncio.Lock) serializes concurrent STS refreshes. Different locks, same order
