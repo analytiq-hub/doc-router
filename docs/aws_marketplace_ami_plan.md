@@ -1,0 +1,813 @@
+# AWS Marketplace AMI: optional email, first-boot secrets, AMI pipeline
+
+Plan to sell DocRouter on AWS Marketplace as an **EC2 AMI** that runs the existing Docker Compose
+stack on a single instance, without disturbing any other way DocRouter is installed (local dev,
+`tools/run-doc-router-docker.sh`, Docker Hub / GHCR images, Helm, on-prem).
+
+**New directory:** `deploy/ami/` (everything AMI-specific lives here).
+**Code changes outside it:** only Phase 1 (optional email, forced password change for the bootstrap
+admin). Both are opt-in and also benefit on-prem installs.
+
+**Implementation order:** Phase 1 (email optional + forced admin password change) → Phase 2
+(first-boot secrets, HTTPS, compose overlay, upgrade/backup scripts) → Phase 3 (Packer pipeline) →
+Phase 4 (test + Marketplace submission) →
+Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (container / Helm listing).
+
+**Related docs:**
+
+- [Docker setup](./INSTALL.docker.md), [docrouter_docker](./docrouter_docker.md)
+- [Environment variables](./env.md)
+- [On-prem installation architecture](./on_prem_installation_architecture.md)
+- [Simple license](./simple_license.md) — not needed for the Marketplace channel (AWS handles entitlement and billing)
+
+---
+
+## Context and constraints
+
+**Releases:**
+
+| Release | Delivery | AWS permissions on the instance |
+|---|---|---|
+| 1 (this plan, Phases 1–4) | Plain AMI | **None.** Buyers enter their own LLM keys in the UI; OCR via LLM vision, Mistral, or PyMuPDF |
+| 2 (Phase 5) | AMI + CloudFormation template | IAM instance role: Textract, Bedrock (Claude), one S3 bucket |
+
+**Why a plain AMI first:** it is the most common Marketplace product type, so listing is fastest and
+all Marketplace features (free trial, reviews, hourly pricing) are supported. Less common types
+(multi-AMI, AMI + CloudFormation) take longer to list and some lack features — check feature support
+before choosing a type. (See [Lessons learned](#lessons-learned-from-an-experienced-marketplace-seller).)
+
+**Marketplace AMI rules that drive this plan:**
+
+- No default or shared passwords and no baked-in secrets — each instance must get its own.
+- No SSH keys, shell history, or logs left in the image.
+- SSH access for administration must be possible (recommended security group: HTTP/HTTPS + SSH).
+- AWS rescans published AMIs for known vulnerabilities and asks for a fixed AMI by a deadline —
+  hence an automated, repeatable build (Phase 3).
+- The AMI is ingested from the **seller account in `us-east-1`**; Marketplace copies it to the
+  regions chosen in the listing.
+
+**What exists today (verified in code):**
+
+- `deploy/compose/docker-compose.embedded.yml` runs frontend, backend, queue-worker, a one-shot
+  `migrate`, `mongodb` (`mongodb/mongodb-atlas-local:latest`) and `nginx` (`nginx:alpine`, host
+  port 3000 → 80). It falls back to unsafe defaults: `APP_SECRET=default_secret_for_development`,
+  `ADMIN_PASSWORD=admin`, `ENV=dev`, and publishes backend `8000` and MongoDB `27018` on the host.
+  DocRouter images use `${IMAGE_TAG:-latest}`.
+- `app/startup.py::setup_admin` (called from backend startup, `app/main.py`) creates the admin user
+  **only if `ADMIN_EMAIL` is not in the database yet**, and returns early when `ADMIN_EMAIL` or
+  `ADMIN_PASSWORD` is empty. So `ADMIN_PASSWORD` matters only on the very first start.
+- Login accepts any string of ≥ 3 characters as the email (`LoginRequest` in
+  `app/routes/account_auth.py`), so `ADMIN_EMAIL=admin` works.
+- The session cookie sets `Secure` only when the request is HTTPS, honoring `X-Forwarded-Proto`
+  (`app/session_jwt.py`).
+- `ENV` selects the MongoDB database name — it must never change after first boot.
+- `analytiq_data/aws/aws_client.py` uses static keys when configured, otherwise the boto3 default
+  credential chain (incl. EC2 instance profile). LiteLLM does the same for Bedrock. Release 2 needs
+  no credential code changes.
+- Users can change their own password via `PUT /v0/account/users/{id}` (`PasswordUpdateModal`).
+- Email always goes through Amazon SES (`app/email_utils.py::send_email`). See Phase 1.
+
+---
+
+## Lessons learned from an experienced Marketplace seller
+
+Source: [Ask Me Anything: AWS Marketplace Seller](https://www.youtube.com/watch?v=kz5L_Ue_KyU)
+(cloudonaut, Andreas Wittig, 33 min). cloudonaut sells three products only through AWS Marketplace:
+a SaaS product, an AMI + CloudFormation product (bucketAV), and a multi-AMI product (HyperEnv for
+Jenkins). The recording is a few years old; points marked *dated* have likely changed.
+
+| # | Lesson | How this plan applies it |
+|---|---|---|
+| 1 | Customers value software that **runs in their own account** — the vendor never touches their data. | Self-contained AMI; documents never leave the buyer's account. A strong argument for medical/insurance buyers. |
+| 2 | Uncommon product types took **~1 month** of back-and-forth to list; the multi-AMI type turned out to lack **reviews and free trials**, discovered only after listing. | Release 1 is a plain AMI (most common type). Check feature support before adopting AMI + CloudFormation in Phase 5. |
+| 3 | Buyers get root/SSH, so code can't really be protected; the **value is ongoing maintenance**. An AMI can check via instance metadata that it is subscribed to the product. | DocRouter is open source anyway — sell packaging, updates, support. In-place upgrade and backup scripts (Phase 2). Optional later: product-code check at startup. |
+| 4 | AWS **rescans AMIs for known vulnerabilities** and asks for a fixed AMI by a deadline. | Automated, repeatable Packer build with pinned images (Phase 3); CI on release tags later. |
+| 5 | AWS **manually reviews CloudFormation templates** — security groups and IAM policies get questioned. | Least-privilege role in Phase 5; minimal security group. |
+| 6 | Sellers **don't get buyer contact details** — only account ID, country, usage. AWS notifies buyers of new versions. | Support email on the in-app welcome screen; clear upgrade instructions (`docrouter-upgrade`). |
+| 7 | A two-person company does **email support**, occasionally a video call; investing in **fault-tolerant installs and clear instructions** cut support the most. | First-boot automation with retries, no manual setup steps, clear usage instructions (Phase 4). |
+| 8 | Share the AMI once; Marketplace **copies it to the chosen regions**. Test in every region offered. | Release 1: any region. Phase 5: only regions with both Textract and Bedrock Claude. |
+| 9 | Marketplace **requires SSH access** on AMIs, conflicting with Security Hub advice to use Session Manager. | Recommended security group includes 22; re-check current AMI policy. |
+| 10 | *Dated:* AMI + CloudFormation updates went through **Excel spreadsheets** handled by the Marketplace team. | Expect self-service versions in the Management Portal / Catalog API today; verify. |
+| 11 | **Container products** can run on ECS/EKS (even EKS Anywhere on-prem); **Lambda is not sellable**. | Phase 6 (Helm on EKS). |
+| 12 | Marketplace handles **billing and worldwide reach**; usage reports arrive daily. Selling to US GovCloud needs a US entity. | Analytiq Hub LLC is a US entity — GovCloud possible later. |
+| 13 | Most product ideas fail — **ship a small version, then iterate**. | Release 1 is deliberately minimal (no AWS permissions). |
+
+---
+
+## Phase 1: application changes (email optional, forced admin password change)
+
+### 1a. Make email optional (SES / SMTP / none)
+
+#### Problem
+
+`send_email` always uses SES with the app's AWS credentials. On a Marketplace instance (no AWS
+permissions) every email path fails:
+
+| Feature | Location | Behavior without SES today |
+|---|---|---|
+| Self-registration | `POST /v0/account/auth/register` (`app/routes/account_auth.py`) | Returns 500 "Registration failed"; login also requires `email_verified` |
+| Resend verification | `app/routes/emails.py` (`send_verification_email`) | Fails |
+| Invitations | `POST /v0/account/email/invitations` (`app/routes/emails.py`) | Fails **and deletes the invitation** |
+| Admin creates user | `app/routes/users.py` | **Works** — user is created with `email_verified: True` |
+| Admin sets a user's password | `app/routes/users.py` (update, `password` field) | **Works** |
+
+There is no forgot-password email flow, so nothing else depends on email.
+
+#### Design
+
+**Transport selection** (resolved at send time, so admin UI changes apply without restart):
+
+| Transport | Selected when | Notes |
+|---|---|---|
+| `ses` | `SES_FROM_EMAIL` set and AWS credentials available | **Current behavior — unchanged** for hosted SaaS and existing installs |
+| `smtp` | SMTP host configured (DB or env) | Microsoft 365, Google Workspace, SendGrid, Mailgun, company relay, or **SES SMTP credentials** (username/password, no IAM) |
+| `none` | neither | Marketplace AMI default |
+
+**SMTP settings:** `SMTP_HOST`, `SMTP_PORT` (default `587`), `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_FROM`, `SMTP_SECURITY=starttls|ssl|none` (default `starttls`). Store them in the
+`cloud_config` collection as a new `type: "smtp"` document with the password encrypted via
+`ad.crypto.encrypt_secret` (same pattern as `type: "aws"` / `"gcp"` / `"azure"` in
+`analytiq_data/cloud/cloud_config.py`).
+
+**Precedence (one rule, no ambiguity):**
+
+1. `EMAIL_TRANSPORT=ses|smtp|none` env var, if set, is a **hard override** of the transport choice
+   (ops escape hatch, e.g. force `none`). The Settings → Email page shows a read-only banner
+   "Transport forced by EMAIL_TRANSPORT" when it is set.
+2. Otherwise, **the DB document wins once it exists.** `SMTP_*` env vars only **seed** the DB
+   document when there is none (on first read); after that, edits in the UI are authoritative and
+   env changes are ignored (logged once at startup as "SMTP env ignored: settings stored in DB").
+3. No DB document and no `SMTP_HOST` → fall back to SES detection, then `none`.
+
+Note: EC2 blocks outbound port 25 by default — default to 587 and say so in the UI help text.
+
+**Behavior with `none`:**
+
+- **Self-registration disabled.** Backend returns 403 with a clear message; frontend hides
+  "Don't have an account? Register" on `pages/auth/signin.tsx`.
+- **Invitations still work, link-only.** The invitation is created and the response includes
+  `invitation_url` so the admin can copy and share it. Do not delete the invitation when there is
+  no transport. (When a transport is configured but sending fails, keep today's delete-and-500.)
+- **Verification emails skipped** (no-op with a log line).
+- **Admin creates users / resets passwords** — already supported.
+
+#### Tasks
+
+1. `analytiq_data/email/` (new) or `app/email_utils.py`:
+   - `async def get_email_transport(analytiq_client) -> Literal["ses", "smtp", "none"]`
+     implementing the precedence rule above
+   - `async def email_enabled(analytiq_client) -> bool`
+   - `send_email` dispatches to `_send_ses` (existing code) or `_send_smtp`
+     (`smtplib` + `email.message.EmailMessage`, run with `asyncio.to_thread`).
+2. `analytiq_data/cloud/cloud_config.py`: `get_smtp_config_dict` / save helpers for `type: "smtp"`,
+   including seed-from-env when no document exists.
+3. Admin API: `GET/PUT /v0/account/email/smtp` (sysadmin only; never return the password, only
+   `has_password`; include `forced_transport` when `EMAIL_TRANSPORT` is set), plus
+   `POST /v0/account/email/smtp/test` to send a test email.
+4. Public capabilities endpoint (no auth), e.g. `GET /v0/account/auth/capabilities` →
+   `{ "email_enabled": bool, "registration_enabled": bool, "google": bool, "github": bool }`.
+   Also use it to hide Google/GitHub buttons when their client IDs are not configured
+   (verify current behavior on an instance with no OAuth settings).
+5. `app/routes/account_auth.py`: `register_with_password` returns 403 when email is disabled.
+6. `app/routes/emails.py`: invitation and verification paths per "Behavior with `none`".
+   Add `invitation_url` to `InvitationResponse` (returned to admins only).
+7. Frontend:
+   - `signin.tsx`: hide Register when `registration_enabled` is false.
+   - Invitation UI: show a "Copy invite link" control when `invitation_url` is returned.
+   - Settings → Email (sysadmin): SMTP form + "Send test email"; forced-transport banner.
+   - TypeScript SDK types for the new endpoints/fields.
+8. Docs: `docs/env.md` (new variables + precedence rule), `docs/INSTALL.docker.md` (email section).
+9. Tests (`packages/python/tests/`):
+   - transport selection matrix (ses / smtp / none)
+   - precedence: `EMAIL_TRANSPORT` overrides DB; env seeds DB when empty; DB wins over changed env
+   - SMTP send with a mocked `smtplib.SMTP`
+   - register → 403 when `none`; invitation kept and URL returned when `none`
+   - existing SES tests still pass unchanged
+
+**Done when:** a fresh stack with no AWS credentials and no SMTP lets the admin create users,
+invite by copied link, and reset passwords; configuring SMTP in the UI enables registration,
+verification, and invitation emails; SES installs behave exactly as before.
+
+### 1b. Forced password change for the bootstrap admin
+
+The AMI's initial admin password is the EC2 instance ID, which is visible to anyone in the buyer's
+account with `ec2:Describe*`. The admin must change it before doing anything else.
+
+**Design (opt-in via env, default off — no change for existing installs):**
+
+- `ADMIN_PASSWORD_CHANGE_REQUIRED=true` → `setup_admin` creates the admin with
+  `password_change_required: True`. Existing users are never touched.
+- `SessionUser` / session endpoint exposes `password_change_required`.
+- While the flag is set, `get_current_user` rejects every request with
+  `403 {"detail": "password_change_required"}` **except** an allowlist: session/me, logout, and
+  `PUT /v0/account/users/{own id}` with only a `password` field. API tokens cannot be created in
+  this state (covered by the block).
+- A self password update clears the flag. Reject a new password equal to the current one (so the
+  instance ID cannot be "changed" to itself).
+- Frontend: a route guard redirects to `/auth/change-password` (reuses the `PasswordUpdateModal`
+  fields as a full page) whenever the session reports the flag, and on any
+  `password_change_required` 403.
+
+**Tasks:** `app/startup.py`, `app/auth.py` (allowlist check), `app/routes/users.py` (clear flag,
+same-password check), session model, frontend guard + page, `docs/env.md`, tests (flag set only when
+env is true; blocked endpoints return 403; allowlisted ones work; flag cleared after change).
+
+---
+
+## Phase 2: first-boot secrets, HTTPS, compose overlay, upgrade and backup
+
+### Design
+
+No application changes beyond Phase 1. The AMI writes a proper `.env` **before the containers
+start**, on every boot, from these sources:
+
+| File | Written | Owner | Contents |
+|---|---|---|---|
+| `/etc/docrouter/secrets.env` | **Once per instance**, atomically | firstboot | `ENV=prod`, `APP_SECRET` (random), `ADMIN_EMAIL=admin`, `ADMIN_PASSWORD` = EC2 instance ID |
+| `/etc/docrouter/tls/{cert,key}.pem` | Once, if missing | firstboot (buyer may replace) | Self-signed certificate |
+| `/etc/docrouter/override.env` | Never by us | **Buyer** | Optional: `NEXTAUTH_URL=https://docs.example.com`, extra env (e.g. LLM keys) |
+| `/etc/docrouter/admin-initialized` | Once, after the admin user exists | post-start | Marker: stop passing `ADMIN_PASSWORD` |
+| `/opt/docrouter/.env` | **Every boot** | firstboot | secrets + `IMAGE_TAG` + `COMPOSE_PROJECT_NAME` + `NEXTAUTH_URL` + override |
+
+- `ENV` picks the DB name and `APP_SECRET` is the key `ad.crypto.encrypt_secret` uses for stored
+  LLM/cloud/SMTP secrets — neither may ever change. `override.env` may not set them (filtered out).
+- `NEXTAUTH_URL` is recomputed every boot (the public IP changes on stop/start unless an Elastic IP
+  is attached) **unless `override.env` sets it** — a buyer's domain / ALB setup survives reboots.
+  Fallback order: `public-hostname` → `public-ipv4` → `local-ipv4` (VPCs without DNS hostnames have
+  no `public-hostname`).
+- `ADMIN_PASSWORD` is passed to the containers only until the admin user exists; afterwards it is
+  dropped from `.env` and the container environment (`setup_admin` returns early on an empty value).
+- `COMPOSE_PROJECT_NAME=docrouter` keeps Docker volume names stable across upgrades.
+
+**Instance ID as initial password** is a common Marketplace pattern: the buyer sees it in the EC2
+console without SSH. Usage instructions: "Open `https://<public DNS>/`, accept the self-signed
+certificate warning, sign in as `admin` with your instance ID; you will be asked to set a new
+password." Phase 1b enforces the change.
+
+**HTTPS:** nginx serves 443 with the certificate in `/etc/docrouter/tls/` and redirects 80 → 443.
+Self-signed by default (browser warning, but credentials are never sent in cleartext). For a real
+certificate, the buyer either replaces `cert.pem`/`key.pem` (and sets `NEXTAUTH_URL` in
+`override.env`), or puts an ALB + ACM in front and sets `NEXTAUTH_URL` to the ALB's domain. Let's
+Encrypt automation is a later improvement.
+
+### Files (`deploy/ami/files/` → `/opt/docrouter/` on the instance)
+
+`firstboot.sh` — runs as `ExecStartPre` on every boot; idempotent; fails the unit (instead of
+writing bad state) if instance metadata is unavailable:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+CONF=/etc/docrouter
+SECRETS=$CONF/secrets.env           # once per instance; never rewritten
+OVERRIDE=$CONF/override.env         # optional, buyer-owned; never touched
+ADMIN_DONE=$CONF/admin-initialized  # set by post-start.sh
+TLS=$CONF/tls
+APP=/opt/docrouter
+ENV_FILE=$APP/.env                  # rebuilt every boot
+
+imds_token() {
+  local t
+  for _ in $(seq 1 30); do
+    if t=$(curl -sf -m 2 -X PUT http://169.254.169.254/latest/api/token \
+             -H 'X-aws-ec2-metadata-token-ttl-seconds: 300') && [ -n "$t" ]; then
+      echo "$t"; return 0
+    fi
+    sleep 2
+  done
+  echo "firstboot: instance metadata unavailable" >&2; return 1
+}
+TOKEN=$(imds_token)
+md() { curl -sf -m 2 -H "X-aws-ec2-metadata-token: $TOKEN" \
+       "http://169.254.169.254/latest/meta-data/$1"; }
+
+install -d -m 700 "$CONF"
+umask 077
+
+# 1. Per-instance secrets: validated, written once, atomically (tmp + mv).
+if [ ! -s "$SECRETS" ]; then
+  IID=$(md instance-id)             # plain assignment: a failure aborts under set -e
+  [[ "$IID" =~ ^i-[0-9a-f]{8,17}$ ]] || { echo "firstboot: bad instance id '$IID'" >&2; exit 1; }
+  APP_SECRET=$(openssl rand -base64 32)
+  [ -n "$APP_SECRET" ]
+  tmp=$(mktemp "$CONF/.secrets.XXXXXX")
+  printf 'ENV=prod\nAPP_SECRET=%s\nADMIN_EMAIL=admin\nADMIN_PASSWORD=%s\n' \
+         "$APP_SECRET" "$IID" > "$tmp"
+  sync "$tmp"
+  mv "$tmp" "$SECRETS"
+  echo "DocRouter: sign in as 'admin' with the EC2 instance ID as password" > /dev/console
+fi
+
+# 2. Public address, with fallbacks.
+HOST=$(md public-hostname 2>/dev/null || true)
+[ -n "$HOST" ] || HOST=$(md public-ipv4 2>/dev/null || true)
+[ -n "$HOST" ] || HOST=$(md local-ipv4)
+
+# 3. Self-signed TLS certificate, once (buyer may replace the files).
+if [ ! -s "$TLS/cert.pem" ] || [ ! -s "$TLS/key.pem" ]; then
+  install -d -m 700 "$TLS"
+  if [[ "$HOST" =~ ^[0-9.]+$ ]]; then SAN="IP:$HOST"; else SAN="DNS:$HOST"; fi
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$HOST" \
+    -addext "subjectAltName=$SAN" -keyout "$TLS/key.pem.tmp" -out "$TLS/cert.pem.tmp" 2>/dev/null
+  mv "$TLS/key.pem.tmp" "$TLS/key.pem"
+  mv "$TLS/cert.pem.tmp" "$TLS/cert.pem"
+fi
+
+# 4. Rebuild .env atomically.
+tmp=$(mktemp "$APP/.env.XXXXXX")
+{
+  if [ -f "$ADMIN_DONE" ]; then grep -v '^ADMIN_PASSWORD=' "$SECRETS"; else cat "$SECRETS"; fi
+  echo "IMAGE_TAG=$(cat "$APP/IMAGE_TAG")"
+  echo "COMPOSE_PROJECT_NAME=docrouter"
+  if ! grep -q '^NEXTAUTH_URL=' "$OVERRIDE" 2>/dev/null; then
+    echo "NEXTAUTH_URL=https://$HOST"
+  fi
+  if [ -f "$OVERRIDE" ]; then
+    grep -vE '^(ENV|APP_SECRET|ADMIN_EMAIL|ADMIN_PASSWORD|IMAGE_TAG|COMPOSE_PROJECT_NAME)=' "$OVERRIDE" || true
+  fi
+} > "$tmp"
+mv "$tmp" "$ENV_FILE"
+```
+
+`post-start.sh` — runs as `ExecStartPost` (failure does not fail the unit); once the admin user
+exists, writes the marker so `ADMIN_PASSWORD` is dropped from the next `.env`, then recreates the
+app containers so it also leaves their environment:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+CONF=/etc/docrouter
+[ -f "$CONF/admin-initialized" ] && exit 0
+cd /opt/docrouter
+F=(-f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env)
+for _ in $(seq 1 60); do        # up to ~10 min for first start
+  n=$(docker compose "${F[@]}" exec -T mongodb mongosh --quiet --eval \
+        'db.getSiblingDB("prod").users.countDocuments({email:"admin"})' 2>/dev/null || echo 0)
+  if [ "${n//[^0-9]/}" -ge 1 ] 2>/dev/null; then
+    touch "$CONF/admin-initialized"
+    /opt/docrouter/firstboot.sh                       # rebuild .env without ADMIN_PASSWORD
+    docker compose "${F[@]}" up -d --pull never backend queue-worker migrate
+    exit 0
+  fi
+  sleep 10
+done
+echo "post-start: admin user not found yet; will retry next boot" >&2
+```
+
+`docker-compose.ami.yml` — overlay on the unchanged `docker-compose.embedded.yml`. Requires
+Compose ≥ 2.24.4 for `!reset` / `!override` (Phase 3 installs Compose from Docker's apt repo and
+checks the version). The `:?` forms make the stack refuse to start without first-boot values
+instead of falling back to the unsafe defaults:
+
+```yaml
+x-app-env: &app-env
+  ENV: ${ENV:?ENV missing - run firstboot.sh}
+  APP_SECRET: ${APP_SECRET:?APP_SECRET missing - run firstboot.sh}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}          # empty after first start; never "admin"
+  ADMIN_PASSWORD_CHANGE_REQUIRED: "true"       # Phase 1b
+
+services:
+  nginx:
+    image: nginx:<pinned version>-alpine       # never a floating tag in an AMI
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes: !override
+      - ./nginx.ami.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/docrouter/tls:/etc/nginx/tls:ro
+  backend:
+    ports: !reset []      # API reachable only through nginx
+    environment: *app-env
+  queue-worker:
+    environment: *app-env
+  migrate:
+    environment: *app-env
+  mongodb:
+    image: mongodb/mongodb-atlas-local:<pinned version>   # never :latest in an AMI
+    ports: !reset []      # never expose the database
+    deploy:
+      resources:
+        limits:
+          memory: 2G      # base is 1G; mongot needs headroom once vector search is used
+```
+
+`nginx.ami.conf` — 80 → 443 redirect, TLS on 443, and the same two `location` blocks as
+`deploy/compose/nginx.conf` with `X-Forwarded-Proto https` (so the backend marks the session cookie
+`Secure`). The location blocks are a **copy**; a Phase 4 check diffs them against the base file so
+they stay in sync:
+
+```nginx
+server {
+    listen 80;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    ssl_certificate     /etc/nginx/tls/cert.pem;
+    ssl_certificate_key /etc/nginx/tls/key.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # --- keep in sync with deploy/compose/nginx.conf (X-Forwarded-Proto fixed to https) ---
+    location /fastapi/ { ... proxy_pass http://backend:8000/; proxy_set_header X-Forwarded-Proto https; ... }
+    location /         { ... proxy_pass http://frontend:80/;  proxy_set_header X-Forwarded-Proto https; ... }
+}
+```
+
+`docrouter.service` — systemd unit. `--pull never`: the instance runs exactly the images baked
+into the AMI (or installed by `docrouter-upgrade`), and boots without internet access:
+
+```ini
+[Unit]
+Description=DocRouter
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/docrouter
+TimeoutStartSec=15min
+ExecStartPre=/opt/docrouter/firstboot.sh
+ExecStart=/usr/bin/docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env up -d --pull never
+ExecStartPost=-/opt/docrouter/post-start.sh
+ExecStop=/usr/bin/docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env down
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Upgrades, backups, and data
+
+MongoDB data lives in the `docrouter_doc-router-local-mongodb` Docker volume on the root EBS volume.
+A new AMI version means a new instance, so **the primary upgrade path is in place**; moving to a
+new instance goes through backup/restore. A backup must include `secrets.env`: without the same
+`APP_SECRET`, stored LLM/cloud/SMTP keys cannot be decrypted, and without the same `ENV` the app
+looks in a different database.
+
+**Release bundle:** every release publishes `docrouter-ami-bundle-<version>.tar.gz` (+ `.sha256`)
+on the GitHub release — the contents of `deploy/ami/files/`, the base compose file, and
+`IMAGE_TAG`. The Packer build and `docrouter-upgrade` both consume it, so the AMI and in-place
+upgrades install identical files.
+
+Scripts (in `deploy/ami/files/`, symlinked into `/usr/local/bin/` by `install.sh`):
+
+| Script | What it does |
+|---|---|
+| `docrouter-backup [dest]` | `mongodump --archive --gzip` via the `mongodb` container + `secrets.env`, `override.env`, `tls/`, `IMAGE_TAG` → `dest/docrouter-<UTC timestamp>.tar` (mode 600; default `/var/backups/docrouter`). Prints the path. |
+| `docrouter-upgrade <version>` | Download bundle + verify SHA-256 → `docrouter-backup` → `docker compose pull` the new images (with `IMAGE_TAG=<version>` and the existing `.env`) → `systemctl stop docrouter` → install new files into `/opt/docrouter` → write `IMAGE_TAG` → `systemctl start docrouter` (the `migrate` job runs schema migrations). Nothing is stopped until the download and pull succeed. |
+| `docrouter-restore <backup.tar>` | `systemctl stop docrouter` → restore `secrets.env` / `override.env` / `tls/`, touch `admin-initialized` → `firstboot.sh` → start only `mongodb`, wait healthy → `mongorestore --drop --archive --gzip` → `systemctl start docrouter`. Works on the same or a fresh instance. |
+
+Plus `docrouter-backup.timer` (daily, keeps the last 7). Local backups protect against a bad
+upgrade or operator error, **not** against losing the volume: usage instructions tell buyers to
+enable EBS snapshots (Data Lifecycle Manager or AWS Backup), to copy backups off-instance, and to
+turn on termination protection (the root volume is deleted on termination).
+
+**Rollback:** `docrouter-upgrade <previous version>` then `docrouter-restore <pre-upgrade backup>`
+(migrations are forward-only, so restore the data too).
+
+**MongoDB version:** pinned per DocRouter release line. A MongoDB **major** bump needs a
+documented step (feature-compatibility version); avoid bumping the major within a minor DocRouter
+release.
+
+### Why other installs are not affected
+
+- Outside `deploy/ami/`, only Phase 1 changes (opt-in: SMTP/none fallbacks keep SES behavior; the
+  forced password change is off unless `ADMIN_PASSWORD_CHANGE_REQUIRED=true`).
+- The AMI reuses `docker-compose.embedded.yml` as-is; differences are in the overlay, so base compose
+  changes flow into the AMI automatically. The nginx location blocks are the one copied piece and
+  are checked for drift.
+- Same container images as every other install.
+
+### Tasks
+
+1. Add `deploy/ami/files/{firstboot.sh,post-start.sh,docker-compose.ami.yml,nginx.ami.conf,docrouter.service}`.
+2. Add `deploy/ami/files/{docrouter-backup,docrouter-upgrade,docrouter-restore}` and
+   `docrouter-backup.{service,timer}`.
+3. Release workflow step: build and attach `docrouter-ami-bundle-<version>.tar.gz` + `.sha256`.
+4. Confirm `NEXTAUTH_URL=https://<host>` (no port) is correct for cookies, CORS and invitation links.
+5. Confirm vector search indexes are recreated after `mongorestore` (Atlas search indexes may not be
+   in `mongodump`; the `migrate` index reconcile should cover it).
+
+### Follow-up (separate change, all installs)
+
+Backend refuses to start when `ENV=prod` and `APP_SECRET` is the development default.
+
+---
+
+## Phase 3: AMI build pipeline with Packer
+
+### Why Packer
+
+[Packer](https://developer.hashicorp.com/packer) automates: launch a temporary EC2 instance →
+SSH in → copy files and run scripts → snapshot as an AMI → terminate the instance. One config file
+in the repo, reproducible, runs from a laptop or CI.
+
+A Packer config has a **`source`** (where to build: region, base image, instance type, SSH user)
+and a **`build`** (provisioners: copy files, run scripts).
+
+Alternatives considered:
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Packer** (chosen) | One file in repo; laptop or CI; well documented | One new tool |
+| AWS CLI script (run-instances + user data, wait, create-image, terminate) | No new tool | Hand-written waiting, error handling, cleanup; failures leave stray instances |
+| EC2 Image Builder | Managed; scheduled rebuilds; built-in vulnerability scanning | More setup (recipes, components, IAM); config lives in AWS, not the repo |
+
+Revisit Image Builder if monthly rebuilds for vulnerability findings become routine.
+
+### Files (`deploy/ami/`)
+
+`docrouter.pkr.hcl`:
+
+```hcl
+packer {
+  required_plugins {
+    amazon = {
+      source  = "github.com/hashicorp/amazon"
+      version = ">= 1.3.0"
+    }
+  }
+}
+
+variable "version" { type = string }        # image tag to bake in, e.g. "1.4.0"
+
+source "amazon-ebs" "docrouter" {
+  region        = "us-east-1"
+  instance_type = "t3.large"
+  ssh_username  = "ubuntu"
+  ami_name      = "docrouter-${var.version}-{{timestamp}}"
+  imds_support  = "v2.0"
+  tags = {
+    Name             = "docrouter-${var.version}"
+    DocRouterVersion = var.version
+  }
+
+  source_ami_filter {
+    filters = {
+      name                = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+      virtualization-type = "hvm"
+      root-device-type    = "ebs"
+    }
+    owners      = ["099720109477"]           # Canonical
+    most_recent = true
+  }
+
+  launch_block_device_mappings {
+    device_name           = "/dev/sda1"
+    volume_size           = 30
+    volume_type           = "gp3"
+    delete_on_termination = true
+  }
+}
+
+build {
+  sources = ["source.amazon-ebs.docrouter"]
+
+  provisioner "shell" {                      # directory uploads need the destination to exist
+    inline = ["mkdir -p /tmp/docrouter"]
+  }
+  provisioner "file" {
+    source      = "files/"
+    destination = "/tmp/docrouter"
+  }
+  provisioner "file" {
+    source      = "../compose/docker-compose.embedded.yml"
+    destination = "/tmp/docrouter/docker-compose.embedded.yml"
+  }
+  provisioner "shell" {
+    script           = "install.sh"
+    environment_vars = ["IMAGE_TAG=${var.version}"]
+    execute_command  = "sudo -E bash '{{ .Path }}'"
+  }
+  provisioner "shell" {
+    script          = "cleanup.sh"
+    execute_command = "sudo bash '{{ .Path }}'"
+  }
+}
+```
+
+(Once the release bundle exists, the build can download it instead of copying files from the
+working tree, so the AMI matches the published release exactly.)
+
+`install.sh`:
+
+```bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# Docker Engine + Compose plugin from Docker's apt repo (current Compose, timely security fixes)
+apt-get update
+apt-get install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+  https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+
+# Compose >= 2.24.4 is required for !reset / !override in the overlay
+v=$(docker compose version --short)
+[ "$(printf '%s\n' 2.24.4 "$v" | sort -V | head -1)" = 2.24.4 ] || { echo "compose $v too old"; exit 1; }
+
+# Bounded container logs (default json-file logs grow without limit)
+cat > /etc/docker/daemon.json <<'EOF'
+{ "log-driver": "json-file", "log-opts": { "max-size": "50m", "max-file": "5" }, "live-restore": true }
+EOF
+systemctl restart docker
+
+install -d /opt/docrouter
+cp -r /tmp/docrouter/. /opt/docrouter/
+echo "$IMAGE_TAG" > /opt/docrouter/IMAGE_TAG
+chmod +x /opt/docrouter/*.sh /opt/docrouter/docrouter-*
+for s in docrouter-backup docrouter-upgrade docrouter-restore; do
+  ln -sf /opt/docrouter/$s /usr/local/bin/$s
+done
+
+cd /opt/docrouter
+F=(-f docker-compose.embedded.yml -f docker-compose.ami.yml)
+# ENV/APP_SECRET are dummies for interpolation only (the overlay requires them); nothing starts
+ENV=build APP_SECRET=build IMAGE_TAG="$IMAGE_TAG" docker compose "${F[@]}" pull   # bake images in
+# Record exact digests for traceability (vulnerability reports, support)
+ENV=build APP_SECRET=build IMAGE_TAG="$IMAGE_TAG" docker compose "${F[@]}" config --images | sort -u |
+  xargs -n1 docker image inspect --format '{{index .RepoDigests 0}}' > /opt/docrouter/IMAGES.lock
+
+install -m 644 docrouter.service docrouter-backup.service docrouter-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable docrouter docrouter-backup.timer   # enable, do NOT start
+```
+
+`cleanup.sh`:
+
+```bash
+set -euo pipefail
+rm -rf /etc/docrouter /opt/docrouter/.env /tmp/docrouter   # no secrets in the image
+docker volume prune -af                                    # no database in the image
+rm -f /home/*/.ssh/authorized_keys /root/.ssh/authorized_keys
+rm -f /root/.bash_history /home/*/.bash_history
+rm -f /etc/ssh/ssh_host_*                                  # regenerated per instance by cloud-init
+truncate -s 0 /etc/machine-id                              # unique machine-id per instance
+rm -f /var/lib/dbus/machine-id
+cloud-init clean --logs
+```
+
+### Two traps
+
+1. **Never start the stack during the build.** If the backend starts, `setup_admin` creates the
+   admin user with build-time credentials and bakes it into every buyer's copy. Only `pull` +
+   `enable`. (The overlay's `:?` checks plus the dummy `ENV=build` would also put data in the wrong
+   database.)
+2. **`/etc/docrouter/` must not exist in the AMI**, or every buyer shares the same secrets and
+   TLS key. `cleanup.sh` removes it; Phase 4 verifies it.
+
+### Running
+
+```bash
+brew install packer                                 # once
+cd deploy/ami
+packer init .                                       # downloads the amazon plugin (once)
+packer validate -var version=1.4.0 .
+AWS_PROFILE=<seller account profile> packer build -var version=1.4.0 .   # ~10–15 min, prints AMI ID
+```
+
+Build in the **seller account, `us-east-1`** (the Marketplace ingests from there). The build
+instance is temporary.
+
+### Tasks
+
+1. Add `deploy/ami/{docrouter.pkr.hcl,install.sh,cleanup.sh}` and a `README.md` (how to build, test, submit).
+2. Pin `nginx` and `mongodb-atlas-local` versions in `docker-compose.ami.yml`; bump them
+   deliberately per release (record in the README).
+3. `makefile`: `ami: ; cd deploy/ami && packer build -var version=$(VERSION) .`
+4. Make sure the `ghcr.io/analytiq-hub/doc-router-*` images for the tag are **public** (or log in
+   during the build) so `pull` succeeds — also required by `docrouter-upgrade` on buyer instances.
+5. Later: GitHub Actions workflow on release tags — `aws-actions/configure-aws-credentials`
+   with an OIDC role in the seller account (no stored keys) → `hashicorp/setup-packer` →
+   `packer build`.
+
+---
+
+## Phase 4: test and submit
+
+### Test checklist (launch the AMI in a test account)
+
+**Image hygiene (fresh launch, before first boot completes / by inspecting the AMI snapshot)**
+
+- [ ] `/etc/docrouter/` absent; no `authorized_keys`, shell history, SSH host keys, or Docker volumes
+- [ ] `/etc/machine-id` empty in the image; two instances get different machine IDs
+- [ ] Image digests on the instance match `IMAGES.lock`; the stack starts with outbound internet blocked
+
+**First boot and secrets**
+
+- [ ] Instance boots, `docrouter.service` active, UI on `https://<public-dns>/`; `http://` redirects
+- [ ] `secrets.env` present with mode 600; two instances have different `APP_SECRET` and TLS keys
+- [ ] Simulate metadata failure (block 169.254.169.254 with iptables on first boot): unit fails,
+      **no** `secrets.env` written; unblock and restart → recovers normally
+- [ ] Sign in as `admin` / instance ID → forced to change password; other API calls return 403
+      until changed; new password works; same-password change rejected
+- [ ] After first start: `admin-initialized` exists, `ADMIN_PASSWORD` absent from `.env` and from
+      `docker inspect` of backend / queue-worker / migrate
+- [ ] Session cookie has `Secure` over HTTPS
+
+**Networking and URLs**
+
+- [ ] Ports 8000 and 27017/27018 not reachable from outside (and not bound on the host)
+- [ ] Stop/start: still works, `NEXTAUTH_URL` updated, data intact, password unchanged
+- [ ] VPC without DNS hostnames: `NEXTAUTH_URL` uses the public IP
+- [ ] `override.env` with `NEXTAUTH_URL=https://docs.example.com` survives reboot; `ENV` /
+      `APP_SECRET` lines in `override.env` are ignored
+- [ ] Replacing `tls/cert.pem` + `key.pem` with a real certificate works after restart
+- [ ] `nginx.ami.conf` location blocks match `deploy/compose/nginx.conf` (scripted diff)
+
+**App behavior without AWS**
+
+- [ ] No AWS credentials: app starts cleanly; no code path calls AWS by default
+      (`AsyncAWSClient` raises at init without credentials — confirm nothing triggers it)
+- [ ] Email `none`: admin creates user, invite link copy works, Register hidden
+- [ ] SMTP configured in UI: test email, registration, invitation emails work
+- [ ] Upload + extraction with an Anthropic/OpenAI key entered in the UI
+
+**Operations**
+
+- [ ] `docrouter-upgrade <next version>` from the previous AMI: data, users, and stored LLM keys
+      intact; migrations applied; a failed download/pull leaves the running stack untouched
+- [ ] `docrouter-backup` → `docrouter-restore` onto a **fresh** instance: data present, stored keys
+      decrypt, vector search works
+- [ ] Rollback (`docrouter-upgrade <old>` + restore) works
+- [ ] Backup timer runs and keeps 7 backups
+- [ ] Container logs rotate (`/etc/docker/daemon.json` limits applied)
+- [ ] Load test on `t3.xlarge` and `m6i.xlarge` (OCR + extraction + vector search) without OOM kills
+
+### Submission
+
+1. Management Portal → **Server products → AMI** → run the Marketplace AMI scan on the image.
+2. Listing: title, short/long description, logo, EULA, support contact, usage instructions
+   (open `https://<public DNS>/`, accept the self-signed certificate, sign in with instance ID and
+   set a new password; add users or configure SMTP under Settings; custom domain via
+   `override.env` + certificate files or an ALB; upgrades with `docrouter-upgrade`; backups and EBS
+   snapshots; enable termination protection), supported instance types (see below), security group
+   (443 + 80 + 22), regions.
+3. **Instance types:** minimum 16 GB RAM. Container memory limits total ≈ 7.1 GB (frontend 1G,
+   backend 2G, queue-worker 2G, MongoDB 2G, nginx 128M) plus OS and Docker, so 8 GB instances are
+   too tight. Supported: `t3.xlarge` (evaluation), `m6i.xlarge` (**recommended**), `m6i.2xlarge`
+   (heavy OCR / many users). Confirm with the Phase 4 load test.
+4. Pricing: hourly per instance type (metered automatically for AMIs), optional annual,
+   free trial. Per-document pricing tied to SPUs would need the Marketplace Metering API — later.
+5. Support channel: Marketplace does not share buyer contact details — show the support email on
+   the in-app welcome screen.
+
+---
+
+## Phase 5 (release 2): AMI + CloudFormation with Textract and Bedrock
+
+- Delivery changes to **AMI + CloudFormation template**: IAM instance role + instance profile,
+  S3 bucket, security group, EC2 instance.
+- Least-privilege policy (AWS reviewers read it):
+  - Textract: `AnalyzeDocument`, `StartDocumentAnalysis`, `GetDocumentAnalysis`
+    (plus `DetectDocumentText` / `StartDocumentTextDetection` / `GetDocumentTextDetection` if used)
+  - Bedrock: `InvokeModel`, `InvokeModelWithResponseStream`, scoped to Anthropic Claude model and
+    inference-profile ARNs
+  - S3: object read/write on the one bucket only
+- **IMDSv2 hop limit = 2** on the instance (`MetadataOptions.HttpPutResponseHopLimit: 2`), otherwise
+  containers cannot reach the instance role credentials.
+- Pass `AWS_S3_BUCKET_NAME` via the template (into `override.env`); leave static keys empty so the
+  default chain is used.
+- The template can also enable a DLM snapshot policy for the instance volume and ship
+  `docrouter-backup` output to the S3 bucket (off-instance backups).
+- Listing notes: Textract/Bedrock usage is billed to the buyer's AWS account; Claude model access
+  must be enabled in Bedrock first. List only regions where Textract and Bedrock Claude are both
+  available.
+- No credential code changes expected (default-chain fallback already exists).
+
+## Phase 6 (later): container listing
+
+- Helm chart (`deploy/charts/doc-router`) on EKS as a Marketplace container product.
+- **All** images (incl. MongoDB, nginx) must be pushed to the Marketplace-provided ECR repositories;
+  pulls from GHCR are not allowed.
+
+---
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| HTTPS for release 1 | Self-signed certificate generated at first boot; 80 → 443 redirect; buyer can replace the certificate or front with ALB + ACM. Let's Encrypt later. |
+| Admin first-login password | Forced change (Phase 1b). |
+| Upgrades | In place via `docrouter-upgrade` using a signed-by-checksum release bundle; new-instance moves via backup/restore. |
+| Instance sizing | Minimum 16 GB; `m6i.xlarge` recommended. |
+| Email settings precedence | `EMAIL_TRANSPORT` env is a hard override; otherwise DB wins once saved, env only seeds. |
+
+## Open questions
+
+1. **MongoDB image license:** confirm `mongodb/mongodb-atlas-local` may be redistributed inside a
+   commercial AMI for production use. Fallback: MongoDB Community Edition (no Atlas vector search —
+   check knowledge-base features).
+2. **Workers:** the embedded compose sets `DOCROUTER_WORKERS_ENABLED=0` on the backend and runs a
+   separate `queue-worker` — confirm throughput on one instance in the load test.
+3. **Pricing model** and free-trial length.
+4. **Off-instance backups in release 1:** with no IAM role, backups stay on the instance unless the
+   buyer copies them off or attaches a role. Is documentation enough, or should
+   `docrouter-backup` accept an `s3://` destination when credentials are present?
