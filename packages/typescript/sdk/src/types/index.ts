@@ -1605,6 +1605,8 @@ export interface ReconcileKnowledgeBaseResponse {
   stale_documents: string[];
   orphaned_vectors: number;
   missing_embeddings: number;
+  /** MongoDB Search indexes: restored ("created") when mongot lost them, "missing" on a dry run. */
+  search_indexes?: 'ok' | 'created' | 'missing' | 'skipped_no_collection' | 'skipped_unsupported' | 'error';
   dry_run: boolean;
 }
 

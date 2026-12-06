@@ -6,6 +6,8 @@ This service detects and fixes drift between document tags and KB indexes:
 - Stale documents: Documents in document_index whose tags no longer match
 - Orphaned vectors: Vectors without corresponding document_index entries
 - Missing embeddings: Embeddings missing from cache after backup restore
+- Missing search indexes: kb_vector_index / kb_lexical_index lost by mongot (restore, container reset);
+  without them every search silently returns nothing
 """
 
 import logging
@@ -17,6 +19,11 @@ import analytiq_data as ad
 from .chunking_config import chunking_preprocess_from_kb_dict
 from .indexing import get_extracted_indexing_text, remove_document_from_kb
 from .embedding_cache import get_embedding_from_cache
+from analytiq_data.kb_search_index_ensure import (
+    REQUIRED_KB_SEARCH_INDEX_NAMES,
+    ensure_kb_search_indexes_on_collection,
+    list_kb_search_index_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +320,33 @@ async def _reconcile_document(
     return all_results
 
 
+async def _reconcile_search_indexes(db, kb: Dict[str, Any], dry_run: bool) -> str:
+    """
+    Check (dry run) or restore the KB's MongoDB Search indexes.
+
+    Returns "ok", "created", "missing" (dry run only), "skipped_no_collection",
+    "skipped_unsupported" or "error". Errors are logged and do not stop document reconciliation.
+    """
+    kb_id = str(kb["_id"])
+    coll_name = f"kb_vectors_{kb_id}"
+    try:
+        if dry_run:
+            if coll_name not in await db.list_collection_names():
+                return "skipped_no_collection"
+            existing = await list_kb_search_index_names(db, coll_name)
+            if existing is None:
+                return "skipped_unsupported"
+            return "ok" if all(n in existing for n in REQUIRED_KB_SEARCH_INDEX_NAMES) else "missing"
+        dims = int(kb.get("embedding_dimensions") or 1536)
+        outcome = await ensure_kb_search_indexes_on_collection(db, coll_name, dims)
+        if outcome == "created":
+            logger.info(f"Reconciliation restored missing search indexes for KB {kb_id}")
+        return outcome
+    except Exception as e:
+        logger.error(f"Error checking search indexes for KB {kb_id}: {e}")
+        return "error"
+
+
 async def _reconcile_kb_full(
     analytiq_client,
     organization_id: str,
@@ -339,6 +373,7 @@ async def _reconcile_kb_full(
         "stale_documents": [],
         "orphaned_vectors": 0,
         "missing_embeddings": 0,
+        "search_indexes": await _reconcile_search_indexes(db, kb, dry_run),
         "dry_run": dry_run
     }
     

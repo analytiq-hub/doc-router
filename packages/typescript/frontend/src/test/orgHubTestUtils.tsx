@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect } from 'vitest'
 

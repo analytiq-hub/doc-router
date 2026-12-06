@@ -25,6 +25,7 @@ import { TagCell } from '@/components/TagCell'
 import { Badge } from '@/components/ui/badge'
 import { DocRouterOrgApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
+import { reconcileSummary } from '@/utils/kbReconcile'
 import { useOrgCapability } from '@/hooks/useOrgPermissions'
 import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
 import { useRouter } from '@/utils/appRouter'
@@ -100,9 +101,7 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
   const handleReconcile = async (kb: KnowledgeBase) => {
     try {
       const result = await docRouterOrgApi.reconcileKnowledgeBase({ kbId: kb.kb_id, dry_run: false })
-      toast.success(
-        `Reconciliation: ${result.missing_documents.length} missing, ${result.stale_documents.length} stale, ${result.orphaned_vectors} orphaned vectors`,
-      )
+      toast.success(reconcileSummary(result))
       void invalidate.knowledgeBases()
     } catch (error) {
       toast.error('Reconciliation failed')

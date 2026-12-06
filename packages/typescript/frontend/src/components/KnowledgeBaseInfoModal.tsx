@@ -3,6 +3,7 @@
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { KnowledgeBase, KBStatus } from '@docrouter/sdk'
+import { reconcileSummary } from '@/utils/kbReconcile'
 
 import { PropertiesDialog, type Property } from '@/components/PropertiesDialog'
 import { Badge } from '@/components/ui/badge'
@@ -173,10 +174,7 @@ const KnowledgeBaseInfoModal: React.FC<KnowledgeBaseInfoModalProps> = ({
         kbId: kb.kb_id,
         dry_run: false,
       })
-      toast.success(
-        `Reconciliation complete: ${result.missing_documents.length} missing, ` +
-          `${result.stale_documents.length} stale, ${result.orphaned_vectors} orphaned vectors`,
-      )
+      toast.success(reconcileSummary(result))
       onReconcile?.()
     } catch (error) {
       toastActionError('Reconciliation failed', error)
