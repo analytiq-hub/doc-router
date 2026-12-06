@@ -1,5 +1,6 @@
-"""Phase 0 security fixes: session expiry (S1), revocation on password change (S2),
-current-password check (S4). See docs/aws_marketplace_ami_plan.md."""
+"""Phase 0 security fixes: session expiry (S1), revocation on password change (S2), no token in
+JavaScript (S3), current-password check (S4), CSRF check (S6), Secure cookie from configuration
+(S7). See docs/aws_marketplace_ami_plan.md."""
 
 import os
 import time
@@ -76,8 +77,12 @@ def _expired_token(user_id: str, email: str) -> str:
     )
 
 
-def _cookie_client(token: str | None = None) -> TestClient:
-    c = TestClient(app)
+CSRF_HEADER = {"X-Requested-With": "XMLHttpRequest"}
+
+
+def _cookie_client(token: str | None = None, *, csrf_header: bool = True) -> TestClient:
+    """A browser-like client: the session cookie, plus the CSRF header the SPA always sends."""
+    c = TestClient(app, headers=CSRF_HEADER if csrf_header else None)
     if token:
         c.cookies.set(SESSION_COOKIE_NAME, token)
     return c
@@ -208,12 +213,6 @@ async def test_ensure_legacy_cutoff_is_fixed_on_first_start(test_db, monkeypatch
     assert abs((second - first).total_seconds()) < 1  # later starts keep the first value
 
 
-@pytest.mark.asyncio
-async def test_post_session_rejects_legacy_token(test_db):
-    uid = await _make_user(test_db, email="post@example.com")
-    await _set_legacy_cutoff(test_db, datetime.now(UTC) + timedelta(days=1))
-    response = TestClient(app).post(SESSION_URL, json={"token": _legacy_token(uid, "post@example.com")})
-    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -342,3 +341,120 @@ async def test_non_password_update_does_not_need_current_or_revoke(test_db):
     user = await test_db.users.find_one({"_id": ObjectId(uid)})
     assert "password_changed_at" not in user
     assert _cookie_client(token).get(SESSION_URL).status_code == 200
+
+
+# --- S3: no session token reachable from JavaScript -------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_session_endpoint_returns_no_token(test_db):
+    uid = await _make_user(test_db, email="notoken@example.com")
+    response = _cookie_client(_token(uid, "notoken@example.com")).get(SESSION_URL)
+    assert response.status_code == 200
+    session = response.json()["session"]
+    assert session["user"]["id"] == uid
+    assert "apiAccessToken" not in session
+    assert "eyJ" not in response.text  # no JWT anywhere in the body
+
+
+@pytest.mark.asyncio
+async def test_login_sets_cookie_but_returns_no_token(test_db):
+    await _make_user(test_db, email="login-s3@example.com")
+    response = TestClient(app).post(
+        "/v0/account/auth/login", json={"email": "login-s3@example.com", "password": PASSWORD}
+    )
+    assert response.status_code == 200, response.text
+    assert "token" not in response.json()
+    assert "eyJ" not in response.text
+    assert decode_session_jwt(_cookie_from(response))["exp"]
+
+
+def test_post_session_endpoint_removed():
+    """Turning an arbitrary JWT into a cookie is gone (it allowed session fixation)."""
+    response = TestClient(app).post(SESSION_URL, json={"token": "x"})
+    assert response.status_code == 405
+
+
+# --- S6: CSRF check on cookie-authenticated changes -------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_cookie_change_without_csrf_header_rejected(test_db):
+    uid = await _make_user(test_db, email="csrf1@example.com")
+    client = _cookie_client(_token(uid, "csrf1@example.com"), csrf_header=False)
+    response = _change_password(client, uid, {"name": "Changed"})
+    assert response.status_code == 403
+    assert "X-Requested-With" in response.json()["detail"]
+    assert (await test_db.users.find_one({"_id": ObjectId(uid)}))["name"] == "csrf1"
+
+
+@pytest.mark.asyncio
+async def test_cookie_change_from_foreign_origin_rejected(test_db):
+    uid = await _make_user(test_db, email="csrf2@example.com")
+    client = _cookie_client(_token(uid, "csrf2@example.com"))
+    response = _change_password(client, uid, {"name": "Changed"}, headers={"Origin": "https://evil.example"})
+    assert response.status_code == 403
+    assert "Cross-origin" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_cookie_change_from_site_origin_with_header_allowed(test_db, monkeypatch):
+    monkeypatch.setenv("NEXTAUTH_URL", "https://docs.example.com")
+    uid = await _make_user(test_db, email="csrf3@example.com")
+    client = _cookie_client(_token(uid, "csrf3@example.com"))
+    response = _change_password(client, uid, {"name": "Changed"}, headers={"Origin": "https://docs.example.com/"})
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_cookie_get_needs_no_csrf_header(test_db):
+    uid = await _make_user(test_db, email="csrf4@example.com")
+    client = _cookie_client(_token(uid, "csrf4@example.com"), csrf_header=False)
+    assert client.get(SESSION_URL).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_bearer_change_is_exempt_from_csrf(test_db):
+    uid = await _make_user(test_db, email="csrf5@example.com")
+    token = _token(uid, "csrf5@example.com")
+    response = TestClient(app).put(
+        f"/v0/account/users/{uid}", json={"name": "ViaBearer"}, headers={**_bearer(token), "Origin": "https://evil.example"}
+    )
+    assert response.status_code == 200, response.text
+
+
+# --- S7: Secure flag from the configured site URL ---------------------------------------------
+
+
+def _secure_flag(monkeypatch, site_url: str | None, *, scheme: str = "http", forwarded_proto: str | None = None) -> bool:
+    from fastapi import Response
+    from starlette.requests import Request
+
+    from app.session_jwt import set_session_cookie
+
+    if site_url is None:
+        monkeypatch.delenv("NEXTAUTH_URL", raising=False)
+    else:
+        monkeypatch.setenv("NEXTAUTH_URL", site_url)
+    headers = [(b"x-forwarded-proto", forwarded_proto.encode())] if forwarded_proto else []
+    request = Request({"type": "http", "scheme": scheme, "path": "/", "headers": headers, "server": ("t", 80)})
+    response = Response()
+    set_session_cookie(response, request, "tok")
+    return "secure" in response.headers["set-cookie"].lower()
+
+
+def test_secure_cookie_follows_https_site_url(monkeypatch):
+    assert _secure_flag(monkeypatch, "https://docs.example.com") is True
+
+
+def test_http_site_url_ignores_forged_forwarded_proto(monkeypatch):
+    assert _secure_flag(monkeypatch, "http://localhost:3000", forwarded_proto="https") is False
+
+
+def test_https_site_url_secure_even_if_forwarded_proto_says_http(monkeypatch):
+    assert _secure_flag(monkeypatch, "https://docs.example.com", forwarded_proto="http") is True
+
+
+def test_without_site_url_uses_request_scheme(monkeypatch):
+    assert _secure_flag(monkeypatch, None, scheme="https") is True
+    assert _secure_flag(monkeypatch, None, scheme="http", forwarded_proto="https") is False

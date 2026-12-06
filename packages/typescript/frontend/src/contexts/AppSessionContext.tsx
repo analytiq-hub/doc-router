@@ -7,16 +7,12 @@ import { fastApiBrowserBase, invalidateSessionCache, setGlobalSession } from '@/
 interface AppSessionContextType {
   session: AppSession | null
   status: 'loading' | 'authenticated' | 'unauthenticated'
-  apiAccessToken: string | null
-  setApiAccessToken: (token: string | null) => void
   refreshSession: () => Promise<void>
 }
 
 const AppSessionContext = createContext<AppSessionContextType>({
   session: null,
   status: 'loading',
-  apiAccessToken: null,
-  setApiAccessToken: () => {},
   refreshSession: async () => {},
 })
 
@@ -30,15 +26,11 @@ export const AppSessionProvider: React.FC<{
   const [status, setStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>(
     initialSession ? 'authenticated' : 'loading',
   )
-  const [apiAccessToken, setApiAccessToken] = useState<string | null>(
-    initialSession?.apiAccessToken ?? null,
-  )
   const lastUpdateRef = useRef<number>(0)
 
   const applySession = useCallback((next: AppSession | null) => {
     setSession(next)
     setStatus(next ? 'authenticated' : 'unauthenticated')
-    setApiAccessToken(next?.apiAccessToken ?? null)
     setGlobalSession(next)
     lastUpdateRef.current = Date.now()
   }, [])
@@ -56,7 +48,7 @@ export const AppSessionProvider: React.FC<{
   }, [applySession])
 
   const initialSessionKey = initialSession
-    ? `${initialSession.user.id}:${initialSession.apiAccessToken}`
+    ? `${initialSession.user.id}:${initialSession.expires}`
     : ''
 
   useLayoutEffect(() => {
@@ -74,8 +66,6 @@ export const AppSessionProvider: React.FC<{
     <AppSessionContext.Provider value={{
       session,
       status,
-      apiAccessToken,
-      setApiAccessToken,
       refreshSession,
     }}>
       {children}

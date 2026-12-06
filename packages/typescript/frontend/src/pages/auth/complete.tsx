@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from '@/utils/appRouter';
-import { persistSessionToken } from '@/utils/backendAuth';
 import { useAppSession } from '@/contexts/AppSessionContext';
 
 export default function AuthCompletePage() {
@@ -12,7 +11,6 @@ export default function AuthCompletePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = searchParams.get('token');
     const returnTo = searchParams.get('return_to') || '/dashboard';
     const dest = returnTo.startsWith('/') ? returnTo : '/dashboard';
 
@@ -20,10 +18,8 @@ export default function AuthCompletePage() {
 
     (async () => {
       try {
-        // OAuth: FastAPI sets httpOnly cookie and redirects here without ?token=
-        if (token) {
-          await persistSessionToken(token);
-        }
+        // OAuth: FastAPI has already set the httpOnly session cookie. A ?token= is ignored:
+        // accepting one would let a crafted link sign the visitor into someone else's account.
         await refreshSession();
         if (!cancelled) {
           router.replace(dest);

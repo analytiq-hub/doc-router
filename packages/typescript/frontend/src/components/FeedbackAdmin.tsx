@@ -74,6 +74,7 @@ const FeedbackAdmin: React.FC = () => {
     try {
       const response = await fetch(`/fastapi/v0/admin/feedback/${deleteId}`, {
         method: 'DELETE',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'include',
       })
 

@@ -37,9 +37,14 @@ def require_app_secret() -> str:
 
 
 def _request_is_https(request: Request) -> bool:
-    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    if forwarded:
-        return forwarded == "https"
+    """Whether the session cookie gets ``Secure``.
+
+    Decided by the configured site URL (``NEXTAUTH_URL``), not by request headers a client could
+    set (``X-Forwarded-Proto``). Without a site URL, the request's own scheme is used.
+    """
+    site_url = (os.getenv("NEXTAUTH_URL") or "").strip().lower()
+    if site_url:
+        return site_url.startswith("https://")
     return request.url.scheme == "https"
 
 

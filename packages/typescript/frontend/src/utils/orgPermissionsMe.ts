@@ -8,18 +8,16 @@ export type OrgPermissionsMeResponse = {
 
 const inFlight = new Map<string, Promise<OrgPermissionsMeResponse>>();
 
-/** GET /v0/orgs/{id}/permissions/me — deduped in-flight requests per org + token. */
+/** GET /v0/orgs/{id}/permissions/me — deduped in-flight requests per org + user (cookie auth). */
 export function fetchOrgPermissionsMe(
   organizationId: string,
-  apiAccessToken: string,
+  userId: string,
 ): Promise<OrgPermissionsMeResponse> {
-  const key = `${organizationId}:${apiAccessToken}`;
+  const key = `${organizationId}:${userId}`;
   let pending = inFlight.get(key);
   if (!pending) {
     pending = apiClient
-      .get<OrgPermissionsMeResponse>(`/v0/orgs/${organizationId}/permissions/me`, {
-        headers: { Authorization: `Bearer ${apiAccessToken}` },
-      })
+      .get<OrgPermissionsMeResponse>(`/v0/orgs/${organizationId}/permissions/me`)
       .then((res) => res.data)
       .finally(() => {
         inFlight.delete(key);

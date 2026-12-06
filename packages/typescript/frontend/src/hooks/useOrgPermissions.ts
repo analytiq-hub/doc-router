@@ -28,7 +28,7 @@ const emptyPermissions = (): Omit<OrgPermissionsState, 'hasCapability'> => ({
  * Effective org capabilities for the current user (GET .../permissions/me), scoped to organizationId.
  */
 export function useOrgPermissions(organizationId: string | undefined): OrgPermissionsState {
-  const { session, status, apiAccessToken } = useAppSession();
+  const { session, status } = useAppSession();
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [permissionGroupIds, setPermissionGroupIds] = useState<string[]>([]);
   const [persona, setPersona] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function useOrgPermissions(organizationId: string | undefined): OrgPermis
     }
 
     const appSession = session as AppSession | null;
-    if (!appSession?.user?.id || !apiAccessToken) {
+    if (!appSession?.user?.id) {
       setCapabilities([]);
       setPermissionGroupIds([]);
       setPersona(null);
@@ -67,7 +67,7 @@ export function useOrgPermissions(organizationId: string | undefined): OrgPermis
 
     void (async () => {
       try {
-        const data = await fetchOrgPermissionsMe(organizationId, apiAccessToken);
+        const data = await fetchOrgPermissionsMe(organizationId, appSession.user.id);
         if (cancelled) return;
         setCapabilities(data.capabilities ?? []);
         setPermissionGroupIds(data.permission_group_ids ?? []);
@@ -90,7 +90,7 @@ export function useOrgPermissions(organizationId: string | undefined): OrgPermis
     return () => {
       cancelled = true;
     };
-  }, [organizationId, session, status, apiAccessToken]);
+  }, [organizationId, session, status]);
 
   const ready = Boolean(organizationId) && resolvedOrgId === organizationId && !loading;
 

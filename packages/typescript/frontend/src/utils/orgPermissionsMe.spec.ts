@@ -18,7 +18,7 @@ describe('fetchOrgPermissionsMe', () => {
     vi.resetModules();
   });
 
-  it('calls permissions/me with Bearer token', async () => {
+  it('calls permissions/me with the session cookie only (no Bearer token)', async () => {
     getMock.mockResolvedValue({
       data: {
         capabilities: ['config.read'],
@@ -27,14 +27,12 @@ describe('fetchOrgPermissionsMe', () => {
       },
     });
     const { fetchOrgPermissionsMe } = await import('./orgPermissionsMe');
-    const data = await fetchOrgPermissionsMe('org-1', 'token-abc');
+    const data = await fetchOrgPermissionsMe('org-1', 'user-1');
     expect(data.capabilities).toEqual(['config.read']);
-    expect(getMock).toHaveBeenCalledWith('/v0/orgs/org-1/permissions/me', {
-      headers: { Authorization: 'Bearer token-abc' },
-    });
+    expect(getMock).toHaveBeenCalledWith('/v0/orgs/org-1/permissions/me');
   });
 
-  it('dedupes in-flight requests for the same org and token', async () => {
+  it('dedupes in-flight requests for the same org and user', async () => {
     let resolveGet: (value: unknown) => void = () => {};
     const pending = new Promise((resolve) => {
       resolveGet = resolve;
@@ -50,21 +48,21 @@ describe('fetchOrgPermissionsMe', () => {
     );
 
     const { fetchOrgPermissionsMe } = await import('./orgPermissionsMe');
-    const first = fetchOrgPermissionsMe('org-2', 'same-token');
-    const second = fetchOrgPermissionsMe('org-2', 'same-token');
+    const first = fetchOrgPermissionsMe('org-2', 'same-user');
+    const second = fetchOrgPermissionsMe('org-2', 'same-user');
     resolveGet(undefined);
     const [a, b] = await Promise.all([first, second]);
     expect(a).toEqual(b);
     expect(getMock).toHaveBeenCalledTimes(1);
   });
 
-  it('does not dedupe when the access token differs', async () => {
+  it('does not dedupe when the user differs', async () => {
     getMock.mockResolvedValue({
       data: { capabilities: [], permission_group_ids: [], persona: null },
     });
     const { fetchOrgPermissionsMe } = await import('./orgPermissionsMe');
-    await fetchOrgPermissionsMe('org-3', 'token-a');
-    await fetchOrgPermissionsMe('org-3', 'token-b');
+    await fetchOrgPermissionsMe('org-3', 'user-a');
+    await fetchOrgPermissionsMe('org-3', 'user-b');
     expect(getMock).toHaveBeenCalledTimes(2);
   });
 });

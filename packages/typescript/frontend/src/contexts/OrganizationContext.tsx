@@ -63,7 +63,7 @@ export const OrganizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const pathname = usePathname()
   const location = useLocation()
   const navigate = useNavigate()
-  const { session, status, apiAccessToken } = useAppSession()
+  const { session, status } = useAppSession()
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
   const fetchInFlightRef = useRef(false)
 
@@ -200,7 +200,7 @@ export const OrganizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setCapabilitiesLoading(false)
       return
     }
-    if (!appSession?.user?.id || !apiAccessToken) {
+    if (!appSession?.user?.id) {
       setCapabilities([])
       setPermissionGroupIds([])
       setPersona(null)
@@ -212,7 +212,7 @@ export const OrganizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setPersona(null)
     setCapabilitiesLoading(true)
     try {
-      const data = await fetchOrgPermissionsMe(orgId, apiAccessToken)
+      const data = await fetchOrgPermissionsMe(orgId, appSession.user.id)
       setCapabilities(data.capabilities ?? [])
       setPermissionGroupIds(data.permission_group_ids ?? [])
       setPersona(data.persona ?? null)
@@ -224,7 +224,7 @@ export const OrganizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     } finally {
       setCapabilitiesLoading(false)
     }
-  }, [currentOrganization?.id, session, pathname, apiAccessToken])
+  }, [currentOrganization?.id, session, pathname])
 
   useEffect(() => {
     void refreshCapabilities()

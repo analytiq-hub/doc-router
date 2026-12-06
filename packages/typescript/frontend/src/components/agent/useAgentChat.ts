@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { apiClient, fastApiBrowserBase, getApiErrorMsg, getSessionToken } from '@/utils/api';
+import { apiClient, fastApiBrowserBase, getApiErrorMsg } from '@/utils/api';
 
 const API_BASE = fastApiBrowserBase();
 
@@ -315,13 +315,12 @@ export function useAgentChat(organizationId: string, documentId: string) {
       setMessages((prev) => [...prev, placeholder]);
       let hadError = false;
       try {
-        const token = await getSessionToken();
         const url = `${API_BASE}${getChatUrl(organizationId, documentId, 'chat')}`;
         const res = await fetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            'X-Requested-With': 'XMLHttpRequest',
             Accept: 'text/event-stream',
             'Cache-Control': 'no-cache',
           },

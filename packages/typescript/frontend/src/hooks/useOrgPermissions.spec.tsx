@@ -22,11 +22,10 @@ vi.mock('@/contexts/AppSessionContext', () => ({
   useAppSession: () => useAppSessionMock(),
 }));
 
-function sessionFixture(apiAccessToken = 'jwt-token') {
+function sessionFixture() {
   return {
     session: { user: { id: 'user-1' } },
     status: 'authenticated' as const,
-    apiAccessToken,
   };
 }
 
@@ -62,7 +61,7 @@ describe('useOrgPermissions', () => {
     });
     expect(result.current.hasCapability(CAP_CONFIG_WRITE)).toBe(true);
     expect(result.current.hasCapability(CAP_DOCUMENTS_WRITE)).toBe(false);
-    expect(fetchOrgPermissionsMeMock).toHaveBeenCalledWith('org-abc', 'jwt-token');
+    expect(fetchOrgPermissionsMeMock).toHaveBeenCalledWith('org-abc', 'user-1');
   });
 
   it('hasCapability is false while loading', async () => {

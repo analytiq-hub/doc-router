@@ -1,4 +1,4 @@
-import axios, { isAxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { isAxiosError } from 'axios';
 import { AppSession } from '@/types/AppSession';
 import { DocRouterOrg, DocRouterAccount } from '@docrouter/sdk';
 import type { ListOrganizationsResponse } from '@docrouter/sdk';
@@ -75,19 +75,12 @@ export function fastApiDocsHref(): string {
 const fastApiBrowserBaseUrl = fastApiBrowserBase();
 const FASTAPI_SESSION_FETCH_PREFIX = fastApiBrowserBase();
 
-function authFromGlobalSessionOnly(config: InternalAxiosRequestConfig): void {
-  const token = getGlobalSession()?.apiAccessToken;
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  } else {
-    delete config.headers.Authorization;
-  }
-}
-
 const api = axios.create({
   baseURL: fastApiBrowserBaseUrl, 
   headers: {
     'Content-Type': 'application/json',
+    // Required by the server for cookie-authenticated changes (CSRF protection).
+    'X-Requested-With': 'XMLHttpRequest',
   },
   withCredentials: true,
 });
@@ -105,14 +98,11 @@ function isPublicAccountAuthRequest(url: string | undefined): boolean {
   );
 }
 
-// Prefer httpOnly session cookie (withCredentials); add Bearer only when we already hold the token (context cache).
+// The httpOnly session cookie (withCredentials) authenticates every browser call; no Bearer token.
 api.interceptors.request.use(async (config) => {
-  const publicAuth = isPublicAccountAuthRequest(config.url);
-  if (publicAuth) {
+  if (isPublicAccountAuthRequest(config.url)) {
     delete config.headers.Authorization;
-    return config;
   }
-  authFromGlobalSessionOnly(config);
   return config;
 }, (error) => {
   return Promise.reject(error);
@@ -173,10 +163,8 @@ api.interceptors.response.use(
         // Invalidate cache and get fresh session on 401
         invalidateSessionCache();
         const session = await getCachedSession();
-        if (session?.apiAccessToken) {
-          originalRequest.headers.Authorization = `Bearer ${session.apiAccessToken}`;
-        } else {
-          delete originalRequest.headers.Authorization;
+        if (!session) {
+          throw new Error('Session expired');
         }
         processQueue();
         return api(originalRequest);
@@ -209,8 +197,8 @@ export class DocRouterOrgApi extends DocRouterOrg {
       organizationId: organizationId,
     });
 
-    // Cookie-auth: empty string skips Authorization; use Bearer only when context already has token.
-    this.getHttpClient().updateTokenProvider(async () => getGlobalSession()?.apiAccessToken ?? '');
+    // Cookie auth: an empty token means no Authorization header; the session cookie is sent.
+    this.getHttpClient().updateTokenProvider(async () => '');
   }
 
   /** DELETE case — returns HTTP status (200 sync unassign, 202 cascade started). */
@@ -260,7 +248,7 @@ export class DocRouterAccountApi extends DocRouterAccount {
       accountToken: '', // Empty token so tokenProvider will be used
     });
 
-    this.getHttpClient().updateTokenProvider(async () => getGlobalSession()?.apiAccessToken ?? '');
+    this.getHttpClient().updateTokenProvider(async () => '');
   }
 
   /**
@@ -312,8 +300,3 @@ export function formatActionError(action: string, error: unknown): string {
   return `${action}: ${getApiErrorMsg(error)}`;
 }
 
-// Helper function to get session token for direct fetch calls (for FormIO)
-export const getSessionToken = async (): Promise<string | null> => {
-  const session = await getCachedSession();
-  return session?.apiAccessToken || null;
-};

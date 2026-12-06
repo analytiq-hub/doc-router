@@ -3,8 +3,8 @@ import { apiClient, fastApiBrowserBase, getApiErrorMsg } from '@/utils/api';
 const FASTAPI_BASE = fastApiBrowserBase();
 const FASTAPI_SESSION_PREFIX = fastApiBrowserBase();
 
+/** The session token is set as an httpOnly cookie by the login response; it is never in the body. */
 export type LoginResponse = {
-  token: string;
   user: {
     id: string;
     email: string;
@@ -52,19 +52,10 @@ export function oauthStartUrl(provider: 'google' | 'github', returnTo = '/dashbo
   return `${FASTAPI_BASE}/v0/account/auth/${provider}/start?${params.toString()}`;
 }
 
-export async function persistSessionToken(token: string): Promise<void> {
-  const response = await fetch(`${FASTAPI_SESSION_PREFIX}/v0/account/auth/session`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ token }),
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error((data as { detail?: string; error?: string }).detail || (data as { error?: string }).error || 'Failed to save session');
-  }
-}
-
 export async function signOutClient(): Promise<void> {
-  await fetch(`${FASTAPI_SESSION_PREFIX}/v0/account/auth/session`, { method: 'DELETE', credentials: 'include' });
+  await fetch(`${FASTAPI_SESSION_PREFIX}/v0/account/auth/session`, {
+    method: 'DELETE',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    credentials: 'include',
+  });
 }

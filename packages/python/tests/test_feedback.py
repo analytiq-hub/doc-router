@@ -37,7 +37,7 @@ async def test_submit_feedback_authenticated(client, worker_db_name):
         json={"email": "fb-user@example.com", "password": "pw"},
     )
     assert login.status_code == 200
-    token = login.json()["token"]
+    token = login.cookies.get("dr.api-token")  # the body carries no token
 
     res = client.post(
         "/v0/feedback",
@@ -82,7 +82,7 @@ async def test_admin_feedback_list_and_delete(client, worker_db_name):
         json={"email": "admin-fb@example.com", "password": "pw"},
     )
     assert login.status_code == 200
-    token = login.json()["token"]
+    token = login.cookies.get("dr.api-token")  # the body carries no token
     headers = {"Authorization": f"Bearer {token}"}
 
     lst = client.get("/v0/admin/feedback", headers=headers)

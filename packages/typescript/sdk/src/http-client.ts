@@ -18,6 +18,8 @@ export class HttpClient {
       withCredentials: true,
       headers: {
         'Content-Type': 'application/json',
+        // Required by the server for cookie-authenticated changes (CSRF protection).
+        'X-Requested-With': 'XMLHttpRequest',
       },
     });
 
@@ -225,15 +227,15 @@ export class HttpClient {
   ): Promise<void> {
     try {
       const token = await this.getToken();
-      if (!token) {
-        throw new Error('No token available for streaming request');
-      }
 
+      // Without a token (browser), the httpOnly session cookie authenticates the request.
       const response = await fetch(`${this.config.baseURL}${url}`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           'Accept': 'text/plain',
           'Cache-Control': 'no-cache',
         },
@@ -306,15 +308,15 @@ export class HttpClient {
   ): Promise<void> {
     try {
       const token = await this.getToken();
-      if (!token) {
-        throw new Error('No token available for streaming request');
-      }
 
+      // Without a token (browser), the httpOnly session cookie authenticates the request.
       const response = await fetch(`${this.config.baseURL}${url}`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           Accept: 'application/x-ndjson',
           'Cache-Control': 'no-cache',
         },

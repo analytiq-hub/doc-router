@@ -42,6 +42,7 @@ const FeedbackForm: React.FC<FeedbackFormProps> = ({ onClose, isModal = false })
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'include',
         body: JSON.stringify({

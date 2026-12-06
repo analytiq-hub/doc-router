@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { persistSessionToken } from '@/utils/backendAuth';
 import { useAppSession } from '@/contexts/AppSessionContext';
 
-/** Vite route — mirrors Next `auth/complete` for OAuth return and optional ?token=. */
+/** Vite route — mirrors Next `auth/complete` for the OAuth return (the session cookie is already set). */
 export function AuthCompletePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -11,7 +10,6 @@ export function AuthCompletePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = searchParams.get('token');
     const returnTo = searchParams.get('return_to') || '/dashboard';
     const dest = returnTo.startsWith('/') ? returnTo : '/';
 
@@ -19,9 +17,8 @@ export function AuthCompletePage() {
 
     (async () => {
       try {
-        if (token) {
-          await persistSessionToken(token);
-        }
+        // OAuth: FastAPI has already set the httpOnly session cookie. A ?token= is ignored:
+        // accepting one would let a crafted link sign the visitor into someone else's account.
         await refreshSession();
         if (!cancelled) {
           navigate(dest, { replace: true });

@@ -6,7 +6,7 @@ import { useRouter } from '@/utils/appRouter';
 import { DocRouterAccountApi } from '@/utils/api';
 import { toast } from 'sonner';
 import { useAppSession } from '@/contexts/AppSessionContext';
-import { loginWithPassword, persistSessionToken } from '@/utils/backendAuth';
+import { loginWithPassword } from '@/utils/backendAuth';
 
 interface Invitation {
   email: string;
@@ -142,8 +142,7 @@ const UserAcceptInvitation: React.FC<UserAcceptInvitationProps> = ({ token }) =>
       await new Promise(resolve => setTimeout(resolve, 1000));
       
       // Then attempt to sign in
-      const loginResult = await loginWithPassword(invitation.email, formData.password);
-      await persistSessionToken(loginResult.token);
+      await loginWithPassword(invitation.email, formData.password); // sets the session cookie
       await refreshSession();
       router.refresh();
       router.push('/dashboard');

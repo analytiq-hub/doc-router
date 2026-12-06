@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from '@/utils/appRouter';
-import { loginWithPassword, oauthStartUrl, persistSessionToken, registerWithPassword } from '@/utils/backendAuth';
+import { loginWithPassword, oauthStartUrl, registerWithPassword } from '@/utils/backendAuth';
 import { useAppSession } from '@/contexts/AppSessionContext';
 import { appName } from '@/config/branding';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -48,8 +48,7 @@ export default function SigninPage() {
   const handleLogin = async (email: string, password: string) => {
     try {
       setError(null);
-      const result = await loginWithPassword(email, password);
-      await persistSessionToken(result.token);
+      await loginWithPassword(email, password); // sets the httpOnly session cookie
       await refreshSession();
       router.replace(returnTo);
     } catch (loginError) {

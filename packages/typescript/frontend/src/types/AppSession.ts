@@ -5,7 +5,6 @@ export interface AppSession {
     name?: string | null;
     isSysadmin: boolean;
   };
-  providerAccessToken?: string;
-  apiAccessToken: string;
+  /** No token here: the browser authenticates with the httpOnly session cookie only. */
   expires: string;
 }

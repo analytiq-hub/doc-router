@@ -41,10 +41,12 @@ async def test_login_success(client, worker_db_name):
     body = response.json()
     assert body["user"]["id"] == user_id
     assert body["user"]["email"] == "login-test@example.com"
-    assert body["token"]
-    assert "set-cookie" in {k.lower() for k in response.headers.keys()}
+    assert "token" not in body  # S3: the session token is only in the httpOnly cookie
+    cookie_token = response.cookies.get("dr.api-token")
+    assert cookie_token
+    assert "httponly" in response.headers["set-cookie"].lower()
 
-    payload = decode_session_jwt(body["token"])
+    payload = decode_session_jwt(cookie_token)
     assert payload["userId"] == user_id
     assert payload["email"] == "login-test@example.com"
 

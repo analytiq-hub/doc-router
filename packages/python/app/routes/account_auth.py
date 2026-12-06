@@ -27,7 +27,6 @@ from app.frontend_origins import normalize_app_origin
 from app.session_jwt import (
     ALGORITHM,
     clear_session_cookie,
-    decode_session_jwt,
     mint_session_jwt,
     require_app_secret,
     set_session_cookie,
@@ -73,7 +72,8 @@ class SessionUser(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    token: str
+    """The session token is only in the httpOnly cookie, never in the body (S3)."""
+
     user: SessionUser
 
 
@@ -85,20 +85,15 @@ class AppSessionUser(BaseModel):
 
 
 class AppSessionPayload(BaseModel):
-    """JSON shape expected by the frontend (`AppSession`), including redundant token for axios."""
+    """JSON shape expected by the frontend (`AppSession`). No token: the browser authenticates
+    with the httpOnly cookie only, so script (and XSS) never sees a session token."""
 
     user: AppSessionUser
-    apiAccessToken: str
-    providerAccessToken: str = ""
     expires: str
 
 
 class AppSessionResponse(BaseModel):
     session: AppSessionPayload | None
-
-
-class SetSessionBody(BaseModel):
-    token: str
 
 
 class RegisterRequest(BaseModel):
@@ -192,16 +187,7 @@ def _complete_redirect(
 
 
 async def _app_session_payload_for_user_async(user_id: str) -> AppSessionPayload:
-    db = ad.common.get_async_db()
-    user = await db.users.find_one({"_id": ObjectId(user_id)})
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found")
     su = await _session_user_for_id(user_id)
-    token = mint_session_jwt(
-        user_id=user_id,
-        user_name=su.name,
-        email=su.email,
-    )
     expires = datetime.now(UTC).replace(microsecond=0).isoformat() + "Z"
     return AppSessionPayload(
         user=AppSessionUser(
@@ -210,8 +196,6 @@ async def _app_session_payload_for_user_async(user_id: str) -> AppSessionPayload
             name=su.name,
             isSysadmin=su.is_sysadmin,
         ),
-        apiAccessToken=token,
-        providerAccessToken="",
         expires=expires,
     )
 
@@ -224,23 +208,6 @@ async def _app_session_payload_for_user_async(user_id: str) -> AppSessionPayload
 async def get_browser_session(user: CurrentUser = Depends(get_session_user)):
     payload = await _app_session_payload_for_user_async(user.user_id)
     return AppSessionResponse(session=payload)
-
-
-@account_auth_router.post("/v0/account/auth/session", tags=["account/auth"])
-async def set_browser_session(request: Request, response: Response, body: SetSessionBody):
-    """Store session JWT in httpOnly cookie (replaces Next ``POST /api/auth/session``)."""
-    db = ad.common.get_async_db()
-    try:
-        payload = decode_session_jwt(body.token)  # requires exp: no legacy tokens here
-        user_id = payload.get("userId")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Invalid token")
-        if not await db.users.find_one({"_id": ObjectId(user_id)}, projection={"_id": 1}):
-            raise HTTPException(status_code=401, detail="User not found")
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=401, detail="Invalid token") from None
-    set_session_cookie(response, request, body.token)
-    return {"ok": True}
 
 
 @account_auth_router.delete("/v0/account/auth/session", tags=["account/auth"])
@@ -313,7 +280,7 @@ async def login_with_password(request: Request, response: Response, body: LoginR
         email=session_user.email,
     )
     set_session_cookie(response, request, token)
-    return LoginResponse(token=token, user=session_user)
+    return LoginResponse(user=session_user)
 
 
 @account_auth_router.get("/v0/account/auth/google/start", tags=["account/auth"])

@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 # Local imports
 import analytiq_data as ad
 
+from app.frontend_origins import frontend_origins
 from app.models import User
 from app.session_jwt import (
     SESSION_COOKIE_NAME,
@@ -85,6 +86,32 @@ def extract_org_id_from_path(path: str) -> Optional[str]:
     if len(parts) > 2 and parts[2] == "orgs":
         return parts[3]
     return None
+
+CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def check_csrf(request: Optional[Request]) -> None:
+    """Cookie-authenticated state changes need a same-origin request with a custom header.
+
+    Applies only when the session cookie authenticates the request; ``Authorization: Bearer`` and
+    ``X-Api-Key`` requests are not subject to it (a browser never adds those cross-site).
+    """
+    if request is None or request.method.upper() in CSRF_SAFE_METHODS:
+        return
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    if origin and origin not in frontend_origins():
+        allowed = (os.getenv("NEXTAUTH_URL") or "").rstrip("/")
+        logger.warning(f"Cross-origin request rejected: Origin {origin}, site URL {allowed}")
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Cross-origin request rejected: this page is at {origin}, but the server accepts "
+                f"changes only from {allowed or 'the configured site URL'} (NEXTAUTH_URL)."
+            ),
+        )
+    if (request.headers.get("x-requested-with") or "").lower() != "xmlhttprequest":
+        raise HTTPException(status_code=403, detail="Missing X-Requested-With header (CSRF protection)")
+
 
 def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
@@ -163,6 +190,7 @@ async def get_session_user(
     if credentials is not None:
         return await user_from_session_jwt(credentials.credentials, request=request)
     if session_cookie:
+        check_csrf(request)
         return await user_from_session_jwt(session_cookie, request=request, from_cookie=True)
     raise HTTPException(status_code=401, detail="No authentication credentials provided")
 
@@ -189,6 +217,7 @@ async def get_current_user(
     elif x_api_key is not None:
         token = x_api_key
     elif session_cookie is not None:
+        check_csrf(request)
         return await user_from_session_jwt(session_cookie, request=request, from_cookie=True)
     else:
         raise HTTPException(status_code=401, detail="No authentication credentials provided")
