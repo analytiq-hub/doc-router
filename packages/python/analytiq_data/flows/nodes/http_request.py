@@ -670,15 +670,19 @@ class FlowsHttpRequestNode:
         else:
             client_kw["follow_redirects"] = False
 
-        if params.get("verify_tls") is False:
-            client_kw["verify"] = False
-
         proxy_raw = str(params.get("proxy") or "").strip()
         if proxy_raw:
             await ad.flows.validate_http_url_allowed_async(
                 proxy_raw, purpose="HTTP Request proxy"
             )
-            client_kw["proxy"] = proxy_raw
+
+        # The guarded transport checks every request and redirect hop again and connects to the
+        # address it checked (no DNS rebinding). TLS verification and the proxy live on it.
+        client_kw["transport"] = ad.net_guard.GuardedTransport(
+            verify=params.get("verify_tls") is not False,
+            proxy=proxy_raw or None,
+            allow_http=True,
+        )
 
         started = time.monotonic()
         try:
@@ -693,6 +697,18 @@ class FlowsHttpRequestNode:
                     files=files,
                     auth=req_auth,
                 )
+        except ad.net_guard.UrlRefused as e:
+            msg = f"HTTP Request: {e}"
+            ad.flows.trace_http(
+                context,
+                nid,
+                method=method,
+                url=url,
+                status_code=None,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                response_preview=msg,
+            )
+            raise RuntimeError(msg) from None
         except httpx.UnsupportedProtocol as e:
             # Should be rare after preflight validation; normalize message for callers.
             msg = (

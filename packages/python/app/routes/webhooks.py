@@ -53,6 +53,22 @@ def _validate_enabled_requires_url(enabled: bool, url: Optional[str]) -> None:
         )
 
 
+async def _validate_webhook_target(url: Optional[str]) -> None:
+    """Refuse a webhook URL the server must not call (internal address, credentials in the URL).
+
+    Delivery checks again (``net_guard.GuardedTransport``); this gives the clear error at save
+    time. A name that does not resolve now is accepted here (delivery refuses it until it does).
+    """
+    if not url:
+        return
+    try:
+        await ad.net_guard.check_url_and_resolve(str(url), allow_http=True)
+    except ad.net_guard.HostUnresolved:
+        return
+    except ad.net_guard.UrlRefused as e:
+        raise HTTPException(status_code=422, detail=f"Webhook URL not allowed: {e}") from None
+
+
 def _normalize_webhook_events(events: Optional[List[str]]) -> Optional[List[str]]:
     if not events:
         return events
@@ -382,6 +398,7 @@ async def create_org_webhook(
 
     url_str = str(request.url) if request.url is not None else None
     _validate_enabled_requires_url(request.enabled, url_str)
+    await _validate_webhook_target(url_str)
 
     doc: dict = {
         "organization_id": organization_id,
@@ -509,6 +526,8 @@ async def update_org_webhook(
     if request.url is not None:
         eff_url = str(request.url) if request.url else None
     _validate_enabled_requires_url(eff_enabled, eff_url)
+    if request.url is not None:
+        await _validate_webhook_target(eff_url)
 
     if update:
         await db[ad.webhooks.ENDPOINTS_COLLECTION].update_one(

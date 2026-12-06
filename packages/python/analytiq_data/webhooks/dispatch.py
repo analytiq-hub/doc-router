@@ -380,6 +380,21 @@ async def mark_retry(
     )
 
 
+WEBHOOK_MAX_RESPONSE_BYTES = 64 * 1024
+
+
+async def _read_capped(resp: httpx.Response, limit: int) -> bytes:
+    """Read at most ``limit`` bytes of the response body, then stop (the rest is not read)."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in resp.aiter_bytes():
+        chunks.append(chunk)
+        size += len(chunk)
+        if size >= limit:
+            break
+    return b"".join(chunks)[:limit]
+
+
 async def send_delivery(analytiq_client, delivery: dict) -> None:
     delivery_id = str(delivery["_id"])
     payload = delivery.get("payload") or {}
@@ -407,10 +422,20 @@ async def send_delivery(analytiq_client, delivery: dict) -> None:
     timeout_s = _get_float_env("WEBHOOK_TIMEOUT_SECS", 10.0)
     response_text: str | None = None
     try:
-        async with httpx.AsyncClient(timeout=timeout_s) as client:
-            resp = await client.post(delivery["target_url"], content=body.encode("utf-8"), headers=headers)
-        if resp.content:
-            response_text = resp.text[:2048]
+        # Guarded: only public addresses (or OUTBOUND_ALLOW_HOSTS), checked and pinned; no
+        # redirects; at most WEBHOOK_MAX_RESPONSE_BYTES of the answer is read.
+        async with httpx.AsyncClient(
+            timeout=timeout_s,
+            transport=ad.net_guard.GuardedTransport(allow_http=True),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            async with client.stream(
+                "POST", delivery["target_url"], content=body.encode("utf-8"), headers=headers
+            ) as resp:
+                raw = await _read_capped(resp, WEBHOOK_MAX_RESPONSE_BYTES)
+        if raw:
+            response_text = raw.decode("utf-8", errors="replace")[:2048]
 
         if 200 <= resp.status_code <= 299:
             await mark_delivered(analytiq_client, delivery_id, http_status=resp.status_code, response_text=response_text)
@@ -433,6 +458,12 @@ async def send_delivery(analytiq_client, delivery: dict) -> None:
             error=f"http_{resp.status_code}",
             response_text=response_text,
         )
+    except ad.net_guard.HostUnresolved as e:
+        # DNS outage or a typo: retry (a later attempt may resolve), never connect unchecked.
+        await mark_retry(analytiq_client, delivery, http_status=None, error=f"refused: {e}", response_text=None)
+    except ad.net_guard.UrlRefused as e:
+        # The target is not allowed (internal address, credentials in the URL): retrying won't help.
+        await mark_failed(analytiq_client, delivery_id, http_status=None, error=f"refused: {e}", response_text=None)
     except Exception as e:
         await mark_retry(
             analytiq_client,

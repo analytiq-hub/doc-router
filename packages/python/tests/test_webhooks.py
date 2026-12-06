@@ -40,6 +40,33 @@ def _assert_webhook_create_location(response, organization_id: str, endpoint_id:
     )
 
 
+
+class _StreamViaPost:
+    """Test doubles implement ``post()``; delivery reads the answer with ``client.stream()`` (to
+    cap its size), which this maps onto ``post()``."""
+
+    def stream(self, method, url, content=None, headers=None):
+        client = self
+
+        class _Ctx:
+            async def __aenter__(self_inner):
+                resp = await client.post(url, content=content, headers=headers)
+                body = getattr(resp, "content", b"")
+                body = body if isinstance(body, bytes) else b""
+
+                async def aiter_bytes():
+                    if body:
+                        yield body
+
+                resp.aiter_bytes = aiter_bytes
+                return resp
+
+            async def __aexit__(self_inner, *exc):
+                return False
+
+        return _Ctx()
+
+
 @pytest.mark.asyncio
 async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
     logger.info("test_webhook_endpoint_create_and_get() start")
@@ -243,7 +270,7 @@ def test_webhook_enabled_for_all_triggers():
 async def test_send_delivery_retries_on_exception():
     logger.info("test_send_delivery_retries_on_exception() start")
 
-    class FailingAsyncClient:
+    class FailingAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -711,7 +738,7 @@ async def test_send_delivery_success_2xx():
     """Test successful delivery with 2xx response"""
     logger.info("test_send_delivery_success_2xx() start")
 
-    class SuccessAsyncClient:
+    class SuccessAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -757,7 +784,7 @@ async def test_send_delivery_retryable_5xx():
     """Test delivery retry on 5xx response"""
     logger.info("test_send_delivery_retryable_5xx() start")
 
-    class ServerErrorAsyncClient:
+    class ServerErrorAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -805,7 +832,7 @@ async def test_send_delivery_non_retryable_4xx():
     """Test delivery failure on non-retryable 4xx response"""
     logger.info("test_send_delivery_non_retryable_4xx() start")
 
-    class BadRequestAsyncClient:
+    class BadRequestAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -851,7 +878,7 @@ async def test_send_delivery_retryable_429():
     """Test delivery retry on 429 Too Many Requests"""
     logger.info("test_send_delivery_retryable_429() start")
 
-    class RateLimitAsyncClient:
+    class RateLimitAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -899,7 +926,7 @@ async def test_send_delivery_with_header_auth():
 
     captured_headers = {}
 
-    class CaptureHeadersAsyncClient:
+    class CaptureHeadersAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -949,7 +976,7 @@ async def test_send_delivery_with_hmac_signature():
 
     captured_headers = {}
 
-    class CaptureHeadersAsyncClient:
+    class CaptureHeadersAsyncClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 
@@ -1698,7 +1725,7 @@ async def test_process_webhook_msg_success(test_db, mock_auth):
 
     analytiq_client = MagicMock()
 
-    class SuccessClient:
+    class SuccessClient(_StreamViaPost):
         def __init__(self, *args, **kwargs):
             pass
 

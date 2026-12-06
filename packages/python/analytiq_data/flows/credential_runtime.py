@@ -274,7 +274,7 @@ async def _http_pre_auth_request(
             kw["content"] = body.encode()
         else:
             kw["json"] = body
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=60.0, transport=ad.net_guard.GuardedTransport(), trust_env=False) as client:
         resp = await client.request(method.upper(), url, headers=headers or None, **kw)
     try:
         data = resp.json()
@@ -439,7 +439,7 @@ async def _oauth_token_post(
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
     if extra_headers:
         headers.update(extra_headers)
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=60.0, transport=ad.net_guard.GuardedTransport(), trust_env=False) as client:
         resp = await client.post(
             token_url,
             data=body,

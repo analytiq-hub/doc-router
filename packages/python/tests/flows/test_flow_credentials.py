@@ -138,7 +138,7 @@ async def test_header_auth_credential_injected_from_db(test_db):
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(transport=transport, **kw),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         await FlowsHttpRequestNode().execute(
             _ctx(),
@@ -172,7 +172,7 @@ async def test_header_auth_uses_kind_inject_templates(test_db):
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(transport=transport, **kw),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         await FlowsHttpRequestNode().execute(
             _ctx(),
@@ -207,7 +207,7 @@ async def test_json_body_credential_merged_into_post(test_db):
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(transport=transport, **kw),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         await FlowsHttpRequestNode().execute(
             _ctx(),
@@ -248,7 +248,7 @@ async def test_query_auth_credential_injected_from_db(test_db):
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(transport=transport, **kw),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         await FlowsHttpRequestNode().execute(
             _ctx(),
@@ -272,7 +272,7 @@ async def test_missing_credential_doc_sends_request_without_auth(test_db):
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(transport=transport, **kw),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         await FlowsHttpRequestNode().execute(
             _ctx(),

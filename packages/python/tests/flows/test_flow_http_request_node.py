@@ -106,7 +106,7 @@ async def test_execute_forwards_incoming_binary_and_meta(http_node: FlowsHttpReq
     )
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         pref = ad.flows.BinaryRef(mime_type="application/pdf", storage_id="files:x.pdf")
         item = ad.flows.FlowItem(
@@ -150,7 +150,7 @@ async def test_execute_head_method(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         await http_node.execute(
@@ -179,7 +179,7 @@ async def test_query_json_overwrites_query_params(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         await http_node.execute(
@@ -213,8 +213,7 @@ async def test_max_redirects_passed_to_httpx_client(
         captured.clear()
         captured.update(kw)
         return _RealAsyncClient(
-            **kw,
-            transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}, request=r)),
+            **{**kw, "transport": httpx.MockTransport(lambda r: httpx.Response(200, json={}, request=r))},
         )
 
     with patch(
@@ -251,8 +250,7 @@ async def test_verify_tls_false_passed_to_httpx_client(
         captured.clear()
         captured.update(kw)
         return _RealAsyncClient(
-            **kw,
-            transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}, request=r)),
+            **{**kw, "transport": httpx.MockTransport(lambda r: httpx.Response(200, json={}, request=r))},
         )
 
     with patch(
@@ -273,7 +271,7 @@ async def test_verify_tls_false_passed_to_httpx_client(
             },
             [[item]],
         )
-    assert captured.get("verify") is False
+    assert captured["transport"].verify is False  # TLS settings live on the guarded transport
 
 
 @pytest.mark.asyncio
@@ -317,7 +315,7 @@ async def test_proxy_url_passed_to_httpx_client(
             },
             [[item]],
         )
-    assert captured.get("proxy") == _PROXY_NON_LOOPBACK
+    assert captured["transport"].proxy_url == _PROXY_NON_LOOPBACK  # the proxy lives on the guarded transport
 
 
 @pytest.mark.real_ssrf
@@ -327,7 +325,7 @@ async def test_loopback_proxy_blocked_by_ssrf(
     minimal_ctx: ad.flows.ExecutionContext,
 ):
     item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
-    with pytest.raises(RuntimeError, match="blocked|not allowed"):
+    with pytest.raises(RuntimeError, match="not allowed"):
         await http_node.execute(
             minimal_ctx,
             {
@@ -358,7 +356,7 @@ async def test_execute_basic_auth_sends_authorization_header(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
 
         async def fetch_fake(_org: str, _cid: str):
@@ -403,7 +401,7 @@ async def test_http_json_body_auth_inject_sends_json_when_body_mode_none(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
 
         async def fetch_fake(_org: str, _cid: str):
@@ -519,7 +517,7 @@ async def test_response_format_text_returns_raw_body_string(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         out = await http_node.execute(
@@ -555,7 +553,7 @@ async def test_execute_uploads_binary_as_raw_body(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         minimal_ctx.analytiq_client = object()
         blob = b"\x00\x01hello"
@@ -602,7 +600,7 @@ async def test_execute_uploads_binary_as_multipart_form(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         minimal_ctx.analytiq_client = object()
         blob = b"PDFBYTES"
@@ -667,7 +665,7 @@ async def test_execute_binary_pdf_response_attachs_binaryref_under_data(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={"u": "https://example.com/file"}, binary={}, meta={}, paired_item=None)
         out = await http_node.execute(
@@ -711,7 +709,7 @@ async def test_execute_binary_response_merges_upstream_binary(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         pref = ad.flows.BinaryRef(mime_type="application/pdf", storage_id="files:upstream.pdf")
         item = ad.flows.FlowItem(json={"u": "https://example.com/i"}, binary={"pdf": pref}, meta={}, paired_item=None)
@@ -736,7 +734,7 @@ async def test_execute_rejects_ssrf_loopback_before_http(http_node: FlowsHttpReq
     """SSRF guard blocks 127.0.0.1 before httpx runs (no network)."""
 
     item = ad.flows.FlowItem(json={"x": 1}, binary={}, meta={}, paired_item=None)
-    with pytest.raises(RuntimeError, match="blocked"):
+    with pytest.raises(RuntimeError, match="not allowed"):
         await http_node.execute(
             minimal_ctx,
             {
@@ -769,10 +767,10 @@ async def test_follow_redirect_rejected_when_location_is_blocked(
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={"x": 1}, binary={}, meta={}, paired_item=None)
-        with pytest.raises(RuntimeError, match="blocked"):
+        with pytest.raises(RuntimeError, match="not allowed"):
             await http_node.execute(
                 minimal_ctx,
                 {
@@ -797,7 +795,7 @@ async def test_get_static_url(http_node: FlowsHttpRequestNode, minimal_ctx: ad.f
     )
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={"x": 1}, binary={}, meta={}, paired_item=None)
         out = await http_node.execute(
@@ -830,7 +828,7 @@ async def test_post_json_keypair(http_node: FlowsHttpRequestNode, minimal_ctx: a
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={"a": 1}, binary={}, meta={}, paired_item=None)
         await http_node.execute(
@@ -870,7 +868,7 @@ async def test_body_json_from_expression(http_node: FlowsHttpRequestNode, minima
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(
             json={"payload": '{"hello": "world"}'},
@@ -923,7 +921,7 @@ async def test_http_header_auth_slot(
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         await http_node.execute(
@@ -968,7 +966,7 @@ async def test_http_query_auth_slot(
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         await http_node.execute(
@@ -1001,7 +999,7 @@ async def test_non_2xx_raises_when_not_never_error(
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         with pytest.raises(RuntimeError, match="HTTP 404"):
@@ -1033,7 +1031,7 @@ async def test_non_2xx_never_error_emits_item(
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         out = await http_node.execute(
@@ -1074,7 +1072,7 @@ async def test_full_response_includes_headers(
 
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         out = await http_node.execute(
@@ -1157,7 +1155,7 @@ async def test_invalid_url_error_includes_upstream_row_hint(http_node: FlowsHttp
     )
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(
             json={"name": "not-a-url"},
@@ -1188,7 +1186,7 @@ async def test_rejects_schemeless_url(http_node: FlowsHttpRequestNode, minimal_c
     )
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={"host": "example.com"}, binary={}, meta={}, paired_item=None)
         with pytest.raises(RuntimeError, match="http:// or https://"):
@@ -1215,7 +1213,7 @@ async def test_connect_error_propagates(http_node: FlowsHttpRequestNode, minimal
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         with pytest.raises(httpx.ConnectError):
@@ -1234,7 +1232,7 @@ async def test_timeout_error_propagates(http_node: FlowsHttpRequestNode, minimal
     transport = httpx.MockTransport(handler)
     with patch(
         "analytiq_data.flows.nodes.http_request.httpx.AsyncClient",
-        side_effect=lambda **kw: _RealAsyncClient(**kw, transport=transport),
+        side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
         item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
         with pytest.raises(httpx.TimeoutException):

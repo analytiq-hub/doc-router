@@ -555,7 +555,9 @@ async def test_credential(
         req_kw["json"] = ad.flows.inject_body_as_json(inject_body)
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(
+            timeout=30.0, transport=ad.net_guard.GuardedTransport(), trust_env=False
+        ) as client:
             resp = await client.request(
                 method,
                 url,
