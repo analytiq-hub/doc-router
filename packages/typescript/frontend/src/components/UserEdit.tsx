@@ -24,7 +24,7 @@ interface UserEditProps {
 
 const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
   const router = useRouter()
-  const { session } = useAppSession()
+  const { session, refreshSession } = useAppSession()
   const [user, setUser] = useState<User | null>(null)
   const [name, setName] = useState('')
   const [isSysadmin, setIsSysadmin] = useState(false)
@@ -34,6 +34,12 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
+  // Change your own email (yourself only): new address + current password.
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false)
+  const [newEmail, setNewEmail] = useState('')
+  const [emailPassword, setEmailPassword] = useState('')
+  const [emailBusy, setEmailBusy] = useState(false)
+  const [emailModalError, setEmailModalError] = useState<string | null>(null)
   const [hasPassword, setHasPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -77,6 +83,38 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
   }, [userId, docRouterAccountApi])
 
   const isSelf = session?.user?.id === userId
+
+  const closeEmailModal = () => {
+    setIsEmailModalOpen(false)
+    setNewEmail('')
+    setEmailPassword('')
+    setEmailModalError(null)
+  }
+
+  const submitEmailChange = async () => {
+    setEmailModalError(null)
+    setEmailBusy(true)
+    try {
+      const res = await docRouterAccountApi.requestEmailChange(
+        newEmail.trim(),
+        hasPassword ? emailPassword : undefined,
+      )
+      if (res.status === 'changed') {
+        setUser((u) => (u ? { ...u, email: res.email } : u))
+        await refreshSession()
+        toast.success(`Your email is now ${res.email}`)
+      } else {
+        toast.success(
+          `We sent a confirmation link to ${res.pending_email}. Your email changes when you open it.`,
+        )
+      }
+      closeEmailModal()
+    } catch (changeError) {
+      setEmailModalError(changeError instanceof Error ? changeError.message : 'Failed to change email')
+    } finally {
+      setEmailBusy(false)
+    }
+  }
   // Changing your own password needs the current one (unless the account has none yet).
   const needsCurrentPassword = isSelf && hasPassword
 
@@ -203,7 +241,14 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="user-email">Email</FieldLabel>
-              <Input id="user-email" type="email" value={user.email} disabled readOnly />
+              <div className="flex gap-2">
+                <Input id="user-email" type="email" value={user.email} disabled readOnly />
+                {isSelf ? (
+                  <Button type="button" variant="outline" className="shrink-0" onClick={() => setIsEmailModalOpen(true)}>
+                    Change email
+                  </Button>
+                ) : null}
+              </div>
             </Field>
 
             <Field>
@@ -267,6 +312,46 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
         </Button>
         <FieldDescription className="mt-2">This action cannot be undone.</FieldDescription>
       </div>
+
+      {isEmailModalOpen ? (
+        <FormDialog
+          title="Change email"
+          submitLabel="Change email"
+          submitDisabled={!newEmail.trim() || (hasPassword && !emailPassword)}
+          busy={emailBusy}
+          error={emailModalError}
+          onSubmit={() => void submitEmailChange()}
+          onClose={closeEmailModal}
+        >
+          <Field>
+            <FieldLabel htmlFor="new-email">New email</FieldLabel>
+            <Input
+              id="new-email"
+              type="email"
+              autoComplete="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              autoFocus
+            />
+            <FieldDescription>
+              If email is set up, we send a confirmation link to this address and your email changes when
+              you open it. You sign in with your email address.
+            </FieldDescription>
+          </Field>
+          {hasPassword ? (
+            <Field>
+              <FieldLabel htmlFor="email-current-password">Current password</FieldLabel>
+              <Input
+                id="email-current-password"
+                type="password"
+                autoComplete="current-password"
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+              />
+            </Field>
+          ) : null}
+        </FormDialog>
+      ) : null}
 
       {isPasswordModalOpen ? (
         <FormDialog

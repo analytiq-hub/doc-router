@@ -81,6 +81,19 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
         [("expires_at", 1)],
         expire_after_seconds=0,
     ),
+    # Pending email changes (app/routes/account_auth.py): one per user, purged when expired.
+    _spec(
+        "email_changes",
+        "email_changes_user_id_unique",
+        [("user_id", 1)],
+        unique=True,
+    ),
+    _spec(
+        "email_changes",
+        "email_changes_expires_at_ttl",
+        [("expires_at", 1)],
+        expire_after_seconds=0,
+    ),
     # Failed sign-ins (app/login_throttle.py): looked up by key and time, purged when expired.
     _spec(
         "login_attempts",

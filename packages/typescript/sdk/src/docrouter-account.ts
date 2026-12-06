@@ -38,6 +38,7 @@ import {
   ListInvitationsResponse,
   AcceptInvitationRequest,
   AuthCapabilities,
+  EmailChangeResponse,
   EmailSettings,
   SmtpSettingsUpdate,
   // Payment types
@@ -319,6 +320,19 @@ export class DocRouterAccount {
 
   async deleteSmtpSettings(): Promise<EmailSettings> {
     return this.http.delete<EmailSettings>('/v0/account/email/smtp');
+  }
+
+  /** Change your own email. With email configured it waits for the link sent to the new address. */
+  async requestEmailChange(newEmail: string, currentPassword?: string): Promise<EmailChangeResponse> {
+    return this.http.post<EmailChangeResponse>('/v0/account/auth/email-change', {
+      new_email: newEmail,
+      ...(currentPassword ? { current_password: currentPassword } : {}),
+    });
+  }
+
+  /** Apply a pending email change with the token from the confirmation email (public). */
+  async confirmEmailChange(token: string): Promise<EmailChangeResponse> {
+    return this.http.post<EmailChangeResponse>('/v0/account/auth/email-change/confirm', { token });
   }
 
   async sendTestEmail(toEmail: string): Promise<{ message: string; transport: string }> {

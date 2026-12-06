@@ -316,7 +316,7 @@ async def update_user(
     if password_changed:
         validate_password(user.password)
     if password_changed and is_self:
-        await _verify_current_password(db, user_id, user.current_password)
+        await verify_current_password(db, user_id, user.current_password)
     
     # For self-updates, only allow name changes
     update_data = {}
@@ -426,7 +426,7 @@ async def _finish_bootstrap_password_change(db, user_id: str) -> None:
     )
 
 
-async def _verify_current_password(db, user_id: str, current_password: str | None) -> None:
+async def verify_current_password(db, user_id: str, current_password: str | None) -> None:
     """Changing your own password: prove you know the one it replaces (if there is one)."""
     existing = await db.users.find_one({"_id": ObjectId(user_id)}, projection={"password": 1})
     stored = (existing or {}).get("password")

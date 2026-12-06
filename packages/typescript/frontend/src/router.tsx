@@ -75,6 +75,7 @@ export const routes: RouteObject[] = [
       { path: '/auth/signin', element: lazyNamedRoute(() => import('@/vite/pages/SignIn'), 'SignInPage') },
       { path: '/auth/complete', element: lazyNamedRoute(() => import('@/vite/pages/AuthComplete'), 'AuthCompletePage') },
       { path: '/auth/change-password', element: lazyNamedRoute(() => import('@/vite/pages/ChangePassword'), 'ChangePasswordPage') },
+      { path: '/auth/confirm-email-change', element: lazyNamedRoute(() => import('@/vite/pages/ConfirmEmailChange'), 'ConfirmEmailChangePage') },
       { path: '/auth/accept-invitation', element: lazyRoute(() => import('@/pages/auth/accept-invitation')) },
       { path: '/auth/verify-email', element: lazyRoute(() => import('@/pages/auth/verify-email')) },
       { path: '/verify-email', element: lazyRoute(() => import('@/pages/verify-email')) },

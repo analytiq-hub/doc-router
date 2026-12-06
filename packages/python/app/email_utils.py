@@ -136,8 +136,20 @@ def get_email_subject(email_type: str) -> str:
         "invitation": f"You've been invited to join a {app_name()} organization",
         "password_reset": "Reset your password",
         "test": f"{app_name()} test email",
+        "email_change": "Confirm your new email address",
     }
     return subjects.get(email_type, "Notification")
+
+
+def get_email_change_content(confirm_url: str, new_email: str) -> str:
+    """Body of the confirmation sent to a new email address."""
+    return (
+        f"<p>Someone (hopefully you) asked to change the email address of a {app_name()} account to "
+        f"<strong>{new_email}</strong>.</p>"
+        f'<p><a href="{confirm_url}">Confirm this email address</a></p>'
+        "<p>The link expires in 24 hours. Until you confirm, the account keeps its current email "
+        "address. If you did not ask for this, ignore this email.</p>"
+    )
 
 
 def get_test_email_content(transport: str) -> str:

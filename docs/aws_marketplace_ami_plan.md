@@ -343,8 +343,11 @@ Jenkins). The recording is a few years old; points marked *dated* have likely ch
 whenever `SES_FROM_EMAIL` is set (no AWS-credential probe, so SES installs behave exactly as
 before); the settings API is `GET /v0/account/email/settings`, `PUT`/`DELETE /v0/account/email/smtp`,
 `POST /v0/account/email/test`; invitations always return `invitation_url` (plus `email_sent`) to the
-admin who created them. **Still open:** letting a user change their own email (so the AMI's `admin`
-can add a real address).
+admin who created them. **Changing your own email** (so the AMI's `admin` can add a real address):
+Profile → Change email, `POST /v0/account/auth/email-change` (current password required, address must
+be unused). With email configured the old address stays until the link sent to the new one is opened
+(`/auth/confirm-email-change`, `POST .../email-change/confirm`, 24 h, single use); without email the
+change applies at once (`tests/test_email_change.py`, `frontend/src/components/EmailChange.spec.tsx`).
 
 #### Problem
 

@@ -1191,6 +1191,15 @@ export interface AuthCapabilities {
   github: boolean;
 }
 
+/** POST /v0/account/auth/email-change and /confirm. */
+export interface EmailChangeResponse {
+  /** "changed": applied now (no email configured, or confirmed); "pending": confirmation link sent. */
+  status: 'changed' | 'pending';
+  /** The account's email after the call (unchanged while pending). */
+  email: string;
+  pending_email?: string | null;
+}
+
 export type EmailTransport = 'ses' | 'smtp' | 'none';
 export type SmtpSecurity = 'starttls' | 'ssl' | 'none';
 

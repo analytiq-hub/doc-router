@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlparse
@@ -21,8 +22,9 @@ import analytiq_data as ad
 from app.password_policy import validate_password
 from app.account.oauth_provision import provision_oauth_signin
 from app.account.oauth_models import OAuthAccountData, OAuthSignInRequest
-from app import email_transport, login_throttle
-from app.auth import get_session_user
+from app import email_transport, email_utils, login_throttle
+from app.auth import get_current_user, get_session_user
+from app.routes.users import verify_current_password
 from app.models import User as CurrentUser
 from app.routes.emails import send_registration_verification_email_for_user
 from app.frontend_origins import normalize_app_origin
@@ -247,6 +249,105 @@ async def get_auth_capabilities():
         google=bool(_auth_google_id() and _auth_google_secret()),
         github=bool(_auth_github_id() and _auth_github_secret()),
     )
+
+
+# --- Change your own email address ---------------------------------------------------------------
+
+EMAIL_CHANGE_TTL = timedelta(hours=24)
+_EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class EmailChangeRequest(BaseModel):
+    new_email: str = Field(..., min_length=3)
+    # Required when the account has a password (an OAuth-only account has none).
+    current_password: str | None = None
+
+
+class EmailChangeResponse(BaseModel):
+    status: str  # "changed" (no email configured: done now) | "pending" (confirmation link sent)
+    email: str  # the account's email after this call (unchanged while pending)
+    pending_email: str | None = None
+
+
+class EmailChangeConfirm(BaseModel):
+    token: str
+
+
+@account_auth_router.post("/v0/account/auth/email-change", response_model=EmailChangeResponse, tags=["account/auth"])
+async def request_email_change(body: EmailChangeRequest, current_user: CurrentUser = Depends(get_current_user)):
+    """Change your own email address (e.g. the AMI's bootstrap ``admin`` adding a real one).
+
+    Requires the current password (when the account has one) and an address no other account uses.
+    With email configured, a confirmation link goes to the new address and the account keeps its
+    current address until the link is used (so a typo cannot lock anyone out). Without email, the
+    change applies at once.
+    """
+    analytiq_client = ad.common.get_analytiq_client()
+    db = ad.common.get_async_db(analytiq_client)
+    new_email = body.new_email.strip()
+    if not _EMAIL_SHAPE.match(new_email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address")
+    user = await db.users.find_one({"_id": ObjectId(current_user.user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if new_email == user["email"]:
+        raise HTTPException(status_code=400, detail="That is already your email address")
+    await verify_current_password(db, current_user.user_id, body.current_password)
+    if await db.users.find_one({"email": new_email}, projection={"_id": 1}):
+        raise HTTPException(status_code=400, detail="Another account already uses that email address")
+
+    if not await email_transport.email_enabled(analytiq_client):
+        await db.users.update_one({"_id": user["_id"]}, {"$set": {"email": new_email, "email_verified": True}})
+        await db.email_changes.delete_many({"user_id": current_user.user_id})
+        logger.info(f"User {current_user.user_id} changed email (no email transport: applied at once)")
+        return EmailChangeResponse(status="changed", email=new_email)
+
+    token = f"emc_{secrets.token_urlsafe(32)}"
+    expires = datetime.now(UTC) + EMAIL_CHANGE_TTL
+    await db.email_changes.update_one(
+        {"user_id": current_user.user_id},
+        {"$set": {"user_id": current_user.user_id, "new_email": new_email, "token": token,
+                  "created_at": datetime.now(UTC), "expires_at": expires}},
+        upsert=True,
+    )
+    confirm_url = f"{_nextauth_url()}/auth/confirm-email-change?token={token}"
+    try:
+        await email_utils.send_email(
+            analytiq_client,
+            to_email=new_email,
+            subject=email_utils.get_email_subject("email_change"),
+            content=email_utils.get_email_change_content(confirm_url, new_email),
+        )
+    except Exception as e:
+        await db.email_changes.delete_one({"user_id": current_user.user_id})
+        logger.error(f"Email change confirmation for user {current_user.user_id} not sent: {e}")
+        raise HTTPException(status_code=500, detail=f"Sending the confirmation email failed: {e}") from None
+    return EmailChangeResponse(status="pending", email=user["email"], pending_email=new_email)
+
+
+@account_auth_router.post("/v0/account/auth/email-change/confirm", response_model=EmailChangeResponse, tags=["account/auth"])
+async def confirm_email_change(body: EmailChangeConfirm):
+    """Apply a pending email change. Public: the token from the confirmation email is the proof."""
+    db = ad.common.get_async_db()
+    pending = await db.email_changes.find_one({"token": body.token})
+    if not pending:
+        raise HTTPException(status_code=400, detail="This confirmation link is invalid or was already used")
+    expires = pending["expires_at"]
+    if (expires if expires.tzinfo else expires.replace(tzinfo=UTC)) < datetime.now(UTC):
+        await db.email_changes.delete_one({"_id": pending["_id"]})
+        raise HTTPException(status_code=400, detail="This confirmation link has expired; request the change again")
+    new_email = pending["new_email"]
+    if await db.users.find_one({"email": new_email}, projection={"_id": 1}):
+        await db.email_changes.delete_one({"_id": pending["_id"]})
+        raise HTTPException(status_code=400, detail="Another account already uses that email address")
+    result = await db.users.update_one(
+        {"_id": ObjectId(pending["user_id"])}, {"$set": {"email": new_email, "email_verified": True}}
+    )
+    await db.email_changes.delete_one({"_id": pending["_id"]})
+    if not result.matched_count:
+        raise HTTPException(status_code=400, detail="The account no longer exists")
+    logger.info(f"User {pending['user_id']} confirmed an email change")
+    return EmailChangeResponse(status="changed", email=new_email)
 
 
 @account_auth_router.post("/v0/account/auth/register", response_model=RegisterResponse, tags=["account/auth"])
