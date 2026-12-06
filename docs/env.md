@@ -163,9 +163,29 @@ The DocRouter project uses a single `.env` file at the project root that is shar
 
 ## Email Configuration
 
+Email is optional (`packages/python/app/email_transport.py`). The transport is resolved at send time:
+`EMAIL_TRANSPORT` if set; otherwise SMTP settings (saved under Settings → Email, or seeded from the
+`SMTP_*` variables); otherwise Amazon SES when `SES_FROM_EMAIL` is set; otherwise **none**. With no
+email, self-registration is off, invitations return a link to share, and verification emails are not
+sent; admins create users or invite them by link.
+
 ### `SES_FROM_EMAIL`
-- **Purpose**: Email address used as sender for AWS SES emails
-- **Usage**: Email sending configuration (`packages/python/app/main.py`)
+- **Purpose**: Sender address for Amazon SES. Setting it selects SES (unless SMTP is configured or
+  `EMAIL_TRANSPORT` says otherwise). Uses the AWS credentials from Settings → AWS or the default
+  credential chain.
+
+### `EMAIL_TRANSPORT`
+- **Purpose**: Hard override of the transport: `ses`, `smtp` or `none`. Unset (default) chooses
+  automatically as described above. Settings → Email shows when it is set.
+
+### `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY`
+- **Purpose**: SMTP server (Microsoft 365, Google Workspace, SendGrid, Mailgun, a company relay, or
+  Amazon SES SMTP credentials).
+- **Defaults**: `SMTP_PORT=587`, `SMTP_SECURITY=starttls` (`ssl` for port 465, `none` for an
+  unencrypted relay). EC2 blocks outbound port 25 by default.
+- **Precedence**: these only **seed** the stored settings when none exist yet; once saved (by the
+  seed or in Settings → Email), the stored settings win and later changes to these variables are
+  ignored. The password is stored encrypted with `APP_SECRET`.
 
 ## LLM Provider API Keys
 

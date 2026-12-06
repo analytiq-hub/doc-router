@@ -6,6 +6,7 @@ import type { Organization } from '@docrouter/sdk'
 import { toast } from 'sonner'
 
 import { FormDialog } from '@/components/FormDialog'
+import { InvitationLinkDialog } from '@/components/InvitationLinkDialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -26,6 +27,8 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // Created but not emailed (email not configured): show the link to share.
+  const [shareLink, setShareLink] = useState<{ email: string; url: string } | null>(null)
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
 
   const searchOrganizations = useCallback(
@@ -76,10 +79,14 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
     setIsSubmitting(true)
     setError(null)
     try {
-      await docRouterAccountApi.createInvitation({
+      const invitation = await docRouterAccountApi.createInvitation({
         email,
         organization_id: selectedOrg?.id,
       })
+      if (invitation.email_sent === false && invitation.invitation_url) {
+        setShareLink({ email, url: invitation.invitation_url })
+        return
+      }
       toast.success('Invitation sent successfully')
       onInvited()
       onClose()
@@ -90,6 +97,20 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (shareLink) {
+    return (
+      <InvitationLinkDialog
+        email={shareLink.email}
+        url={shareLink.url}
+        onClose={() => {
+          setShareLink(null)
+          onInvited()
+          onClose()
+        }}
+      />
+    )
   }
 
   return (

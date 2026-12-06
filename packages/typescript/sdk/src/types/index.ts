@@ -1177,6 +1177,48 @@ export interface InvitationResponse {
   user_exists?: boolean;
   created_at: string;
   expires_at: string;
+  /** In the creator's response only: the link to share (always set when created). */
+  invitation_url?: string | null;
+  /** In the creator's response only: false when email is not configured and no email was sent. */
+  email_sent?: boolean | null;
+}
+
+/** GET /v0/account/auth/capabilities (public). */
+export interface AuthCapabilities {
+  email_enabled: boolean;
+  registration_enabled: boolean;
+  google: boolean;
+  github: boolean;
+}
+
+export type EmailTransport = 'ses' | 'smtp' | 'none';
+export type SmtpSecurity = 'starttls' | 'ssl' | 'none';
+
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  username: string;
+  from_email: string;
+  security: SmtpSecurity;
+  has_password: boolean;
+}
+
+/** GET /v0/account/email/settings (sysadmin). */
+export interface EmailSettings {
+  transport: EmailTransport;
+  forced_transport?: EmailTransport | null;
+  ses_from_email?: string | null;
+  smtp?: SmtpSettings | null;
+}
+
+export interface SmtpSettingsUpdate {
+  host: string;
+  port?: number;
+  username?: string;
+  /** Omit or null to keep the stored password; empty string clears it. */
+  password?: string | null;
+  from_email?: string;
+  security?: SmtpSecurity;
 }
 
 export interface CreateInvitationRequest {

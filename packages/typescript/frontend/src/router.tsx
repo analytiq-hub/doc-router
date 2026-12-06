@@ -51,6 +51,7 @@ const settingsChildRoutes: RouteObject[] = [
   { path: 'account/users', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsAccountUsers') },
   { path: 'account/users/:userId', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsAccountUserDetail') },
   { path: 'account/license', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsAccountLicense') },
+  { path: 'account/email', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsAccountEmail') },
   { path: 'account/development', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsAccountDevelopment') },
   { path: 'account/development/aws-config', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsDevelopmentAwsConfig') },
   { path: 'account/development/aws-credentials', element: lazyNamedRoute(() => import('@/vite/settingsPages'), 'SettingsDevelopmentAwsCredentials') },

@@ -19,6 +19,7 @@ import {
   Users,
   Webhook,
   type LucideIcon,
+  Mail,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -143,6 +144,7 @@ export function settingsNavGroups({
       items: [
         { text: 'Users', icon: Users, to: '/settings/account/users' },
         { text: 'License', icon: BadgeCheck, to: '/settings/account/license' },
+        { text: 'Email', icon: Mail, to: '/settings/account/email' },
         { text: 'LLM', icon: Sparkles, to: '/settings/account/development/llm-manager' },
         {
           text: 'AWS',

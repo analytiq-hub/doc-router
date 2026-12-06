@@ -37,6 +37,9 @@ import {
   ListInvitationsParams,
   ListInvitationsResponse,
   AcceptInvitationRequest,
+  AuthCapabilities,
+  EmailSettings,
+  SmtpSettingsUpdate,
   // Payment types
   PortalSessionResponse,
   SubscriptionResponse,
@@ -297,6 +300,29 @@ export class DocRouterAccount {
 
   async acceptInvitation(token: string, data: AcceptInvitationRequest): Promise<{ message: string }> {
     return this.http.post<{ message: string }>(`/v0/account/email/invitations/${token}/accept`, data);
+  }
+
+  // --------------- Email settings ---------------
+  /** Public: which email-based flows and OAuth providers are available. */
+  async getAuthCapabilities(): Promise<AuthCapabilities> {
+    return this.http.get<AuthCapabilities>('/v0/account/auth/capabilities');
+  }
+
+  /** Sysadmin: email transport in use and SMTP settings (password never returned). */
+  async getEmailSettings(): Promise<EmailSettings> {
+    return this.http.get<EmailSettings>('/v0/account/email/settings');
+  }
+
+  async updateSmtpSettings(settings: SmtpSettingsUpdate): Promise<EmailSettings> {
+    return this.http.put<EmailSettings>('/v0/account/email/smtp', settings);
+  }
+
+  async deleteSmtpSettings(): Promise<EmailSettings> {
+    return this.http.delete<EmailSettings>('/v0/account/email/smtp');
+  }
+
+  async sendTestEmail(toEmail: string): Promise<{ message: string; transport: string }> {
+    return this.http.post<{ message: string; transport: string }>('/v0/account/email/test', { to_email: toEmail });
   }
 
   // --------------- Payments & Subscriptions ---------------

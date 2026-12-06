@@ -5,6 +5,7 @@ import type { User } from '@docrouter/sdk'
 import { toast } from 'sonner'
 
 import { FormDialog } from '@/components/FormDialog'
+import { InvitationLinkDialog } from '@/components/InvitationLinkDialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -26,6 +27,7 @@ const UserAddToOrgModal: React.FC<UserAddToOrgModalProps> = ({
   organizationId,
   currentMembers,
 }) => {
+  const [shareLink, setShareLink] = useState<{ email: string; url: string } | null>(null)
   const [email, setEmail] = useState('')
   const [searchResults, setSearchResults] = useState<User[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -64,6 +66,20 @@ const UserAddToOrgModal: React.FC<UserAddToOrgModalProps> = ({
 
   if (!open) return null
 
+  if (shareLink) {
+    return (
+      <InvitationLinkDialog
+        email={shareLink.email}
+        url={shareLink.url}
+        onClose={() => {
+          setShareLink(null)
+          setEmail('')
+          onClose()
+        }}
+      />
+    )
+  }
+
   const handleSelectUser = async (user: User) => {
     try {
       await onAdd(user.id, user)
@@ -82,10 +98,15 @@ const UserAddToOrgModal: React.FC<UserAddToOrgModalProps> = ({
       if (existingUser) {
         await onAdd(existingUser.id, existingUser)
       } else {
-        await docRouterAccountApi.createInvitation({
+        const invitation = await docRouterAccountApi.createInvitation({
           email,
           organization_id: organizationId,
         })
+        if (invitation.email_sent === false && invitation.invitation_url) {
+          // Not emailed (email not configured): show the link to share instead of closing.
+          setShareLink({ email, url: invitation.invitation_url })
+          return
+        }
         toast.success('Invitation sent successfully')
       }
       onClose()
