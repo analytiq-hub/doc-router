@@ -26,14 +26,33 @@ DocRouter is a **multi-service** app (Vite SPA frontend in nginx, FastAPI backen
 - **Services**: `migrate` (one-shot `migrate.py`), `backend` (uvicorn `:8000`), `frontend` (Vite static + nginx `:80`), edge `nginx` (maps host **3000 → 80**).
 - **MongoDB**: not included; **`MONGODB_URI`** defaults to `mongodb://YOUR_HOST_IP:27017`—you must supply a reachable server.
 
-### Compose: embedded MongoDB (Atlas Local + mongot)
+### Compose: embedded MongoDB (Community Server + Community Search)
 
-- **File**: `deploy/compose/docker-compose.embedded.yml`
-- **MongoDB image**: `mongodb/mongodb-atlas-local:latest` — **same choice as CI** (`.github/workflows/backend-tests.yml`), including optional `MONGOT_LOG_FILE` / `RUNNER_LOG_FILE` to stdout.
-- **Internal URI** (between app containers): `mongodb://mongodb:27017/?directConnection=true`
-- **Host port**: `27018:27017` (Mongo listens on **localhost:27018** from the host).
-- **Persistence**: named volumes `doc-router-local-mongodb` and `doc-router-local-mongodb-configdb`.
-- **Ordering**: `migrate` `depends_on` Mongo with `service_healthy`; healthcheck uses `mongosh` + writable primary check.
+- **File**: `deploy/compose/docker-compose.embedded.yml`; MongoDB config in `deploy/compose/mongodb/`.
+- **Images** (both SSPL, pinned): `mongodb/mongodb-community-server:8.3.17-ubi9-slim` (`mongod`) and
+  `mongodb/mongodb-community-search:1.79.1` (`mongot`, `$search` / `$vectorSearch`). This replaced
+  `mongodb/mongodb-atlas-local`, whose `mongot` license allows development and testing only, with no
+  distribution or production use (docs/aws_marketplace_ami_plan.md, Phase 1c).
+- **Services**: `mongodb-secrets` (writes the keyfile and passwords into a volume), `mongodb`
+  (one-member replica set `rs0`, keyfile, access control), `mongodb-init` (`mongosh`: initiates the
+  replica set, creates `root`, `docrouter` and `mongot` users; idempotent), `mongot`.
+- **Passwords**: `MONGODB_ROOT_PASSWORD`, `MONGODB_APP_PASSWORD`, `MONGOT_PASSWORD` in the env file
+  (see [env.md](./env.md)); `deploy/compose/mongodb/generate-env.sh` creates them.
+- **Internal URI**: `mongodb://docrouter:${MONGODB_APP_PASSWORD}@mongodb:27017/?replicaSet=rs0&authSource=admin`
+- **Host port**: `127.0.0.1:27018` (loopback only, authentication required).
+- **Persistence**: volumes `doc-router-mongodb-data`, `doc-router-mongodb-secrets`,
+  `doc-router-mongot-data`. Search index definitions are stored in `mongod`
+  (`__mdb_internal_search`), so losing the `mongot` volume only costs an index rebuild; `migrate`
+  also recreates missing knowledge base search indexes on every run.
+- **Ordering**: `migrate` waits for `mongodb-init` to finish and `mongot` to be healthy.
+- **Upgrading an install that used atlas-local**: its data is in the old volumes
+  (`<project>_doc-router-local-mongodb`, `-configdb`). `make deploy-compose-embedded` stops if it
+  finds them without the new data volume. Stop the stack, then run
+  `deploy/compose/mongodb/migrate-from-atlas-local.sh` from the repository root: it copies the data
+  (`mongodump | mongorestore`) into the new database and runs `migrate`. Remove the old volumes once
+  the new install works.
+- **Database-only stack** for running the Python tests against the shipped database:
+  `deploy/compose/mongodb/docker-compose.yml` (port `127.0.0.1:27019`; instructions at the top).
 
 ### Make targets (build + run)
 
@@ -71,7 +90,7 @@ cp .env.example .env   # then edit secrets and keys
 make deploy-compose-embedded
 ```
 
-Access: frontend **http://localhost:3000**, API **http://localhost:8000/docs**, Mongo from host **`mongodb://localhost:27018/?directConnection=true`**.
+Access: frontend **http://localhost:3000**, API **http://localhost:8000/docs**, Mongo from host **`mongodb://root:<MONGODB_ROOT_PASSWORD>@127.0.0.1:27018/?directConnection=true&authSource=admin`**.
 
 **Embedded Mongo — ephemeral DB (delete data on teardown)**
 
@@ -119,8 +138,8 @@ Treat as a **separate deliverable**:
 
 ### Phase 5 — CI / local parity checks
 
-- Keep **one canonical Mongo image line**: `mongodb/mongodb-atlas-local:latest` in both `.github/workflows/backend-tests.yml` and `docker-compose.embedded.yml` (document that changing one should change the other).
-- Optionally document a one-liner to run **pytest** against the embedded compose Mongo on **27018** using `MONGODB_URI=mongodb://localhost:27018/?directConnection=true` for developers who do not run Mongo on the host.
+- CI (`.github/workflows/backend-tests.yml`) still uses `mongodb/mongodb-atlas-local` (allowed for testing); the shipped database is Community Server + Search. Consider running CI against `deploy/compose/mongodb/docker-compose.yml` so tests cover what ships.
+- To run **pytest** against the shipped database, use `deploy/compose/mongodb/docker-compose.yml` (instructions at the top of that file).
 
 ---
 

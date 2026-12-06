@@ -182,3 +182,34 @@ async def test_run_migrations_reconciles_when_schema_current(test_db):
         if queue in await _collection_names(test_db):
             q_indexes = await test_db[queue].list_indexes().to_list(length=None)
             assert "status_created_at_idx" in {idx["name"] for idx in q_indexes}
+
+
+@pytest.mark.asyncio
+async def test_run_migrations_ensures_kb_search_indexes_when_schema_current(test_db):
+    """A restored dump has the current schema version but no search indexes: migrate restores them."""
+    from unittest.mock import AsyncMock, patch
+
+    client = ad.common.get_analytiq_client()
+    target_version = len(ad.migrations.MIGRATIONS)
+    await test_db.migrations.insert_one({"_id": "schema_version", "version": target_version})
+    with patch(
+        "analytiq_data.migrations.migration.ensure_all_kb_search_indexes",
+        AsyncMock(return_value={"created": 1}),
+    ) as ensure:
+        await ad.migrations.run_migrations(client, target_version=target_version)
+    ensure.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_run_migrations_survives_search_index_ensure_failure(test_db):
+    from unittest.mock import AsyncMock, patch
+
+    client = ad.common.get_analytiq_client()
+    target_version = len(ad.migrations.MIGRATIONS)
+    await test_db.migrations.insert_one({"_id": "schema_version", "version": target_version})
+    with patch(
+        "analytiq_data.migrations.migration.ensure_all_kb_search_indexes",
+        AsyncMock(side_effect=Exception("Error connecting to Search Index Management service")),
+    ):
+        await ad.migrations.run_migrations(client, target_version=target_version)
+    assert await test_db.migration_lock.find_one({"_id": "migration_lock"}) is None  # lock released

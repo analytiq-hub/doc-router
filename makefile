@@ -191,7 +191,10 @@ deploy-compose:
 
 deploy-compose-embedded:
 	@./scripts/check-app-secret-env.sh .env
+	@# MongoDB passwords live in .env.compose.embedded (kept across deploys; deploy/compose/.env is rebuilt)
+	@./deploy/compose/mongodb/generate-env.sh .env.compose.embedded
 	$(call merge_env,.env,.env.compose.embedded)
+	@./deploy/compose/mongodb/check-legacy-volume.sh deploy/compose/docker-compose.embedded.yml deploy/compose/.env
 	cd deploy/compose && \
 	docker compose -f docker-compose.embedded.yml --env-file .env build && \
 	docker compose -f docker-compose.embedded.yml down && \
@@ -236,7 +239,7 @@ down-compose-clean:
 	cd deploy/compose; \
 	docker compose -f docker-compose.embedded.yml down -v 2>/dev/null || true; \
 	docker compose -f docker-compose.yml down -v 2>/dev/null || true; \
-	docker volume rm compose_doc-router-local-mongodb 2>/dev/null || true; \
+	docker volume rm compose_doc-router-local-mongodb compose_doc-router-local-mongodb-configdb 2>/dev/null || true; \
 	echo "Removed containers and volumes"
 
 setup-kind:

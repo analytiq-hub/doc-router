@@ -506,6 +506,45 @@ run DocRouter (which uses MongoDB internally) in their own accounts, and the ima
 with their license files. That is the usual pattern for products bundling MongoDB, but get a short
 confirmation from MongoDB (legal@mongodb.com) or counsel before listing.
 
+**Status (2026-12-06): the embedded compose runs on Community Server + Community Search** (tasks
+1, 2, 3 for compose, 5 and 6 done; task 4 is Phase 2 work):
+- Images `mongodb/mongodb-community-server:8.3.17-ubi9-slim` and
+  `mongodb/mongodb-community-search:1.79.1` (8.3 is the documented minimum; 9.0 support for Search
+  is not documented yet). Config and scripts in `deploy/compose/mongodb/`.
+- One-member replica set `rs0` with keyfile and access control. Passwords
+  (`MONGODB_ROOT_PASSWORD`, `MONGODB_APP_PASSWORD`, `MONGOT_PASSWORD`) live in the env file
+  (`generate-env.sh`; the make target keeps them in `.env.compose.embedded`). `mongodb-secrets`
+  writes them and a generated keyfile into a volume; `mongodb-init` (the server image's `mongosh`,
+  run in mongod's network namespace so the localhost exception applies on a fresh volume) initiates
+  the replica set and creates `root`, the app user `docrouter` (`readWriteAnyDatabase` +
+  `dbAdminAnyDatabase`, enough to create search indexes) and `mongot` (`searchCoordinator`); both
+  re-run on every `up`. The app connects with
+  `mongodb://docrouter:…@mongodb:27017/?replicaSet=rs0&authSource=admin`.
+- **The full Python suite passes against it as the `docrouter` user** (1870 passed, 2 skipped),
+  including the KB tests that create real search indexes.
+- **Search index definitions live in mongod** (`__mdb_internal_search.indexCatalog`): deleting the
+  mongot volume only costs a rebuild (~40 s for a small index); indexes survive mongod / mongot
+  restarts and `down` / `up`. `migrate` now also recreates missing KB search indexes on every run
+  (a restored dump carries the schema version but not the search indexes).
+- **Upgrade path for atlas-local installs:** `migrate-from-atlas-local.sh` starts a temporary
+  atlas-local container on the old volumes, streams `mongodump | mongorestore` into the new database
+  and runs `migrate`; tested end to end (data, KB search, backend sign-in). `make
+  deploy-compose-embedded` refuses to start an empty database next to an unmigrated old volume
+  (`check-legacy-volume.sh`).
+- Gotchas found: run `mongod` directly, not the image entrypoint (it re-runs `rs.initiate()` without
+  credentials on every start and crash-loops once users exist); the member must be named
+  `mongodb:27017`; mongot's default config path is `/mongot-on-prem/config.default.yml`; the mongot
+  password file must have no trailing newline; secrets are owned by uid 1000. For the old
+  atlas-local volume: same hostname (`mongodb`) and both volumes (`/data/db`, `/data/configdb`) or
+  it never becomes primary.
+- The slim server image has no `mongodump` / `mongorestore`: Phase 2 backup / restore must install
+  MongoDB Database Tools (Apache 2.0) on the host or in a tools image.
+- Idle memory after start: mongod ~130 MB, mongot ~360 MB (JVM); measure again with real data on
+  the AMI instance size. Limits in compose: mongod 1 GB, mongot 2 GB.
+- Still open: local development (`make dev`) and CI keep `atlas-local` (allowed for development and
+  testing); consider moving CI to `deploy/compose/mongodb/docker-compose.yml`. SSPL confirmation from
+  MongoDB / counsel.
+
 ### Tasks
 
 1. **Prototype** a compose with `mongodb-community-server` (≥ 8.3, replica set, keyfile, users) and

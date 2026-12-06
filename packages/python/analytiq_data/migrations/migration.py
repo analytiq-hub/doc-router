@@ -83,8 +83,9 @@ async def run_migrations(analytiq_client, target_version: int = None) -> None:
     released via ``ad.queue.queue.release_all_in_flight_queue_claims``; that step is not
     a versioned migration and does not advance ``schema_version``.
 
-    Index reconcile (``ad.mongodb.reconcile_indexes``) runs under the migration lock on
-    every invocation, including when the schema version is already current.
+    Index reconcile (``ad.mongodb.reconcile_indexes``) and the KB search index ensure run under
+    the migration lock on every invocation, including when the schema version is already current
+    (a restored dump carries the schema version but not the search indexes).
     """
     db = analytiq_client.mongodb_async[analytiq_client.env]
 
@@ -154,6 +155,7 @@ async def run_migrations(analytiq_client, target_version: int = None) -> None:
             logger.info(f"Db already at version {current_version}, no migrations needed.")
 
         await ad.mongodb.reconcile_indexes(db)
+        await _ensure_kb_search_indexes_every_run(db)
 
     except Exception as e:
         logger.error(f"Migration failed: {e}")
@@ -161,6 +163,20 @@ async def run_migrations(analytiq_client, target_version: int = None) -> None:
     finally:
         await _release_migration_lock(db, holder)
         logger.info(f"Migration lock released by {holder}.")
+
+async def _ensure_kb_search_indexes_every_run(db) -> None:
+    """Recreate missing KB search indexes (after a restore or lost mongot storage).
+
+    Never fails the migration: with mongot down the app must still start; search then reports the
+    missing index and Reconcile (or the next migrate) restores it.
+    """
+    try:
+        summary = await ensure_all_kb_search_indexes(db)
+        if summary.get("created"):
+            logger.info(f"Restored missing KB search indexes: {summary}")
+    except Exception as e:
+        logger.warning(f"Could not check KB search indexes (is mongot running?): {e}")
+
 
 # Example migration for OCR key renaming
 class OcrKeyMigration(Migration):

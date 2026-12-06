@@ -30,6 +30,20 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   - Used in payments module (`packages/python/app/payments.py`)
 - **Format**: `mongodb://[username:password@]host:port[/database]?authSource=admin`
 
+### `MONGODB_ROOT_PASSWORD`, `MONGODB_APP_PASSWORD`, `MONGOT_PASSWORD`
+- **Purpose**: Passwords for the bundled MongoDB in `deploy/compose/docker-compose.embedded.yml`
+  (MongoDB Community Server + Community Search, access control on): the `root` admin user, the
+  `docrouter` user the app connects as, and the `mongot` search sync user.
+- **Required**: only for the embedded compose; compose refuses to start without them. Generate them
+  with `deploy/compose/mongodb/generate-env.sh <env file>` (`make deploy-compose-embedded` does this
+  in `.env.compose.embedded`). Alphanumeric, so they need no URL-encoding in `MONGODB_URI`.
+- **Changing them**: a new `MONGODB_APP_PASSWORD` or `MONGOT_PASSWORD` takes effect on the next
+  `up` (`mongodb-init` updates the users). `MONGODB_ROOT_PASSWORD` is fixed at first start; change it
+  with `mongosh` first, then in the env file.
+- The embedded compose builds `MONGODB_URI` itself:
+  `mongodb://docrouter:${MONGODB_APP_PASSWORD}@mongodb:27017/?replicaSet=rs0&authSource=admin`.
+  From the host (Compass, `mongodump`): `mongodb://root:<MONGODB_ROOT_PASSWORD>@127.0.0.1:27018/?directConnection=true&authSource=admin`.
+
 ### `MONGODB_MAX_POOL_SIZE`
 - **Purpose**: Optional cap on connections in the Motor client pool for the Python backend and workers (one shared pool per process).
 - **Default**: `200` when unset.

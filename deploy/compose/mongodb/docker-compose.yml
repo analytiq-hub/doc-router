@@ -1,0 +1,72 @@
+# Database layer only: MongoDB Community Server + Community Search (both SSPL), the same services
+# as docker-compose.embedded.yml. Use it to run the Python tests against the shipped database:
+#   deploy/compose/mongodb/generate-env.sh deploy/compose/mongodb/.env
+#   docker compose -f deploy/compose/mongodb/docker-compose.yml up -d
+#   MONGODB_URI="mongodb://docrouter:<MONGODB_APP_PASSWORD>@127.0.0.1:27019/?directConnection=true&authSource=admin" \
+#     pytest -n auto packages/python/tests/
+name: docrouter-mongodb
+
+services:
+  mongodb-secrets:
+    image: alpine:3.20
+    command: ["/bin/sh", "/secrets.sh"]
+    environment:
+      - MONGODB_ROOT_PASSWORD
+      - MONGODB_APP_PASSWORD
+      - MONGOT_PASSWORD
+    volumes:
+      - ./secrets.sh:/secrets.sh:ro
+      - mongodb-secrets:/secrets
+    restart: "no"
+
+  mongodb:
+    image: mongodb/mongodb-community-server:8.3.17-ubi9-slim
+    # Run mongod directly: the image entrypoint re-runs rs.initiate() without credentials on every
+    # start, which fails once users exist (access control) and crash-loops the container.
+    # mongodb-init initiates the replica set as "mongodb:27017" (the name mongot and clients use).
+    entrypoint: ["mongod", "--config", "/etc/mongod.conf"]
+    volumes:
+      - ./mongod.conf:/etc/mongod.conf:ro
+      - mongodb-data:/data/db
+      - mongodb-secrets:/secrets:ro
+    ports:
+      - "127.0.0.1:27019:27017"  # host-side tests and tools (Compass), loopback only
+    depends_on:
+      mongodb-secrets:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  mongodb-init:
+    image: mongodb/mongodb-community-server:8.3.17-ubi9-slim
+    network_mode: "service:mongodb"
+    entrypoint: ["sh", "-c", "until mongosh --quiet --host 127.0.0.1 --eval 'db.runCommand({ping:1})' >/dev/null 2>&1; do sleep 1; done; exec mongosh --quiet --host 127.0.0.1 /mongodb-init.js"]
+    volumes:
+      - ./mongodb-init.js:/mongodb-init.js:ro
+      - mongodb-secrets:/secrets:ro
+    depends_on:
+      mongodb:
+        condition: service_started
+    restart: "no"
+
+  mongot:
+    image: mongodb/mongodb-community-search:1.79.1
+    entrypoint: ["/mongot-on-prem/mongot", "--config", "/etc/mongot/mongot.yml"]
+    volumes:
+      - ./mongot.yml:/etc/mongot/mongot.yml:ro
+      - mongot-data:/data/mongot
+      - mongodb-secrets:/secrets:ro
+    depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mongodb-data:
+  mongodb-secrets:
+  mongot-data:

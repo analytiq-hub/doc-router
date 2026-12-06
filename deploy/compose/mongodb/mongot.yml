@@ -1,0 +1,23 @@
+# mongot (MongoDB Community Search) for DocRouter. Traffic stays on the private compose network.
+syncSource:
+  replicaSet:
+    hostAndPort: "mongodb:27017"
+    scramAuth:
+      username: mongot
+      authSource: admin
+      passwordFile: /secrets/mongot_password
+      tls:
+        enabled: false
+storage:
+  dataPath: /data/mongot
+server:
+  grpc:
+    address: "0.0.0.0:27028"
+    tls:
+      mode: disabled
+metrics:
+  enabled: false
+healthCheck:
+  address: "0.0.0.0:8080"
+logging:
+  verbosity: INFO

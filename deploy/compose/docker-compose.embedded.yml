@@ -30,15 +30,17 @@ services:
       target: backend
     environment:
       - ENV=${ENV:-dev}
-      - MONGODB_URI=mongodb://mongodb:27017/?directConnection=true
+      - MONGODB_URI=mongodb://docrouter:${MONGODB_APP_PASSWORD:?run deploy/compose/mongodb/generate-env.sh}@mongodb:27017/?replicaSet=rs0&authSource=admin
       - ADMIN_EMAIL=${ADMIN_EMAIL:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
     command: sh -c "cd /app/packages/python && python3 migrate.py"
     networks:
       - doc-router-local-network
     depends_on:
-      mongodb:
-        condition: service_healthy
+      mongodb-init:
+        condition: service_completed_successfully
+      mongot:
+        condition: service_healthy  # migrate ensures KB search indexes, which needs mongot
     restart: "no"
 
   backend:
@@ -53,7 +55,7 @@ services:
     environment:
       # Runtime environment
       - ENV=${ENV:-dev}
-      - MONGODB_URI=mongodb://mongodb:27017/?directConnection=true
+      - MONGODB_URI=mongodb://docrouter:${MONGODB_APP_PASSWORD:?run deploy/compose/mongodb/generate-env.sh}@mongodb:27017/?replicaSet=rs0&authSource=admin
       - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
       - APP_SECRET=${APP_SECRET:-default_secret_for_development}
       - FASTAPI_SECRET=${FASTAPI_SECRET:-${APP_SECRET}} # Obsolete, will be removed
@@ -104,7 +106,7 @@ services:
         condition: service_completed_successfully
     environment:
       - ENV=${ENV:-dev}
-      - MONGODB_URI=mongodb://mongodb:27017/?directConnection=true
+      - MONGODB_URI=mongodb://docrouter:${MONGODB_APP_PASSWORD:?run deploy/compose/mongodb/generate-env.sh}@mongodb:27017/?replicaSet=rs0&authSource=admin
       - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
       - APP_SECRET=${APP_SECRET:-default_secret_for_development}
       - FASTAPI_SECRET=${FASTAPI_SECRET:-${APP_SECRET}} # Obsolete, will be removed
@@ -140,26 +142,40 @@ services:
         reservations:
           memory: 512M
 
-  mongodb:
-    # MongoDB Atlas Local image with full vector search support
-    # Includes mongot (vector search) process - no additional configuration needed
-    # hostname is pinned so the replica set member address stays consistent across restarts
-    hostname: mongodb
-    image: mongodb/mongodb-atlas-local:latest
+  # MongoDB Community Server + Community Search (both SSPL); config in ./mongodb/.
+  # Passwords come from .env: run deploy/compose/mongodb/generate-env.sh deploy/compose/.env once.
+  mongodb-secrets:
+    image: alpine:3.20
+    command: ["/bin/sh", "/secrets.sh"]
     environment:
-      # Optional: Set mongot log output (useful for debugging)
-      MONGOT_LOG_FILE: /dev/stdout
-      RUNNER_LOG_FILE: /dev/stdout
+      - MONGODB_ROOT_PASSWORD
+      - MONGODB_APP_PASSWORD
+      - MONGOT_PASSWORD
+    volumes:
+      - ./mongodb/secrets.sh:/secrets.sh:ro
+      - doc-router-mongodb-secrets:/secrets
+    restart: "no"
+
+  mongodb:
+    image: mongodb/mongodb-community-server:8.3.17-ubi9-slim
+    hostname: mongodb
+    # Run mongod directly: the image entrypoint re-runs rs.initiate() without credentials on every
+    # start, which crash-loops once users exist. mongodb-init initiates the replica set.
+    entrypoint: ["mongod", "--config", "/etc/mongod.conf"]
     ports:
-      - "27018:27017" # external_port:internal_port
+      - "127.0.0.1:27018:27017" # local tools (Compass, mongodump); loopback only, auth required
     networks:
       - doc-router-local-network
     volumes:
-      - doc-router-local-mongodb:/data/db
-      - doc-router-local-mongodb-configdb:/data/configdb
-    # No custom command - mongodb-atlas-local has its own startup process
+      - ./mongodb/mongod.conf:/etc/mongod.conf:ro
+      - doc-router-mongodb-data:/data/db
+      - doc-router-mongodb-secrets:/secrets:ro
+    depends_on:
+      mongodb-secrets:
+        condition: service_completed_successfully
     restart: always
     healthcheck:
+      # Healthy once the replica set is initiated (hello needs no auth).
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('hello').isWritablePrimary ? 0 : 1)"]
       interval: 10s
       timeout: 5s
@@ -168,6 +184,45 @@ services:
       resources:
         limits:
           memory: 1G
+        reservations:
+          memory: 512M
+
+  mongodb-init:
+    # Replica set + users (root, docrouter app user, mongot sync user); idempotent, runs on every up.
+    image: mongodb/mongodb-community-server:8.3.17-ubi9-slim
+    network_mode: "service:mongodb"
+    entrypoint: ["sh", "-c", "until mongosh --quiet --host 127.0.0.1 --eval 'db.runCommand({ping:1})' >/dev/null 2>&1; do sleep 1; done; exec mongosh --quiet --host 127.0.0.1 /mongodb-init.js"]
+    volumes:
+      - ./mongodb/mongodb-init.js:/mongodb-init.js:ro
+      - doc-router-mongodb-secrets:/secrets:ro
+    depends_on:
+      mongodb:
+        condition: service_started
+    restart: "no"
+
+  mongot:
+    image: mongodb/mongodb-community-search:1.79.1
+    entrypoint: ["/mongot-on-prem/mongot", "--config", "/etc/mongot/mongot.yml"]
+    networks:
+      - doc-router-local-network
+    volumes:
+      - ./mongodb/mongot.yml:/etc/mongot/mongot.yml:ro
+      - doc-router-mongot-data:/data/mongot
+      - doc-router-mongodb-secrets:/secrets:ro
+    depends_on:
+      mongodb-init:
+        condition: service_completed_successfully
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
         reservations:
           memory: 512M
 
@@ -195,5 +250,8 @@ networks:
     driver: bridge
 
 volumes:
-  doc-router-local-mongodb:
-  doc-router-local-mongodb-configdb:
+  doc-router-mongodb-data:
+  doc-router-mongodb-secrets:
+  doc-router-mongot-data:
+  # The former mongodb-atlas-local volumes (doc-router-local-mongodb, -configdb) are no longer
+  # declared; deploy/compose/mongodb/migrate-from-atlas-local.sh copies their data.
