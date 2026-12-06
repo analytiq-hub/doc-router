@@ -10,15 +10,19 @@ function AuthSpinner() {
   );
 }
 
-/** Signed-in users only; otherwise send to sign-in with return URL. */
+/** Signed-in users only; otherwise send to sign-in with return URL. An account still on its
+ * bootstrap password is sent to set a new one first (Phase 1b). */
 export function RequireAuth() {
-  const { status } = useAppSession();
+  const { session, status } = useAppSession();
   const location = useLocation();
 
   if (status === 'loading') return <AuthSpinner />;
+  const from = location.pathname + location.search;
   if (status === 'unauthenticated') {
-    const from = location.pathname + location.search;
     return <Navigate to={`/auth/signin?from=${encodeURIComponent(from)}`} replace />;
+  }
+  if (session?.user?.passwordChangeRequired) {
+    return <Navigate to={`/auth/change-password?from=${encodeURIComponent(from)}`} replace />;
   }
   return <Outlet />;
 }

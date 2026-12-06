@@ -71,6 +71,14 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   - Token encryption/decryption (`packages/python/analytiq_data/crypto/encryption.py`)
 - **Local dev / compose deploy**: `scripts/check-app-secret-env.sh` runs from `start-all.sh` and `make deploy-compose` if `.env` still defines `NEXTAUTH_SECRET` or omits `APP_SECRET`.
 
+### `ADMIN_PASSWORD_CHANGE_REQUIRED`
+- **Purpose**: The admin created at first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` must set a new
+  password at first sign-in (the UI shows a change-password page on every route until then).
+  Replacing that bootstrap password also deletes the account's API tokens.
+- **Default**: off. Set to `true` when `ADMIN_PASSWORD` is known outside the app (the AWS
+  Marketplace AMI uses the EC2 instance ID).
+- **Notes**: Applies only when the admin user is created; existing users are never changed.
+
 ### `SESSION_TTL_HOURS`
 - **Purpose**: Lifetime of a browser session (session JWT `exp` and cookie `Max-Age`), in hours
 - **Default**: `168` (7 days)

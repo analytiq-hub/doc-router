@@ -376,6 +376,8 @@ async def update_user(
         )
         if not result:
             raise HTTPException(status_code=404, detail="User not found")
+        if password_changed:
+            await _finish_bootstrap_password_change(db, user_id)
         _refresh_own_session_after_password_change(request, response, current_user, result, is_self and password_changed)
         return _user_document_to_response(result)
 
@@ -397,8 +399,31 @@ async def update_user(
             detail="User not found"
         )
 
+    if password_changed:
+        await _finish_bootstrap_password_change(db, user_id)
     _refresh_own_session_after_password_change(request, response, current_user, result, password_changed)
     return _user_document_to_response(result)
+
+
+async def _finish_bootstrap_password_change(db, user_id: str) -> None:
+    """The first password change of an account still on its bootstrap password (Phase 1b).
+
+    Clears ``password_change_required`` and deletes the user's API tokens: anyone who signed in
+    with the bootstrap password (on the AMI, the EC2 instance ID, visible to everyone in the buyer's
+    AWS account) could have created one, and tokens outlive the session revocation a password
+    change does. Later password changes leave tokens alone.
+    """
+    cleared = await db.users.update_one(
+        {"_id": ObjectId(user_id), "password_change_required": True},
+        {"$unset": {"password_change_required": ""}},
+    )
+    if not cleared.modified_count:
+        return
+    revoked = await db.access_tokens.delete_many({"user_id": user_id})
+    logger.info(
+        f"Bootstrap password replaced for user {user_id}: cleared password_change_required, "
+        f"revoked {revoked.deleted_count} API token(s)"
+    )
 
 
 async def _verify_current_password(db, user_id: str, current_password: str | None) -> None:

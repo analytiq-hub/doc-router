@@ -6,7 +6,7 @@ stack on a single instance, without disturbing any other way DocRouter is instal
 
 **New directory:** `deploy/ami/` (everything AMI-specific lives here).
 **Code changes outside it:** Phase 0 (security fixes, all installs) and Phase 1 (optional email,
-forced password change for the bootstrap admin, opt-in). All of them also benefit on-prem installs.
+password change for the bootstrap admin, opt-in). All of them also benefit on-prem installs.
 
 **Implementation order:** **Phase 0 (security fixes — first, blocks everything else)** → Phase 1
 (email optional + forced admin password change) → Phase 2 (first-boot secrets, HTTPS, compose
@@ -27,7 +27,7 @@ Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (con
 
 An AMI puts DocRouter on the public internet with a well-known username (`admin`), run by buyers
 we never hear from. The gaps below exist in **every install today**, but the AMI makes them much
-easier to exploit, and Phase 1b (forced password change) is only meaningful once S1, S2 and S4 are
+easier to exploit, and Phase 1b (bootstrap password change) is only meaningful once S1, S2 and S4 are
 fixed. Fix them before any AMI work.
 
 **Status (2026-12-06): implemented on branch `security/phase0`, with tests** (Python:
@@ -367,31 +367,30 @@ Note: EC2 blocks outbound port 25 by default — default to 587 and say so in th
 invite by copied link, and reset passwords; configuring SMTP in the UI enables registration,
 verification, and invitation emails; SES installs behave exactly as before.
 
-### 1b. Forced password change for the bootstrap admin
+### 1b. Password change for the bootstrap admin
+
+**Status (2026-12-06): implemented on `security/phase0`, with tests**
+(`tests/test_bootstrap_password_change.py`, `frontend/src/vite/ChangePassword.spec.tsx`).
 
 The AMI's initial admin password is the EC2 instance ID, which is visible to anyone in the buyer's
-account with `ec2:Describe*`. The admin must change it before doing anything else.
-**Depends on Phase 0** (S2: the change must revoke other sessions; S4: it must verify the current
-password; S3/S6: the change-password page uses the cookie and CSRF header like every other call).
+account with `ec2:Describe*`. The admin is asked to replace it at first sign-in. **Depends on
+Phase 0** (S2: the change revokes other sessions; S4: it verifies the current password).
 
 **Design (opt-in via env, default off — no change for existing installs):**
 
 - `ADMIN_PASSWORD_CHANGE_REQUIRED=true` → `setup_admin` creates the admin with
   `password_change_required: True`. Existing users are never touched.
-- `SessionUser` / session endpoint exposes `password_change_required`.
-- While the flag is set, `get_current_user` rejects every request with
-  `403 {"detail": "password_change_required"}` **except** an allowlist: session/me, logout, and
-  `PUT /v0/account/users/{own id}` with only a `password` field. API tokens cannot be created in
-  this state (covered by the block).
-- A self password update clears the flag. Reject a new password equal to the current one (so the
-  instance ID cannot be "changed" to itself).
-- Frontend: a route guard redirects to `/auth/change-password` (reuses the `PasswordUpdateModal`
-  fields as a full page) whenever the session reports the flag, and on any
-  `password_change_required` 403.
-
-**Tasks:** `app/startup.py`, `app/auth.py` (allowlist check), `app/routes/users.py` (clear flag,
-same-password check), session model, frontend guard + page, `docs/env.md`, tests (flag set only when
-env is true; blocked endpoints return 403; allowlisted ones work; flag cleared after change).
+- The session (`GET /v0/account/auth/session` → `passwordChangeRequired`) and the login response
+  (`password_change_required`) report the flag.
+- **The UI asks; the backend does not block.** `RequireAuth` sends every app route to
+  `/auth/change-password` while the flag is set: a page that cannot be dismissed (only "Sign out"),
+  asking for the initial password and a new one. API calls are not refused with 403: someone who
+  knows the instance ID could change the password themselves anyway, so a block adds little.
+- **Replacing the bootstrap password revokes the account's API tokens.** The first password change
+  of a flagged account (own change, or a sysadmin reset) clears the flag and deletes that user's
+  API tokens (account and organization): whoever signed in with the instance ID before the real
+  admin could have created one, and tokens outlive the session revocation a password change does.
+  Later password changes leave tokens alone.
 
 ---
 
@@ -423,7 +422,7 @@ start**, on every boot, from these sources:
 **Instance ID as initial password** is a common Marketplace pattern: the buyer sees it in the EC2
 console without SSH. Usage instructions: "Open `https://<public DNS>/`, accept the self-signed
 certificate warning, sign in as `admin` with your instance ID; you will be asked to set a new
-password." Phase 1b enforces the change.
+password." Phase 1b asks for the change on every route until it is made.
 
 **HTTPS:** nginx serves 443 with the certificate in `/etc/docrouter/tls/` and redirects 80 → 443.
 Self-signed by default (browser warning, but credentials are never sent in cleartext). For a real
@@ -656,7 +655,7 @@ release.
 ### Why other installs are not affected
 
 - Outside `deploy/ami/`, only Phase 1 changes (opt-in: SMTP/none fallbacks keep SES behavior; the
-  forced password change is off unless `ADMIN_PASSWORD_CHANGE_REQUIRED=true`).
+  bootstrap password change is off unless `ADMIN_PASSWORD_CHANGE_REQUIRED=true`).
 - The AMI reuses `docker-compose.embedded.yml` as-is; differences are in the overlay, so base compose
   changes flow into the AMI automatically. The nginx location blocks are the one copied piece and
   are checked for drift.
@@ -887,8 +886,9 @@ instance is temporary.
 - [ ] `secrets.env` present with mode 600; two instances have different `APP_SECRET` and TLS keys
 - [ ] Simulate metadata failure (block 169.254.169.254 with iptables on first boot): unit fails,
       **no** `secrets.env` written; unblock and restart → recovers normally
-- [ ] Sign in as `admin` / instance ID → forced to change password; other API calls return 403
-      until changed; new password works; same-password change rejected
+- [ ] Sign in as `admin` / instance ID → change-password page on every route until changed
+      (only "Sign out" otherwise); new password works; an API token created before the change no
+      longer works after it
 - [ ] After first start: `admin-initialized` exists, `ADMIN_PASSWORD` absent from `.env` and from
       `docker inspect` of backend / queue-worker / migrate
 - [ ] Session cookie has `Secure` over HTTPS
@@ -984,7 +984,7 @@ instance is temporary.
 | Topic | Decision |
 |---|---|
 | HTTPS for release 1 | Self-signed certificate generated at first boot; 80 → 443 redirect; buyer can replace the certificate or front with ALB + ACM. Let's Encrypt later. |
-| Admin first-login password | Forced change (Phase 1b). |
+| Admin first-login password | UI asks at first sign-in (cannot be dismissed); backend does not block; the first change revokes the account's API tokens (Phase 1b). |
 | Upgrades | In place via `docrouter-upgrade` using a signed-by-checksum release bundle; new-instance moves via backup/restore. |
 | Instance sizing | Minimum 16 GB; `m6i.xlarge` recommended. |
 | Session expiry rollout (S1) | No forced sign-in: legacy cookie tokens are upgraded in place until a cutoff (first start + TTL). |

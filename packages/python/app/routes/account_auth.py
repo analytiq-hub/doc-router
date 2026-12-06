@@ -71,6 +71,8 @@ class SessionUser(BaseModel):
     email: str
     name: str | None = None
     is_sysadmin: bool = False
+    # The account still has its bootstrap password; the UI asks for a new one (Phase 1b).
+    password_change_required: bool = False
 
 
 class LoginResponse(BaseModel):
@@ -84,6 +86,7 @@ class AppSessionUser(BaseModel):
     email: str
     name: str | None = None
     isSysadmin: bool
+    passwordChangeRequired: bool = False
 
 
 class AppSessionPayload(BaseModel):
@@ -170,6 +173,7 @@ async def _session_user_for_id(user_id: str) -> SessionUser:
         email=user["email"],
         name=user.get("name"),
         is_sysadmin=user.get("system_role") == SYSTEM_ROLE_SYSADMIN,
+        password_change_required=bool(user.get("password_change_required")),
     )
 
 
@@ -197,6 +201,7 @@ async def _app_session_payload_for_user_async(user_id: str) -> AppSessionPayload
             email=su.email,
             name=su.name,
             isSysadmin=su.is_sysadmin,
+            passwordChangeRequired=su.password_change_required,
         ),
         expires=expires,
     )

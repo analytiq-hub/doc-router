@@ -32,6 +32,12 @@ async def run_pending_schema_migrations_if_needed(analytiq_client) -> None:
         raise
 
 
+def admin_password_change_required() -> bool:
+    """``ADMIN_PASSWORD_CHANGE_REQUIRED`` (default off): the bootstrap admin must replace the
+    ``ADMIN_PASSWORD`` it was created with at first sign-in."""
+    return os.getenv("ADMIN_PASSWORD_CHANGE_REQUIRED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 async def setup_admin(analytiq_client):
     """
     Create admin user during application startup if it doesn't exist.
@@ -61,14 +67,19 @@ async def setup_admin(analytiq_client):
             return
 
         hashed_password = hashpw(admin_password.encode(), gensalt(12))
-        result = await users.insert_one({
+        admin_doc = {
             "email": admin_email,
             "password": hashed_password.decode(),
             "name": "System Administrator",
             "system_role": "sysadmin",
             "email_verified": True,
             "created_at": datetime.now(UTC)
-        })
+        }
+        if admin_password_change_required():
+            # The bootstrap password is known outside the app (e.g. the EC2 instance ID on the
+            # AWS Marketplace AMI): the UI asks for a new one at first sign-in (Phase 1b).
+            admin_doc["password_change_required"] = True
+        result = await users.insert_one(admin_doc)
 
         admin_id = str(result.inserted_id)
 
