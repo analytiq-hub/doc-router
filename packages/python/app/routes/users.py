@@ -7,10 +7,10 @@ from datetime import datetime, UTC
 from typing import List, Optional
 
 # Third-party imports
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from bson import ObjectId
 from pydantic import BaseModel
-from bcrypt import hashpw, gensalt
+from bcrypt import checkpw, hashpw, gensalt
 
 # Local imports
 import analytiq_data as ad
@@ -33,6 +33,7 @@ from app.auth import (
 )
 from app.models import User
 from app.routes.payments import sync_customer, delete_payments_customer
+from app.session_jwt import mint_session_jwt, set_session_cookie
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -49,6 +50,8 @@ class UserCreate(BaseModel):
 class UserUpdate(BaseModel):
     name: str | None = None
     password: str | None = None
+    # Required when changing your own password (if the account already has one).
+    current_password: str | None = None
     is_sysadmin: bool | None = None
     email_verified: bool | None = None
     has_seen_tour: bool | None = None
@@ -287,9 +290,16 @@ async def create_user(
 async def update_user(
     user_id: str,
     user: UserUpdate,
+    request: Request,
+    response: Response,
     current_user: User = Depends(get_current_user)
 ):
-    """Update a user's details (admin or self)"""
+    """Update a user's details (admin or self).
+
+    A password change sets ``password_changed_at``, which ends every session issued before it
+    (``app/auth.py``). Changing your own password requires ``current_password`` when the account
+    already has one; the caller's browser session gets a fresh cookie so it stays signed in.
+    """
     db = ad.common.get_async_db()
     # Check if user has permission (admin or self)
     is_sys_admin = await is_system_admin(current_user.user_id)
@@ -300,6 +310,10 @@ async def update_user(
             status_code=403,
             detail="Not authorized to update this user"
         )
+
+    password_changed = user.password is not None
+    if password_changed and is_self:
+        await _verify_current_password(db, user_id, user.current_password)
     
     # For self-updates, only allow name changes
     update_data = {}
@@ -308,14 +322,16 @@ async def update_user(
             update_data["name"] = user.name
         if user.password is not None:
             update_data["password"] = hashpw(user.password.encode(), gensalt(12)).decode()
+            update_data["password_changed_at"] = datetime.now(UTC)
         if user.has_seen_tour is not None:
             update_data["has_seen_tour"] = user.has_seen_tour
     else:
-        payload = user.model_dump(exclude_none=True)
+        payload = user.model_dump(exclude_none=True, exclude={"current_password"})
         sysadmin_change = payload.pop("is_sysadmin", None)
         update_data = payload
         if "password" in update_data:
             update_data["password"] = hashpw(update_data["password"].encode(), gensalt(12)).decode()
+            update_data["password_changed_at"] = datetime.now(UTC)
 
         mongo_update: dict = {}
         if update_data:
@@ -357,6 +373,7 @@ async def update_user(
         )
         if not result:
             raise HTTPException(status_code=404, detail="User not found")
+        _refresh_own_session_after_password_change(request, response, current_user, result, is_self and password_changed)
         return _user_document_to_response(result)
 
     if not update_data:
@@ -376,8 +393,35 @@ async def update_user(
             status_code=404,
             detail="User not found"
         )
-    
+
+    _refresh_own_session_after_password_change(request, response, current_user, result, password_changed)
     return _user_document_to_response(result)
+
+
+async def _verify_current_password(db, user_id: str, current_password: str | None) -> None:
+    """Changing your own password: prove you know the one it replaces (if there is one)."""
+    existing = await db.users.find_one({"_id": ObjectId(user_id)}, projection={"password": 1})
+    stored = (existing or {}).get("password")
+    if not stored:
+        return  # e.g. an OAuth-only account setting its first password
+    if isinstance(stored, str):
+        stored = stored.encode("utf-8")
+    if not current_password or not checkpw(current_password.encode("utf-8"), stored):
+        raise HTTPException(status_code=400, detail="The current password is wrong")
+
+
+def _refresh_own_session_after_password_change(
+    request: Request, response: Response, current_user: User, user_doc: dict, changed_own: bool
+) -> None:
+    """The password change revoked older sessions; keep the changer's browser signed in."""
+    if not changed_own or current_user.token_type != "jwt":
+        return
+    token = mint_session_jwt(
+        user_id=str(user_doc["_id"]),
+        user_name=user_doc.get("name") or current_user.user_name,
+        email=user_doc.get("email") or "",
+    )
+    set_session_cookie(response, request, token)
 
 @users_router.delete("/v0/account/users/{user_id}", tags=["account/users"])
 async def delete_user(

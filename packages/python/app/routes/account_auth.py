@@ -27,6 +27,7 @@ from app.frontend_origins import normalize_app_origin
 from app.session_jwt import (
     ALGORITHM,
     clear_session_cookie,
+    decode_session_jwt,
     mint_session_jwt,
     require_app_secret,
     set_session_cookie,
@@ -230,7 +231,7 @@ async def set_browser_session(request: Request, response: Response, body: SetSes
     """Store session JWT in httpOnly cookie (replaces Next ``POST /api/auth/session``)."""
     db = ad.common.get_async_db()
     try:
-        payload = jwt.decode(body.token, require_app_secret(), algorithms=[ALGORITHM])
+        payload = decode_session_jwt(body.token)  # requires exp: no legacy tokens here
         user_id = payload.get("userId")
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token")

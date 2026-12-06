@@ -757,6 +757,8 @@ export interface UserUpdate {
   name?: string;
   email?: string;
   password?: string;
+  /** Required when changing your own password, if the account already has one. */
+  current_password?: string;
   is_sysadmin?: boolean;
   email_verified?: boolean;
   has_seen_tour?: boolean;

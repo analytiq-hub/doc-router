@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Local imports
 from app import startup
+from app.session_jwt import ensure_legacy_sessions_cutoff, set_session_cookie
 from app.routes.payments import payments_router, init_payments
 from app.routes.documents import documents_router
 from app.routes.cases import cases_router
@@ -110,6 +111,10 @@ async def lifespan(app):
 
     await ad.mongodb.ensure_runtime_indexes(db)
 
+    # Sessions from before expiring tokens are accepted until this cutoff (fixed on first start).
+    legacy_until = await ensure_legacy_sessions_cutoff(db)
+    logger.info(f"Legacy (non-expiring) session cookies accepted until {legacy_until.isoformat()}")
+
     if os.getenv("FLOW_SCHEDULER_ENABLED", "1") == "1":
         await ad.flows.start_flow_trigger_service(analytiq_client)
 
@@ -157,6 +162,16 @@ async def forwarded_prefix_root_path(request: Request, call_next):
     if prefix and (request.scope.get("root_path") or "") in ("", "/"):
         request.scope["root_path"] = prefix
     return await call_next(request)
+
+
+@app.middleware("http")
+async def refresh_session_cookie_middleware(request: Request, call_next):
+    """Replace a legacy (never-expiring) session cookie with a fresh one (set by app.auth)."""
+    response = await call_next(request)
+    token = getattr(request.state, "refreshed_session_token", None)
+    if token:
+        set_session_cookie(response, request, token)
+    return response
 
 
 # License expiry gate innermost relative to CORS so 403 responses still get CORS headers.

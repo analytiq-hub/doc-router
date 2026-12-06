@@ -33,6 +33,8 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
   const [success, setSuccess] = useState(false)
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [hasPassword, setHasPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordModalError, setPasswordModalError] = useState<string | null>(null)
@@ -59,6 +61,7 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
         setName(userData.name || '')
         setIsSysadmin(userData.is_sysadmin)
         setEmailVerified(userData.email_verified || false)
+        setHasPassword(Boolean(userData.has_password))
         setOriginalValues({
           name: userData.name || '',
           isSysadmin: userData.is_sysadmin,
@@ -73,8 +76,16 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
     void fetchUser()
   }, [userId, docRouterAccountApi])
 
+  const isSelf = session?.user?.id === userId
+  // Changing your own password needs the current one (unless the account has none yet).
+  const needsCurrentPassword = isSelf && hasPassword
+
   const handlePasswordUpdate = async (password: string) => {
-    await docRouterAccountApi.updateUser(userId, { password })
+    await docRouterAccountApi.updateUser(userId, {
+      password,
+      ...(needsCurrentPassword ? { current_password: currentPassword } : {}),
+    })
+    setHasPassword(true)
     setSuccess(true)
   }
 
@@ -87,6 +98,7 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
     setPasswordBusy(true)
     try {
       await handlePasswordUpdate(newPassword)
+      setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
       setIsPasswordModalOpen(false)
@@ -260,25 +272,40 @@ const UserEdit: React.FC<UserEditProps> = ({ userId }) => {
         <FormDialog
           title="Change password"
           submitLabel="Update password"
-          submitDisabled={!newPassword || !confirmPassword}
+          submitDisabled={!newPassword || !confirmPassword || (needsCurrentPassword && !currentPassword)}
           busy={passwordBusy}
           error={passwordModalError}
           onSubmit={() => void submitPasswordChange()}
           onClose={() => {
             setIsPasswordModalOpen(false)
+            setCurrentPassword('')
             setNewPassword('')
             setConfirmPassword('')
             setPasswordModalError(null)
           }}
         >
+          {needsCurrentPassword ? (
+            <Field>
+              <FieldLabel htmlFor="current-password">Current password</FieldLabel>
+              <Input
+                id="current-password"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                autoFocus
+              />
+            </Field>
+          ) : null}
           <Field>
             <FieldLabel htmlFor="new-password">New password</FieldLabel>
             <Input
               id="new-password"
               type="password"
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              autoFocus
+              autoFocus={!needsCurrentPassword}
             />
           </Field>
           <Field>

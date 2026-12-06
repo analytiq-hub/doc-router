@@ -20,7 +20,13 @@ from dotenv import load_dotenv
 import analytiq_data as ad
 
 from app.models import User
-from app.session_jwt import SESSION_COOKIE_NAME, require_app_secret
+from app.session_jwt import (
+    SESSION_COOKIE_NAME,
+    decode_session_jwt,
+    is_legacy_session_payload,
+    legacy_sessions_cutoff,
+    mint_session_jwt,
+)
 
 # Set up the environment variables. This reads the .env file.
 ad.common.setup()
@@ -80,35 +86,72 @@ def extract_org_id_from_path(path: str) -> Optional[str]:
         return parts[3]
     return None
 
-async def user_from_session_jwt(token: str) -> User:
-    """Resolve User from a session JWT (Bearer or httpOnly cookie)."""
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+async def user_from_session_jwt(
+    token: str,
+    *,
+    request: Optional[Request] = None,
+    from_cookie: bool = False,
+) -> User:
+    """Resolve User from a session JWT (Bearer or httpOnly cookie).
+
+    - The token must carry ``exp`` and not be expired. Exception: a legacy token (issued before
+      sessions expired, so no ``exp``) is accepted **from the cookie only** until the
+      ``legacy_sessions_until`` cutoff; it is then replaced by a fresh cookie (see
+      ``refresh_session_cookie_middleware`` in ``app/main.py``).
+    - A token issued before the user's last password change is refused (``password_changed_at``),
+      so changing a password ends every other session, a stolen one included.
+    """
     db = ad.common.get_async_db()
     try:
-        payload = jwt.decode(token, require_app_secret(), algorithms=[ALGORITHM])
-        user_id: str = payload.get("userId")
-        user_name: str = payload.get("userName")
-        email: str = payload.get("email")
-
-        if user_name is None:
-            raise HTTPException(status_code=401, detail="Invalid authentication credentials: missing userName")
-
-        user = await db.users.find_one({"_id": ObjectId(user_id)})
-        if not user:
-            raise HTTPException(status_code=401, detail=f"User id '{user_id}' not found in database")
-
-        return User(
-            user_id=user_id,
-            user_name=user_name,
-            token_type="jwt",
-        )
+        payload = decode_session_jwt(token, allow_legacy=from_cookie)
     except PyJWTError:
         raise HTTPException(
             status_code=401,
-            detail="Invalid session token. Only browser sessions are allowed for this endpoint.",
+            detail="Invalid or expired session token: sign in again.",
         ) from None
+
+    legacy = is_legacy_session_payload(payload)
+    if legacy:
+        cutoff = await legacy_sessions_cutoff(db)
+        if cutoff is None or datetime.now(UTC) >= cutoff:
+            raise HTTPException(status_code=401, detail="Session expired: sign in again.")
+
+    user_id = payload.get("userId")
+    user_name = payload.get("userName")
+    if user_name is None:
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials: missing userName")
+    if not isinstance(user_id, str) or not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials: bad userId")
+
+    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=401, detail=f"User id '{user_id}' not found in database")
+
+    changed = user.get("password_changed_at")
+    if isinstance(changed, datetime):
+        issued_at = int(payload.get("iat") or 0)
+        if issued_at < int(_as_utc(changed).timestamp()):
+            raise HTTPException(status_code=401, detail="The password was changed: sign in again.")
+
+    if legacy and request is not None:
+        # Swap the never-expiring cookie for one with iat/exp on this response.
+        request.state.refreshed_session_token = mint_session_jwt(
+            user_id=user_id, user_name=user_name, email=user.get("email") or payload.get("email") or "",
+        )
+
+    return User(
+        user_id=user_id,
+        user_name=user_name,
+        token_type="jwt",
+    )
 
 
 async def get_session_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     session_cookie: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
 ):
@@ -118,9 +161,9 @@ async def get_session_user(
     Accepts Authorization: Bearer or the dr.api-token httpOnly cookie.
     """
     if credentials is not None:
-        return await user_from_session_jwt(credentials.credentials)
+        return await user_from_session_jwt(credentials.credentials, request=request)
     if session_cookie:
-        return await user_from_session_jwt(session_cookie)
+        return await user_from_session_jwt(session_cookie, request=request, from_cookie=True)
     raise HTTPException(status_code=401, detail="No authentication credentials provided")
 
 
@@ -146,7 +189,7 @@ async def get_current_user(
     elif x_api_key is not None:
         token = x_api_key
     elif session_cookie is not None:
-        return await user_from_session_jwt(session_cookie)
+        return await user_from_session_jwt(session_cookie, request=request, from_cookie=True)
     else:
         raise HTTPException(status_code=401, detail="No authentication credentials provided")
 
@@ -156,7 +199,7 @@ async def get_current_user(
     try:
         # Try JWT first — only possible when Bearer credentials are present
         if credentials is not None:
-            return await user_from_session_jwt(token)
+            return await user_from_session_jwt(token, request=request)
     except HTTPException:
         pass
 
