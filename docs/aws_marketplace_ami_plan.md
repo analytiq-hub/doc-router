@@ -338,6 +338,14 @@ Jenkins). The recording is a few years old; points marked *dated* have likely ch
 
 ### 1a. Make email optional (SES / SMTP / none)
 
+**Status (2026-12-06): implemented on `security/phase0`, with tests** (`tests/test_email_transport.py`,
+`frontend/src/components/EmailOptional.spec.tsx`). Differences from the text below: SES is selected
+whenever `SES_FROM_EMAIL` is set (no AWS-credential probe, so SES installs behave exactly as
+before); the settings API is `GET /v0/account/email/settings`, `PUT`/`DELETE /v0/account/email/smtp`,
+`POST /v0/account/email/test`; invitations always return `invitation_url` (plus `email_sent`) to the
+admin who created them. **Still open:** letting a user change their own email (so the AMI's `admin`
+can add a real address).
+
 #### Problem
 
 `send_email` always uses SES with the app's AWS credentials. On a Marketplace instance (no AWS
