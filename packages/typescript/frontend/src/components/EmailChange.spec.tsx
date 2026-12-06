@@ -11,14 +11,19 @@ const api = {
   requestEmailChange: vi.fn(),
   confirmEmailChange: vi.fn(),
 }
-vi.mock('@/utils/api', () => ({
-  DocRouterAccountApi: class {
-    getUser = (...a: unknown[]) => api.getUser(...a)
-    requestEmailChange = (...a: unknown[]) => api.requestEmailChange(...a)
-    confirmEmailChange = (...a: unknown[]) => api.confirmEmailChange(...a)
-  },
-  getApiErrorMsg: (e: unknown) => (e instanceof Error ? e.message : String(e)),
-}))
+vi.mock('@/utils/api', async () => {
+  // The real getApiErrorMsg: the dialog shows errors through it (a string error once rendered as
+  // "An unexpected error occurred").
+  const actual = await vi.importActual<typeof import('@/utils/api')>('@/utils/api')
+  return {
+    DocRouterAccountApi: class {
+      getUser = (...a: unknown[]) => api.getUser(...a)
+      requestEmailChange = (...a: unknown[]) => api.requestEmailChange(...a)
+      confirmEmailChange = (...a: unknown[]) => api.confirmEmailChange(...a)
+    },
+    getApiErrorMsg: actual.getApiErrorMsg,
+  }
+})
 const refreshSession = vi.fn()
 const sessionState = { userId: 'u1' }
 vi.mock('@/contexts/AppSessionContext', () => ({
@@ -84,6 +89,14 @@ describe('Change email in the profile', () => {
     renderProfile()
     await openAndSubmit('real@example.com', 'wrong')
     expect(await screen.findByText('The current password is wrong')).toBeTruthy()
+  })
+
+  it('shows why an address already in use is refused (not a generic error)', async () => {
+    api.requestEmailChange.mockRejectedValue(new Error('Another account already uses that email address'))
+    renderProfile()
+    await openAndSubmit('taken@example.com')
+    expect(await screen.findByText('Another account already uses that email address')).toBeTruthy()
+    expect(screen.queryByText(/unexpected error/)).toBeNull()
   })
 
   it('is not offered when an admin edits someone else', async () => {

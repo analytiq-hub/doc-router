@@ -277,6 +277,11 @@ export class DocRouterAccountApi extends DocRouterAccount {
 }
 
 export function getApiErrorMsg(error: unknown): string {
+  // Components often keep an already-formatted message as state (e.g. "The current password is
+  // wrong") and hand it to <ErrorAlert>/<FormDialog error>: show it as is.
+  if (typeof error === 'string' && error.trim()) {
+    return error;
+  }
   if (error instanceof Error) {
     return error.message;
   }
