@@ -89,7 +89,7 @@ async def test_textract_and_llm_default_pipeline_sdk(test_db, mock_auth, setup_t
         assert "INVOICE #12345" in page_text, "Page 1 OCR text should contain mocked invoice data"
 
         # Test OCR blocks/JSON endpoint using SDK
-        blocks_data = mock_docrouter_client.ocr.get_blocks(TEST_ORG_ID, document_id)
+        blocks_data = mock_docrouter_client.ocr.get_blocks(TEST_ORG_ID, document_id)["Blocks"]
 
         # Verify we got the mocked Textract blocks
         assert isinstance(blocks_data, list), "OCR blocks should be a list"

@@ -19,7 +19,13 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
     org_id = org_and_users["org_id"]
     admin = org_and_users["admin"]
 
-    # Grant sufficient credits via FastAPI admin endpoint to avoid running out mid-test
+    # Grant sufficient credits via FastAPI admin endpoint to avoid running out mid-test.
+    # credits/add requires platform sysadmin (not just org admin), so promote the org admin.
+    from app.auth import SYSTEM_ROLE_SYSADMIN
+    await test_db.users.update_one(
+        {"_id": ObjectId(admin["id"])},
+        {"$set": {"system_role": SYSTEM_ROLE_SYSADMIN}},
+    )
     grant_resp = client.post(
         f"/v0/orgs/{org_id}/payments/credits/add",
         json={"amount": 10000},

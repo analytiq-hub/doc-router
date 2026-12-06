@@ -107,7 +107,7 @@ async def test_textract_and_llm_default_pipeline(test_db, mock_auth, setup_test_
             headers=get_auth_headers()
         )
         assert blocks_resp.status_code == 200, f"Failed to get OCR blocks: {blocks_resp.text}"
-        blocks_data = blocks_resp.json()
+        blocks_data = blocks_resp.json()["Blocks"]
 
         # Verify we got the mocked Textract blocks
         assert isinstance(blocks_data, list), "OCR blocks should be a list"

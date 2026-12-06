@@ -222,7 +222,8 @@ class WorkerAppliance:
                 n_flow_run_workers=n,
             )
 
-        asyncio.run(_set_worker_counts(self.n_docrouter_workers))
+        # Called from async tests, so there may already be a running loop here;
+        # apply the worker-count settings on the worker thread's own loop instead.
 
         logger.info(f"WorkerAppliance ENV: {os.environ['ENV']}")
 
@@ -237,6 +238,7 @@ class WorkerAppliance:
             try:
                 # Run until stop event is set
                 async def run_until_stop():
+                    await _set_worker_counts(self.n_docrouter_workers)
                     main_task = asyncio.create_task(worker_main())
                     while not self.stop_event.is_set():
                         await asyncio.sleep(0.1)
