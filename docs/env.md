@@ -58,6 +58,8 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   - Used in FastAPI backend for CORS configuration
   - Used in payments module for webhook URLs
   - Added to CORS allowed origins if present
+  - Allowed `Origin` for cookie-authenticated changes (CSRF check, `app/auth.py::check_csrf`)
+  - Decides the session cookie's `Secure` flag: set when this URL starts with `https://`
 - **Format**: `https://yourdomain.com`, `http://localhost:3000` (compose edge), or `http://localhost:5173` (pure Vite dev)
 - **Vite dev note**: Register OAuth redirect URIs for **5173** even when this variable points at **3000**; the SPA passes `app_origin` on OAuth start (see `vite_smoke_test_5173.md`).
 
@@ -68,6 +70,27 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   - Session JWT mint/verify (`packages/python/app/session_jwt.py`, `packages/python/app/auth.py`)
   - Token encryption/decryption (`packages/python/analytiq_data/crypto/encryption.py`)
 - **Local dev / compose deploy**: `scripts/check-app-secret-env.sh` runs from `start-all.sh` and `make deploy-compose` if `.env` still defines `NEXTAUTH_SECRET` or omits `APP_SECRET`.
+
+### `SESSION_TTL_HOURS`
+- **Purpose**: Lifetime of a browser session (session JWT `exp` and cookie `Max-Age`), in hours
+- **Default**: `168` (7 days)
+- **Notes**: A password change ends every session issued before it. Session cookies from before
+  sessions expired (no `exp`) are accepted until a cutoff recorded on the first start of that
+  release (first start + this TTL) and are replaced by an expiring cookie on use.
+
+### `LOGIN_MAX_FAILURES_PER_EMAIL`, `LOGIN_MAX_FAILURES_PER_IP`, `LOGIN_THROTTLE_WINDOW_MINUTES`
+- **Purpose**: Password sign-in throttling (`packages/python/app/login_throttle.py`)
+- **Defaults**: `5` failures per email, `20` per client IP, within `15` minutes; over the limit,
+  sign-in answers `429` with `Retry-After`
+- **Client IP**: `X-Real-IP` as set by the bundled nginx, else the socket peer
+
+### `OUTBOUND_ALLOW_HOSTS`
+- **Purpose**: Internal targets that webhooks, the flows HTTP Request node and flow credential
+  requests may call. By default only public addresses are allowed (no loopback, private,
+  link-local/metadata, carrier-grade NAT, reserved ranges); see `packages/python/analytiq_data/net_guard.py`
+- **Format**: comma-separated host names, IP addresses and CIDR ranges, e.g.
+  `erp.corp.local,10.20.0.0/16`
+- **Default**: empty (the AWS Marketplace AMI ships with it empty)
 
 ### `AUTH_GITHUB_ID`
 - **Purpose**: GitHub OAuth application client ID

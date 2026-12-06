@@ -30,6 +30,15 @@ we never hear from. The gaps below exist in **every install today**, but the AMI
 easier to exploit, and Phase 1b (forced password change) is only meaningful once S1, S2 and S4 are
 fixed. Fix them before any AMI work.
 
+**Status (2026-12-06): implemented on branch `security/phase0`, with tests** (Python:
+`tests/test_session_security.py`, `test_net_guard.py`, `test_login_security.py`,
+`test_api_token_controls.py`; SDK: `tests/unit/http-client-csrf.test.ts`). Differences from the
+text below: S8 locks a key out until its oldest counted failure leaves the 15-minute window (no
+doubling); the CSRF `Origin` check accepts any of `frontend_origins()` (site URL,
+`CORS_ORIGINS_EXTRA`, dev origins); `/auth/complete` no longer accepts `?token=` (it allowed
+signing a visitor into another account); sign-in no longer reveals which emails exist (same
+message and bcrypt cost; the unverified-email message only after the password matched).
+
 Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its designs and code**
 (its `app/session.py`, `app/auth.py`, `app/routes/users.py`, `analytiq_data/net_guard.py`, and
 `docs/design/porting.md` §5.2) rather than inventing new ones, so the two code bases stay alike.
