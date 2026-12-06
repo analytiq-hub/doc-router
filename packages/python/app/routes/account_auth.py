@@ -21,7 +21,7 @@ import analytiq_data as ad
 from app.password_policy import validate_password
 from app.account.oauth_provision import provision_oauth_signin
 from app.account.oauth_models import OAuthAccountData, OAuthSignInRequest
-from app import login_throttle
+from app import email_transport, login_throttle
 from app.auth import get_session_user
 from app.models import User as CurrentUser
 from app.routes.emails import send_registration_verification_email_for_user
@@ -228,8 +228,35 @@ _REGISTER_SUCCESS_MESSAGE = (
 )
 
 
+class AuthCapabilities(BaseModel):
+    """What the sign-in page offers (public): email-based flows and OAuth providers."""
+
+    email_enabled: bool
+    registration_enabled: bool
+    google: bool
+    github: bool
+
+
+@account_auth_router.get("/v0/account/auth/capabilities", response_model=AuthCapabilities, tags=["account/auth"])
+async def get_auth_capabilities():
+    """Public: lets the sign-in page hide Register (no email) and unconfigured OAuth buttons."""
+    email_on = await email_transport.email_enabled(ad.common.get_analytiq_client())
+    return AuthCapabilities(
+        email_enabled=email_on,
+        registration_enabled=email_on,  # registration needs the verification email
+        google=bool(_auth_google_id() and _auth_google_secret()),
+        github=bool(_auth_github_id() and _auth_github_secret()),
+    )
+
+
 @account_auth_router.post("/v0/account/auth/register", response_model=RegisterResponse, tags=["account/auth"])
 async def register_with_password(body: RegisterRequest):
+    if not await email_transport.email_enabled(ad.common.get_analytiq_client()):
+        # Accounts must verify their email; without email, an admin creates or invites users.
+        raise HTTPException(
+            status_code=403,
+            detail="Self-registration is disabled because email is not configured. Ask an administrator for an account or an invitation.",
+        )
     db = ad.common.get_async_db()
     validate_password(body.password)
     hashed_password = hashpw(body.password.encode("utf-8"), gensalt(12)).decode("utf-8")

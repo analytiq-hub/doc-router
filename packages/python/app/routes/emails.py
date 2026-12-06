@@ -20,7 +20,7 @@ from bcrypt import hashpw, gensalt
 import analytiq_data as ad
 from app.password_policy import validate_password
 from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
-from app import email_utils
+from app import email_transport, email_utils
 from app.auth import get_admin_user, get_current_user, is_system_admin, is_organization_admin
 from app.models import User
 from app.routes.payments import sync_customer
@@ -33,7 +33,6 @@ emails_router = APIRouter()
 
 # Environment variables
 NEXTAUTH_URL = os.getenv("NEXTAUTH_URL")
-SES_FROM_EMAIL = os.getenv("SES_FROM_EMAIL")
 
 # Email and Invitation models
 class InvitationStatus(str, Enum):
@@ -55,6 +54,10 @@ class InvitationResponse(BaseModel):
     organization_id: Optional[str] = None
     organization_name: Optional[str] = None
     user_exists: Optional[bool] = None
+    # Set only in the response to the admin who created the invitation: the link to share when
+    # no email was sent (email not configured), or to copy anyway.
+    invitation_url: Optional[str] = None
+    email_sent: Optional[bool] = None
 
 class ListInvitationsResponse(BaseModel):
     invitations: list[InvitationResponse]
@@ -100,13 +103,16 @@ async def send_registration_verification_email_for_user(user_id: str) -> None:
         user_name=user.get("name"),
     )
 
-    await email_utils.send_email(
-        analytiq_client,
-        to_email=user["email"],
-        from_email=SES_FROM_EMAIL,
-        subject=email_utils.get_email_subject("verification"),
-        content=html_content,
-    )
+    try:
+        await email_utils.send_email(
+            analytiq_client,
+            to_email=user["email"],
+            subject=email_utils.get_email_subject("verification"),
+            content=html_content,
+        )
+    except email_transport.EmailNotConfiguredError:
+        # Registration is refused without email (account_auth), so this is only reached directly.
+        logger.info(f"Verification email for user {user_id} not sent: email is not configured")
 
 
 # Email verification endpoints
@@ -130,6 +136,12 @@ async def send_verification_email(
         
     if user.get("email_verified"):
         raise HTTPException(status_code=400, detail="Email already verified")
+
+    if not await email_transport.email_enabled(analytiq_client):
+        raise HTTPException(
+            status_code=400,
+            detail="Email is not configured: mark the user's email as verified instead, or set up SMTP.",
+        )
 
     # Generate verification token
     token = f"ver_{secrets.token_urlsafe(32)}"
@@ -162,7 +174,6 @@ async def send_verification_email(
     await email_utils.send_email(
         analytiq_client,
         to_email=user["email"],
-        from_email=SES_FROM_EMAIL,
         subject=email_utils.get_email_subject("verification"),
         content=html_content,
     )
@@ -338,16 +349,20 @@ async def create_invitation(
         organization_name=organization_name
     )
     
+    invitation_doc["invitation_url"] = invitation_url
+    if not await email_transport.email_enabled(analytiq_client):
+        # No email transport: keep the invitation; the admin shares the link (Phase 1a).
+        logger.info(f"Invitation {invitation_doc['id']} created without email: email is not configured")
+        return InvitationResponse(**invitation_doc, email_sent=False)
+
     try:
-        # Send invitation email using the email_utils.send_email() utility function
         await email_utils.send_email(
             analytiq_client,
             to_email=invitation.email,
-            from_email=SES_FROM_EMAIL,
             subject=email_utils.get_email_subject("invitation"),
             content=html_content,
         )
-        return InvitationResponse(**invitation_doc)
+        return InvitationResponse(**invitation_doc, email_sent=True)
     except Exception as e:
         logger.error(f"Failed to send invitation email: {str(e)}")
         # Delete invitation if email fails
@@ -563,3 +578,111 @@ async def accept_invitation(
             status_code=500,
             detail=f"Failed to create account: {str(e)}"
         )
+
+
+# --- Email settings (sysadmin): transport, SMTP, test email (Phase 1a) ---------------------------
+
+class SmtpSettings(BaseModel):
+    host: str
+    port: int
+    username: str = ""
+    from_email: str = ""
+    security: str = "starttls"
+    has_password: bool = False
+
+
+class EmailSettingsResponse(BaseModel):
+    transport: str  # "ses" | "smtp" | "none": what sending uses right now
+    forced_transport: Optional[str] = None  # set when EMAIL_TRANSPORT overrides the choice
+    ses_from_email: Optional[str] = None
+    smtp: Optional[SmtpSettings] = None
+
+
+class SmtpSettingsUpdate(BaseModel):
+    host: str
+    port: int = ad.cloud.SMTP_DEFAULT_PORT
+    username: str = ""
+    # None keeps the stored password; "" clears it.
+    password: Optional[str] = None
+    from_email: str = ""
+    security: str = "starttls"
+
+
+class TestEmailRequest(BaseModel):
+    to_email: str
+
+
+async def _email_settings_response(analytiq_client) -> EmailSettingsResponse:
+    smtp = await ad.cloud.get_smtp_config(analytiq_client)
+    return EmailSettingsResponse(
+        transport=await email_transport.get_email_transport(analytiq_client),
+        forced_transport=email_transport.forced_transport(),
+        ses_from_email=email_transport.ses_from_email() or None,
+        smtp=SmtpSettings(
+            host=smtp["host"],
+            port=smtp["port"],
+            username=smtp["username"],
+            from_email=smtp["from_email"],
+            security=smtp["security"],
+            has_password=bool(smtp["password"]),
+        ) if smtp else None,
+    )
+
+
+@emails_router.get("/v0/account/email/settings", response_model=EmailSettingsResponse, tags=["account/email"])
+async def get_email_settings(current_user: User = Depends(get_admin_user)):
+    """Email transport in use and the SMTP settings (sysadmin; the password is never returned)."""
+    return await _email_settings_response(ad.common.get_analytiq_client())
+
+
+@emails_router.put("/v0/account/email/smtp", response_model=EmailSettingsResponse, tags=["account/email"])
+async def put_smtp_settings(body: SmtpSettingsUpdate, current_user: User = Depends(get_admin_user)):
+    """Save the SMTP settings (sysadmin). They take effect immediately (no restart)."""
+    host = body.host.strip()
+    if not host:
+        raise HTTPException(status_code=400, detail="SMTP host is required")
+    if not 1 <= body.port <= 65535:
+        raise HTTPException(status_code=400, detail="SMTP port must be between 1 and 65535")
+    security = body.security.strip().lower()
+    if security not in ad.cloud.SMTP_SECURITY_VALUES:
+        raise HTTPException(status_code=400, detail="security must be one of: starttls, ssl, none")
+    if not body.from_email.strip() and not body.username.strip():
+        raise HTTPException(status_code=400, detail="Set a 'from' address (or a username to send as)")
+    analytiq_client = ad.common.get_analytiq_client()
+    db = ad.common.get_async_db(analytiq_client)
+    await ad.cloud.save_smtp_config(
+        db,
+        {"host": host, "port": body.port, "username": body.username, "from_email": body.from_email, "security": security},
+        password=body.password,
+    )
+    logger.info(f"SMTP settings saved by {current_user.user_id} (host {host}, port {body.port}, security {security})")
+    return await _email_settings_response(analytiq_client)
+
+
+@emails_router.delete("/v0/account/email/smtp", response_model=EmailSettingsResponse, tags=["account/email"])
+async def delete_smtp_settings(current_user: User = Depends(get_admin_user)):
+    """Remove the SMTP settings (sysadmin): email falls back to SES (if configured) or none."""
+    analytiq_client = ad.common.get_analytiq_client()
+    await ad.cloud.delete_smtp_config(ad.common.get_async_db(analytiq_client))
+    return await _email_settings_response(analytiq_client)
+
+
+@emails_router.post("/v0/account/email/test", tags=["account/email"])
+async def send_test_email(body: TestEmailRequest, current_user: User = Depends(get_admin_user)):
+    """Send a test email through the current transport (sysadmin)."""
+    analytiq_client = ad.common.get_analytiq_client()
+    transport = await email_transport.get_email_transport(analytiq_client)
+    if transport == "none":
+        raise HTTPException(status_code=400, detail="Email is not configured")
+    try:
+        await email_utils.send_email(
+            analytiq_client,
+            to_email=body.to_email.strip(),
+            subject=email_utils.get_email_subject("test"),
+            content=email_utils.get_test_email_content(transport),
+        )
+    except email_transport.EmailNotConfiguredError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Sending the test email failed: {e}") from None
+    return {"message": f"Test email sent via {transport}", "transport": transport}

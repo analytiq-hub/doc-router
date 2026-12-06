@@ -6,6 +6,8 @@ At most one active document per ``type`` for the whole site (not per end user).
 - ``type: "aws"`` — encrypted keys and ``s3_bucket_name`` (same shape as legacy ``aws_config``).
 - ``type: "gcp"`` — encrypted ``service_account_json`` (Vertex).
 - ``type: "azure"`` — encrypted Entra fields plus plaintext ``api_base`` (Foundry endpoint URL).
+- ``type: "smtp"`` — outbound email server: ``host``, ``port``, ``username``, encrypted ``password``,
+  ``from_email``, ``security`` (``starttls`` | ``ssl`` | ``none``). See ``app/email_transport.py``.
 """
 
 import json
@@ -20,6 +22,10 @@ logger = logging.getLogger(__name__)
 TYPE_AWS = "aws"
 TYPE_GCP = "gcp"
 TYPE_AZURE = "azure"
+TYPE_SMTP = "smtp"
+
+SMTP_SECURITY_VALUES = ("starttls", "ssl", "none")
+SMTP_DEFAULT_PORT = 587  # EC2 blocks outbound port 25 by default
 
 
 async def get_aws_config_dict(analytiq_client) -> dict:
@@ -150,3 +156,84 @@ async def azure_service_principal_configured(db) -> bool:
     if not (doc.get("api_base") or "").strip():
         return False
     return True
+
+
+def _smtp_env_seed() -> dict | None:
+    """SMTP settings from ``SMTP_*`` env vars, or None when ``SMTP_HOST`` is unset."""
+    host = (os.getenv("SMTP_HOST") or "").strip()
+    if not host:
+        return None
+    try:
+        port = int(os.getenv("SMTP_PORT") or SMTP_DEFAULT_PORT)
+    except ValueError:
+        port = SMTP_DEFAULT_PORT
+    security = (os.getenv("SMTP_SECURITY") or "starttls").strip().lower()
+    if security not in SMTP_SECURITY_VALUES:
+        security = "starttls"
+    return {
+        "host": host,
+        "port": port,
+        "username": (os.getenv("SMTP_USER") or "").strip(),
+        "password": os.getenv("SMTP_PASSWORD") or "",
+        "from_email": (os.getenv("SMTP_FROM") or "").strip(),
+        "security": security,
+    }
+
+
+async def get_smtp_config(analytiq_client) -> dict | None:
+    """Decrypted SMTP settings, or None when none are configured.
+
+    Precedence: the ``cloud_config`` document wins once it exists (settings saved in the UI);
+    ``SMTP_*`` env vars only **seed** it when there is none, so later env edits do not override
+    what an admin saved.
+    """
+    db = analytiq_client.mongodb_async[analytiq_client.env]
+    doc = await db.cloud_config.find_one({"type": TYPE_SMTP})
+    if doc is None:
+        seed = _smtp_env_seed()
+        if seed is None:
+            return None
+        await save_smtp_config(db, seed, password=seed["password"])
+        logger.info(f"Seeded SMTP settings from SMTP_* env vars (host {seed['host']})")
+        doc = await db.cloud_config.find_one({"type": TYPE_SMTP})
+        if doc is None:
+            return None
+    elif _smtp_env_seed() is not None:
+        logger.debug("SMTP_* env vars ignored: SMTP settings are stored in the database")
+
+    password = ""
+    if doc.get("password"):
+        try:
+            password = ad.crypto.decrypt_secret(doc["password"])
+        except Exception as e:
+            logger.warning(f"Failed to decrypt SMTP password: {e}")
+    return {
+        "host": doc.get("host") or "",
+        "port": int(doc.get("port") or SMTP_DEFAULT_PORT),
+        "username": doc.get("username") or "",
+        "password": password,
+        "from_email": doc.get("from_email") or "",
+        "security": doc.get("security") or "starttls",
+    }
+
+
+async def save_smtp_config(db, fields: dict, *, password: str | None) -> None:
+    """Create or replace the SMTP settings.
+
+    ``password``: the new password (``""`` clears it), or None to keep the stored one.
+    """
+    update = {
+        "type": TYPE_SMTP,
+        "host": fields["host"].strip(),
+        "port": int(fields.get("port") or SMTP_DEFAULT_PORT),
+        "username": (fields.get("username") or "").strip(),
+        "from_email": (fields.get("from_email") or "").strip(),
+        "security": fields.get("security") or "starttls",
+    }
+    if password is not None:
+        update["password"] = ad.crypto.encrypt_secret(password) if password else ""
+    await db.cloud_config.update_one({"type": TYPE_SMTP}, {"$set": update}, upsert=True)
+
+
+async def delete_smtp_config(db) -> bool:
+    return (await db.cloud_config.delete_one({"type": TYPE_SMTP})).deleted_count > 0

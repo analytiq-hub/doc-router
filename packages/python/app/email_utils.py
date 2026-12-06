@@ -13,30 +13,44 @@ sys.path.append(f"{cwd}/..")
 
 import analytiq_data as ad
 from analytiq_data.common.branding import app_name
+from app import email_transport
 
 async def send_email(
     analytiq_client,
     to_email: str,
-    from_email: str,
-    subject: str,
-    content: str,
+    from_email: str | None = None,
+    subject: str = "",
+    content: str = "",
 ) -> bool:
     """
-    Send an email using AWS SES
-    
-    Args:
-        to_email: Recipient email address
-        subject: Email subject
-        content: Email content (HTML)
-        from_email: Sender email address
-        region_name: AWS region name (default: us-east-1)
-        
-    Returns:
-        bool: True if email was sent successfully
-        
+    Send an HTML email through the configured transport (``app/email_transport.py``):
+    Amazon SES, SMTP, or none.
+
+    ``from_email`` overrides the transport's sender (SES: ``SES_FROM_EMAIL``; SMTP: the configured
+    'from' address).
+
     Raises:
-        Exception: If email sending fails
+        email_transport.EmailNotConfiguredError: no transport is configured.
+        Exception: sending failed.
     """
+    transport = await email_transport.get_email_transport(analytiq_client)
+    if transport == "none":
+        raise email_transport.EmailNotConfiguredError("Email is not configured")
+    if transport == "smtp":
+        cfg = await ad.cloud.get_smtp_config(analytiq_client)
+        if not cfg or not cfg["host"]:
+            raise email_transport.EmailNotConfiguredError("EMAIL_TRANSPORT=smtp but SMTP is not configured")
+        try:
+            await email_transport.send_smtp(cfg, to_email=to_email, subject=subject, html=content, from_email=from_email)
+        except Exception as e:
+            logging.error(f"Failed to send email via SMTP: {e}")
+            raise Exception(f"Failed to send email: {e}") from e
+        return True
+    return await _send_ses(analytiq_client, to_email, from_email or email_transport.ses_from_email(), subject, content)
+
+
+async def _send_ses(analytiq_client, to_email: str, from_email: str, subject: str, content: str) -> bool:
+    """Send an email using AWS SES (the transport every install used before SMTP support)."""
     try:
         # Create SES client (async)
         aws_client = await ad.aws.get_aws_client_async(analytiq_client)
@@ -120,9 +134,19 @@ def get_email_subject(email_type: str) -> str:
     subjects = {
         "verification": "Verify your email address",
         "invitation": f"You've been invited to join a {app_name()} organization",
-        "password_reset": "Reset your password"
+        "password_reset": "Reset your password",
+        "test": f"{app_name()} test email",
     }
-    return subjects.get(email_type, "Notification") 
+    return subjects.get(email_type, "Notification")
+
+
+def get_test_email_content(transport: str) -> str:
+    """Body of the admin's "Send test email" message."""
+    return (
+        f"<p>This is a test email from {app_name()}.</p>"
+        f"<p>It was sent through the <strong>{transport.upper()}</strong> email transport. "
+        "If you received it, email is set up correctly.</p>"
+    )
 
 def get_invitation_email_content(
     invitation_url: str,
