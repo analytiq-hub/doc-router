@@ -80,7 +80,7 @@ referencing==0.37.0
 regex==2026.1.15
 requests==2.34.2
 rich==14.2.0
-rpds-py==0.30.0
+rpds-py==2026.9.1
 rsa==4.9.1
 sentinels==1.1.1
 shellingham==1.5.4
