@@ -18,6 +18,7 @@ from bcrypt import hashpw, gensalt
 
 # Local imports
 import analytiq_data as ad
+from app.password_policy import validate_password
 from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
 from app import email_utils
 from app.auth import get_admin_user, get_current_user, is_system_admin, is_organization_admin
@@ -513,6 +514,7 @@ async def accept_invitation(
             detail="Name and password are required for new accounts"
         )
 
+    validate_password(data.password)
     hashed_password = hashpw(data.password.encode(), gensalt(12))
     user_doc = {
         "email": invitation["email"],

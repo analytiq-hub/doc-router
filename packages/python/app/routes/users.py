@@ -14,6 +14,7 @@ from bcrypt import checkpw, hashpw, gensalt
 
 # Local imports
 import analytiq_data as ad
+from app.password_policy import validate_password
 from app import users, limits
 from analytiq_data.org_permissions import (
     BUILTIN_ADMIN,
@@ -251,7 +252,7 @@ async def create_user(
             detail=f"An organization with the same name as the user email ({user.email}) already exists"
         )
     
-    # Hash password
+    validate_password(user.password)
     hashed_password = hashpw(user.password.encode(), gensalt(12))
     
     user_doc = {
@@ -312,6 +313,8 @@ async def update_user(
         )
 
     password_changed = user.password is not None
+    if password_changed:
+        validate_password(user.password)
     if password_changed and is_self:
         await _verify_current_password(db, user_id, user.current_password)
     

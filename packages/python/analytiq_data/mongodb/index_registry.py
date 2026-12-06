@@ -81,6 +81,18 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
         [("expires_at", 1)],
         expire_after_seconds=0,
     ),
+    # Failed sign-ins (app/login_throttle.py): looked up by key and time, purged when expired.
+    _spec(
+        "login_attempts",
+        "login_attempts_key_created_at",
+        [("key", 1), ("created_at", 1)],
+    ),
+    _spec(
+        "login_attempts",
+        "login_attempts_expires_at_ttl",
+        [("expires_at", 1)],
+        expire_after_seconds=0,
+    ),
     _spec(
         "payments_usage_records",
         "org_timestamp_idx",

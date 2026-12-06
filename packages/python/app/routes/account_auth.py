@@ -18,8 +18,10 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 import analytiq_data as ad
+from app.password_policy import validate_password
 from app.account.oauth_provision import provision_oauth_signin
 from app.account.oauth_models import OAuthAccountData, OAuthSignInRequest
+from app import login_throttle
 from app.auth import get_session_user
 from app.models import User as CurrentUser
 from app.routes.emails import send_registration_verification_email_for_user
@@ -224,6 +226,7 @@ _REGISTER_SUCCESS_MESSAGE = (
 @account_auth_router.post("/v0/account/auth/register", response_model=RegisterResponse, tags=["account/auth"])
 async def register_with_password(body: RegisterRequest):
     db = ad.common.get_async_db()
+    validate_password(body.password)
     hashed_password = hashpw(body.password.encode("utf-8"), gensalt(12)).decode("utf-8")
 
     existing_user = await db.users.find_one({"email": body.email})
@@ -256,22 +259,41 @@ async def register_with_password(body: RegisterRequest):
     return RegisterResponse(message=_REGISTER_SUCCESS_MESSAGE)
 
 
+_DUMMY_HASH: bytes | None = None
+
+
+def _dummy_password_hash() -> bytes:
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = bcrypt.hashpw(secrets.token_hex(16).encode(), bcrypt.gensalt(12))
+    return _DUMMY_HASH
+
+
 @account_auth_router.post("/v0/account/auth/login", response_model=LoginResponse, tags=["account/auth"])
 async def login_with_password(request: Request, response: Response, body: LoginRequest):
+    """Password sign-in. Failures are throttled per email and per IP (``app/login_throttle.py``)
+    and answer the same message whether the email is unknown or the password wrong, so the
+    endpoint does not reveal which accounts exist."""
     db = ad.common.get_async_db()
-    user = await db.users.find_one({"email": body.email})
-    if not user or not user.get("password"):
-        raise HTTPException(status_code=401, detail="No user found with this email")
+    ip = login_throttle.client_ip(request)
+    await login_throttle.check_allowed(db, body.email, ip)
 
+    user = await db.users.find_one({"email": body.email})
+    stored = (user or {}).get("password")
+    if isinstance(stored, str):
+        stored = stored.encode("utf-8")
+    if not stored:
+        # Same bcrypt cost as a real check, so response time does not reveal unknown emails.
+        bcrypt.checkpw(body.password.encode("utf-8"), _dummy_password_hash())
+    if not stored or not bcrypt.checkpw(body.password.encode("utf-8"), stored):
+        await login_throttle.record_failure(db, body.email, ip)
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # Only after the password matched, so it does not reveal unverified accounts.
     if not user.get("email_verified"):
         raise HTTPException(status_code=401, detail="Please verify your email before logging in")
 
-    stored = user["password"]
-    if isinstance(stored, str):
-        stored = stored.encode("utf-8")
-    if not bcrypt.checkpw(body.password.encode("utf-8"), stored):
-        raise HTTPException(status_code=401, detail="Invalid password")
-
+    await login_throttle.clear_email(db, body.email)
     user_id = str(user["_id"])
     session_user = await _session_user_for_id(user_id)
     token = mint_session_jwt(

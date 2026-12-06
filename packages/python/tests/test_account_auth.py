@@ -115,7 +115,7 @@ async def test_register_rejects_verified_duplicate_email(client, worker_db_name)
 
     response = client.post(
         "/v0/account/auth/register",
-        json={"email": "taken@example.com", "password": "pw", "name": "Other"},
+        json={"email": "taken@example.com", "password": "long-enough-pw", "name": "Other"},
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "User already exists"
