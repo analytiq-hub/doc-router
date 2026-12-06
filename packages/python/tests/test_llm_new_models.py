@@ -12,6 +12,7 @@ import pytest
 import analytiq_data as ad
 from analytiq_data.llm.llm import (
     _litellm_acompletion_with_retry,
+    openai_rejects_custom_temperature,
     claude_rejects_sampling_params,
     claude_uses_adaptive_thinking,
     reasoning_thinking_param,
@@ -126,3 +127,39 @@ def test_vertex_patch_keeps_litellm_pricing():
     """The startup patch only registers the name; LiteLLM's own price entry is kept."""
     entry = litellm.model_cost["vertex_ai/gemini-4-carbon"]
     assert entry.get("max_input_tokens") and entry["output_cost_per_token"] > 0
+
+
+@pytest.mark.parametrize(
+    "model,rejects",
+    [
+        ("gpt-6.2-astra", True),
+        ("gpt-6.2-sol", True),
+        ("gpt-6-luna", True),
+        ("azure/us/gpt-6.2-astra", True),
+        ("openrouter/openai/gpt-6.2-sol", True),
+        ("us.openai.gpt-6.2-astra", True),
+        ("gpt-5.2", False),
+        ("gpt-5.1", False),
+        ("gpt-4o-mini", False),
+        ("openrouter/openai/gpt-5.2-chat", False),
+        ("groq/openai/gpt-oss-120b", False),
+        ("claude-opus-5-5", False),
+    ],
+)
+def test_openai_gpt6_temperature_rule(model, rejects):
+    assert openai_rejects_custom_temperature(model) is rejects
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol"])
+async def test_gpt6_called_without_temperature(test_db, model):
+    """Live error before the fix: "'temperature' does not support 0.1 with this model. Only the
+    default (1) value is supported." """
+    params = await _call(model)
+    assert "temperature" not in params
+
+
+@pytest.mark.asyncio
+async def test_gpt5_keeps_temperature(test_db):
+    params = await _call("gpt-5.2")
+    assert params["temperature"] == 0.1

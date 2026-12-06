@@ -320,6 +320,19 @@ def claude_rejects_sampling_params(model: str) -> bool:
     return major >= 5 or (family == "opus" and major == 4 and minor in (7, 8))
 
 
+# OpenAI GPT model names under any provider prefix: ``gpt-6.2-astra``, ``azure/us/gpt-6-sol``,
+# ``openrouter/openai/gpt-6.2-sol``, ``us.openai.gpt-6.2-astra`` (Bedrock).
+_OPENAI_GPT_MAJOR_RE = re.compile(r"(?:^|[/.])gpt-(\d+)")
+
+
+def openai_rejects_custom_temperature(model: str) -> bool:
+    """True for OpenAI GPT-6 and later, which accept only the default temperature (1) and answer
+    any other value with a 400 ("Only the default (1) value is supported"). LiteLLM passes
+    ``temperature`` through for them, so callers must leave it out."""
+    m = _OPENAI_GPT_MAJOR_RE.search((model or "").lower())
+    return bool(m) and int(m.group(1)) >= 6
+
+
 def claude_uses_adaptive_thinking(model: str) -> bool:
     """True for Claude 4.6 and later, which take ``thinking={"type": "adaptive"}``. A fixed
     ``budget_tokens`` budget is refused (400) from Opus 4.7 / the 5.x family on."""
@@ -339,8 +352,9 @@ def reasoning_thinking_param(model: str) -> Dict[str, Any]:
 
 
 def sampling_params(model: str, *, thinking: Optional[Dict] = None) -> Dict[str, Any]:
-    """``{"temperature": ...}`` for the request, or ``{}`` for models that refuse sampling params."""
-    if claude_rejects_sampling_params(model):
+    """``{"temperature": ...}`` for the request, or ``{}`` for models that refuse a temperature
+    (Claude 5.x / Opus 4.7-4.8) or accept only its default (OpenAI GPT-6+)."""
+    if claude_rejects_sampling_params(model) or openai_rejects_custom_temperature(model):
         return {}
     if thinking is not None:
         # Anthropic requires temperature=1 when extended thinking is enabled
