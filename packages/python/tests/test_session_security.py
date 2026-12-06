@@ -458,3 +458,25 @@ def test_https_site_url_secure_even_if_forwarded_proto_says_http(monkeypatch):
 def test_without_site_url_uses_request_scheme(monkeypatch):
     assert _secure_flag(monkeypatch, None, scheme="https") is True
     assert _secure_flag(monkeypatch, None, scheme="http", forwarded_proto="https") is False
+
+
+@pytest.mark.asyncio
+async def test_password_change_with_legacy_cookie_keeps_the_new_cookie(test_db):
+    """A legacy cookie's refresh must not overwrite the cookie minted by a password change (the
+    refresh token predates the change, so it would sign the user out on the next request)."""
+    uid = await _make_user(test_db, email="legacy-pw@example.com")
+    await _set_legacy_cutoff(test_db, datetime.now(UTC) + timedelta(days=1))
+    client = _cookie_client(_legacy_token(uid, "legacy-pw@example.com"))
+    time.sleep(1.1)  # whole-second iat: the change must come strictly after any earlier token
+
+    response = _change_password(client, uid, {"password": "new-password-456", "current_password": PASSWORD})
+    assert response.status_code == 200, response.text
+
+    session_cookies = [
+        h for h in response.headers.get_list("set-cookie") if h.startswith(f"{SESSION_COOKIE_NAME}=")
+    ]
+    assert len(session_cookies) == 1, session_cookies
+    new_cookie = _cookie_from(response)
+    assert _cookie_client(new_cookie).get(SESSION_URL).status_code == 200
+    # The browser keeps the last Set-Cookie; the client here does the same.
+    assert client.get(SESSION_URL).status_code == 200

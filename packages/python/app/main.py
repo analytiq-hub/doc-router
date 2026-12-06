@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Local imports
 from app import startup
-from app.session_jwt import ensure_legacy_sessions_cutoff, set_session_cookie
+from app.session_jwt import SESSION_COOKIE_NAME, ensure_legacy_sessions_cutoff, set_session_cookie
 from app.routes.payments import payments_router, init_payments
 from app.routes.documents import documents_router
 from app.routes.cases import cases_router
@@ -169,9 +169,16 @@ async def refresh_session_cookie_middleware(request: Request, call_next):
     """Replace a legacy (never-expiring) session cookie with a fresh one (set by app.auth)."""
     response = await call_next(request)
     token = getattr(request.state, "refreshed_session_token", None)
-    if token:
+    if token and not _sets_session_cookie(response):
+        # The route's own session cookie wins (e.g. a password change minted one after this
+        # refresh token; overwriting it would sign the user out on the next request).
         set_session_cookie(response, request, token)
     return response
+
+
+def _sets_session_cookie(response) -> bool:
+    prefix = f"{SESSION_COOKIE_NAME}="
+    return any(h.startswith(prefix) for h in response.headers.getlist("set-cookie"))
 
 
 # License expiry gate innermost relative to CORS so 403 responses still get CORS headers.
