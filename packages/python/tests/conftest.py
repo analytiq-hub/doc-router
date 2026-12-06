@@ -160,6 +160,12 @@ async def test_db(session_test_db, worker_db_name, request):
     yield db
 
 
+def _session_token(user_id: str, email: str) -> str:
+    from app.session_jwt import mint_session_jwt
+
+    return mint_session_jwt(user_id=user_id, user_name=email.split("@")[0], email=email)
+
+
 @pytest_asyncio.fixture
 async def org_and_users(test_db):
     """
@@ -249,9 +255,14 @@ async def org_and_users(test_db):
 
     return {
         "org_id": org_id,
-        "admin": {"id": admin_id, "token": admin_token, "account_token": admin_account_token},
-        "member": {"id": member_id, "token": member_token, "account_token": member_account_token},
-        "outsider": {"id": outsider_id, "token": outsider_token, "account_token": outsider_account_token}
+        # account_token: account-level tokens work for sysadmins only (none of these users is one);
+        # session_token: a browser-session JWT, how non-sysadmins call account APIs.
+        "admin": {"id": admin_id, "token": admin_token, "account_token": admin_account_token,
+                  "session_token": _session_token(admin_id, "org-admin@example.com")},
+        "member": {"id": member_id, "token": member_token, "account_token": member_account_token,
+                   "session_token": _session_token(member_id, "org-member@example.com")},
+        "outsider": {"id": outsider_id, "token": outsider_token, "account_token": outsider_account_token,
+                     "session_token": _session_token(outsider_id, "org-outsider@example.com")}
     }
 
 @pytest.fixture

@@ -256,6 +256,9 @@ async def get_current_user(
         user = await db.users.find_one({"_id": ObjectId(stored_token["user_id"])})
         if not user:
             raise HTTPException(status_code=401, detail="User not found in database")
+        if stored_token.get("organization_id") is None and not user_document_is_sysadmin(user):
+            # Account-level tokens are for sysadmins only (also covers a sysadmin demoted later).
+            raise HTTPException(status_code=401, detail="Account-level API tokens are for sysadmins only")
 
         # Extract organization from URL path
         path = request.url.path if request else ""
@@ -378,6 +381,10 @@ async def get_org_id_from_token(token: str) -> Optional[str]:
         raise HTTPException(status_code=401, detail="Invalid token")
     if is_access_token_expired(stored_token):
         raise HTTPException(status_code=401, detail="API token expired")
+    if stored_token.get("organization_id") is None:
+        owner = await db.users.find_one({"_id": ObjectId(stored_token["user_id"])}, projection={"system_role": 1})
+        if not user_document_is_sysadmin(owner):
+            raise HTTPException(status_code=401, detail="Account-level API tokens are for sysadmins only")
 
     return stored_token.get("organization_id")
 

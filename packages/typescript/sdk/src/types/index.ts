@@ -50,6 +50,9 @@ export interface AccessToken {
   token: string;
   created_at: string;
   lifetime: number;
+  /** Owner details, set when an org admin lists every member's tokens. */
+  user_email?: string | null;
+  user_name?: string | null;
 }
 
 export interface ListAccessTokensResponse {

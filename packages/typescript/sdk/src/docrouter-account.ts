@@ -126,8 +126,15 @@ export class DocRouterAccount {
     return this.http.post(`/v0/orgs/${organizationId}/access_tokens`, request);
   }
 
-  async getOrganizationTokens(organizationId: string): Promise<AccessToken[]> {
-    const resp = await this.http.get<ListAccessTokensResponse | AccessToken[]>(`/v0/orgs/${organizationId}/access_tokens`);
+  /** Your organization tokens; org admins may pass ``allMembers`` to list every member's. */
+  async getOrganizationTokens(
+    organizationId: string,
+    options: { allMembers?: boolean } = {},
+  ): Promise<AccessToken[]> {
+    const query = options.allMembers ? '?all_members=true' : '';
+    const resp = await this.http.get<ListAccessTokensResponse | AccessToken[]>(
+      `/v0/orgs/${organizationId}/access_tokens${query}`,
+    );
     // Normalize to array for SDK consumers/tests
     return Array.isArray(resp) ? resp : (resp as ListAccessTokensResponse).access_tokens;
   }

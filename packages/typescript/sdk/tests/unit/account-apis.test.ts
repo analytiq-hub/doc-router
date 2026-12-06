@@ -375,3 +375,25 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
     });
   });
 });
+
+describe('Organization token listing (S10)', () => {
+  let client: DocRouterAccount;
+  let mockHttpClient: jest.Mocked<HttpClient>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockHttpClient = { get: jest.fn().mockResolvedValue({ access_tokens: [] }) } as unknown as jest.Mocked<HttpClient>;
+    MockedHttpClient.mockImplementation(() => mockHttpClient);
+    client = new DocRouterAccount({ baseURL: 'https://api.example.com', accountToken: 'test-token' });
+  });
+
+  test('lists your own tokens by default', async () => {
+    await client.getOrganizationTokens('org-1');
+    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/orgs/org-1/access_tokens');
+  });
+
+  test('org admins can list every member\'s tokens', async () => {
+    await client.getOrganizationTokens('org-1', { allMembers: true });
+    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/orgs/org-1/access_tokens?all_members=true');
+  });
+});

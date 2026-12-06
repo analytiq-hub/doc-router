@@ -106,11 +106,11 @@ async def test_llm_chat_admin_only_access(org_and_users, setup_test_models, test
     app.dependency_overrides.clear()
 
     # Test member access (should be forbidden - sysadmin-only account endpoint)
-    resp = client.post("/v0/account/llm/run", json=chat_request, headers=get_token_headers(member["account_token"]))
+    resp = client.post("/v0/account/llm/run", json=chat_request, headers=get_token_headers(member["session_token"]))
     assert resp.status_code == 403, f"Member should NOT be able to access LLM chat, got {resp.status_code}: {resp.text}"
 
     # Test outsider access (should be forbidden)
-    resp = client.post("/v0/account/llm/run", json=chat_request, headers=get_token_headers(outsider["account_token"]))
+    resp = client.post("/v0/account/llm/run", json=chat_request, headers=get_token_headers(outsider["session_token"]))
     assert resp.status_code == 403, f"Outsider should NOT be able to access LLM chat, got {resp.status_code}: {resp.text}"
 
     # Test unauthenticated access

@@ -25,7 +25,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useAppSession } from '@/contexts/AppSessionContext'
 import { useOrganization } from '@/contexts/OrganizationContext'
+import { useOrgCapability } from '@/hooks/useOrgPermissions'
+import { CAP_ORG_ADMIN } from '@/utils/orgCapabilities'
+import { isSysAdmin } from '@/utils/roles'
 import { DocRouterAccountApi } from '@/utils/api'
 import { copyToClipboard } from '@/utils/clipboard'
 import { formatLocalDate } from '@/utils/date'
@@ -34,6 +38,10 @@ const OrganizationTokenManager: React.FC = () => {
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
   const { currentOrganization } = useOrganization()
   const orgId = currentOrganization?.id
+  const { session } = useAppSession()
+  const { hasCapability: isOrgAdmin } = useOrgCapability(orgId, CAP_ORG_ADMIN)
+  // Org admins (and sysadmins) see and can revoke every member's tokens in this organization.
+  const manageAll = isOrgAdmin || isSysAdmin(session)
 
   const [tokens, setTokens] = useState<AccessToken[]>([])
   const [openModal, setOpenModal] = useState(false)
@@ -47,12 +55,12 @@ const OrganizationTokenManager: React.FC = () => {
   const loadTokens = useCallback(async () => {
     if (!orgId) return
     try {
-      const tokensData = await docRouterAccountApi.getOrganizationTokens(orgId)
+      const tokensData = await docRouterAccountApi.getOrganizationTokens(orgId, { allMembers: manageAll })
       setTokens(tokensData)
     } catch (err) {
       console.error('Error fetching tokens:', err)
     }
-  }, [orgId, docRouterAccountApi])
+  }, [orgId, docRouterAccountApi, manageAll])
 
   useEffect(() => {
     void loadTokens()
@@ -67,7 +75,8 @@ const OrganizationTokenManager: React.FC = () => {
     setError(null)
     try {
       const trimmedName = newTokenName.trim()
-      if (tokens.some((token) => token.name === trimmedName)) {
+      const ownId = session?.user?.id
+      if (tokens.some((token) => token.name === trimmedName && token.user_id === ownId)) {
         setError('A token with this name already exists. Please choose a different name.')
         return
       }
@@ -115,6 +124,7 @@ const OrganizationTokenManager: React.FC = () => {
           <TableHeader>
             <TableRow>
               <TableHead>Comment</TableHead>
+              {manageAll ? <TableHead>Owner</TableHead> : null}
               <TableHead>Token</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Expiration</TableHead>
@@ -125,6 +135,9 @@ const OrganizationTokenManager: React.FC = () => {
             {tokens.map((token) => (
               <TableRow key={token.id}>
                 <TableCell>{token.name}</TableCell>
+                {manageAll ? (
+                  <TableCell>{token.user_email || token.user_name || token.user_id}</TableCell>
+                ) : null}
                 <TableCell className="font-mono text-xs">
                   {token.token ? `${token.token}…` : '—'}
                 </TableCell>

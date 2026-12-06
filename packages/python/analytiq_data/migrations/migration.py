@@ -3750,6 +3750,52 @@ class OrgPermissionGroupsMigration(Migration):
         return True
 
 
+class RestrictAccountTokensToSysadminsMigration(Migration):
+    """Account-level API tokens are for sysadmins only (Phase 0 S10): delete account tokens owned
+    by anyone else, and delete tokens already past their lifetime. Not reversible (tokens are
+    credentials; recreating them is not possible)."""
+
+    def __init__(self):
+        super().__init__(description="Delete non-sysadmin account tokens and expired access tokens")
+
+    async def up(self, db) -> bool:
+        try:
+            sysadmin_ids = [
+                str(u["_id"]) async for u in db.users.find({"system_role": "sysadmin"}, projection={"_id": 1})
+            ]
+            removed_account = await db.access_tokens.delete_many(
+                {"organization_id": None, "user_id": {"$nin": sysadmin_ids}}
+            )
+            now = datetime.now(UTC)
+            expired_ids = []
+            async for tok in db.access_tokens.find({"lifetime": {"$gt": 0}}, projection={"created_at": 1, "lifetime": 1}):
+                created = tok.get("created_at")
+                if not isinstance(created, datetime):
+                    continue
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=UTC)
+                try:
+                    days = int(tok.get("lifetime") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if days > 0 and created + timedelta(days=days) <= now:
+                    expired_ids.append(tok["_id"])
+            removed_expired = 0
+            if expired_ids:
+                removed_expired = (await db.access_tokens.delete_many({"_id": {"$in": expired_ids}})).deleted_count
+            logger.info(
+                f"RestrictAccountTokensToSysadmins: removed {removed_account.deleted_count} non-sysadmin "
+                f"account tokens, {removed_expired} expired tokens"
+            )
+            return True
+        except Exception as e:
+            logger.error(f"RestrictAccountTokensToSysadmins migration failed: {e}")
+            return False
+
+    async def down(self, db) -> bool:
+        return True
+
+
 MIGRATIONS = [
     OcrKeyMigration(),
     LlmResultFieldsMigration(),
@@ -3801,6 +3847,7 @@ MIGRATIONS = [
     OrgPermissionGroupsMigration(),
     UnsetLegacyMemberRoleMigration(),
     MigrateCaseServerIdsMigration(),
+    RestrictAccountTokensToSysadminsMigration(),
     # Add more migrations here
 ]
 

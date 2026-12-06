@@ -267,7 +267,7 @@ async def test_org_admin_can_invite_to_own_organization(
                 "email": "new-member@example.com",
                 "organization_id": org_id,
             },
-            headers=get_token_headers(org_admin["account_token"]),
+            headers=get_token_headers(org_admin["session_token"]),
         )
         assert response.status_code == 200
         assert response.json()["email"] == "new-member@example.com"
@@ -299,7 +299,7 @@ async def test_org_admin_cannot_invite_to_other_organization(
                 "email": "cross-org@example.com",
                 "organization_id": TEST_ORG_ID,
             },
-            headers=get_token_headers(org_admin["account_token"]),
+            headers=get_token_headers(org_admin["session_token"]),
         )
         assert response.status_code == 403
         assert not mock_send_email.called
@@ -330,7 +330,7 @@ async def test_org_invitation_rejects_existing_member(
                 "email": "org-member@example.com",
                 "organization_id": org_id,
             },
-            headers=get_token_headers(org_admin["account_token"]),
+            headers=get_token_headers(org_admin["session_token"]),
         )
         assert response.status_code == 400
         assert "already a member" in response.json()["detail"].lower()

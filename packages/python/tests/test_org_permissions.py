@@ -202,14 +202,14 @@ async def test_org_member_can_get_co_member_user(org_and_users, test_db):
 
     resp = client.get(
         f"/v0/account/users?user_id={admin_id}",
-        headers=get_token_headers(org_and_users["member"]["account_token"]),
+        headers=get_token_headers(org_and_users["member"]["session_token"]),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["users"][0]["id"] == admin_id
 
     resp = client.get(
         f"/v0/account/users?user_id={admin_id}",
-        headers=get_token_headers(org_and_users["outsider"]["account_token"]),
+        headers=get_token_headers(org_and_users["outsider"]["session_token"]),
     )
     assert resp.status_code == 403, resp.text
 

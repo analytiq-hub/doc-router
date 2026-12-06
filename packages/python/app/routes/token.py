@@ -17,6 +17,8 @@ from app.auth import (
     get_current_user,
     get_admin_user,
     get_org_id_from_token,
+    is_organization_admin,
+    is_system_admin,
 )
 from app.org_auth import get_org_user
 from app.models import User
@@ -35,6 +37,9 @@ class AccessToken(BaseModel):
     token: str
     created_at: datetime
     lifetime: int
+    # Set when an org admin lists every member's tokens (``all_members=true``).
+    user_email: Optional[str] = None
+    user_name: Optional[str] = None
 
 class ListAccessTokensResponse(BaseModel):
     access_tokens: list[AccessToken]
@@ -88,18 +93,31 @@ async def create_org_token(
     new_token["id"] = str(result.inserted_id)
     return new_token
 
+async def _can_manage_org_tokens(organization_id: str, user_id: str) -> bool:
+    """Org admins manage every member's tokens in their org; sysadmins manage any."""
+    return await is_system_admin(user_id) or await is_organization_admin(organization_id, user_id)
+
+
 @token_router.get("/v0/orgs/{organization_id}/access_tokens", response_model=ListAccessTokensResponse, tags=["access_tokens"])
 async def list_org_tokens(
     organization_id: str,
+    all_members: bool = Query(False, description="Org admins: list every member's tokens in this organization"),
     current_user: User = Depends(get_org_user),
 ):
-    """List organization-level API tokens"""
+    """List organization-level API tokens: your own, or (org admins, ``all_members``) everyone's."""
     db = ad.common.get_async_db()
-    cursor = db.access_tokens.find({
-        "user_id": current_user.user_id,
-        "organization_id": organization_id
-    })
-    tokens = await cursor.to_list(length=None)
+    query: dict = {"organization_id": organization_id}
+    if all_members:
+        if not await _can_manage_org_tokens(organization_id, current_user.user_id):
+            raise HTTPException(status_code=403, detail="Only organization admins can list members' tokens")
+    else:
+        query["user_id"] = current_user.user_id
+    tokens = await db.access_tokens.find(query).to_list(length=None)
+    owners: dict[str, dict] = {}
+    if all_members:
+        owner_ids = list({ObjectId(t["user_id"]) for t in tokens if ObjectId.is_valid(t.get("user_id", ""))})
+        async for u in db.users.find({"_id": {"$in": owner_ids}}, projection={"email": 1, "name": 1}):
+            owners[str(u["_id"])] = u
     ret = []
     for token in tokens:
         # Decrypt token to get preview (first 10 chars) for display
@@ -118,7 +136,9 @@ async def list_org_tokens(
             "name": token["name"],
             "token": token_preview,  # Return preview in token field
             "created_at": token["created_at"],
-            "lifetime": token["lifetime"]
+            "lifetime": token["lifetime"],
+            "user_email": owners.get(token["user_id"], {}).get("email") if all_members else None,
+            "user_name": owners.get(token["user_id"], {}).get("name") if all_members else None,
         })
     return ListAccessTokensResponse(access_tokens=ret)
 
@@ -128,13 +148,14 @@ async def delete_org_token(
     token_id: str,
     current_user: User = Depends(get_org_user),
 ):
-    """Delete an organization-level API token"""
+    """Delete an organization-level API token: your own, or (org admins) any member's."""
     db = ad.common.get_async_db()
-    result = await db.access_tokens.delete_one({
-        "_id": ObjectId(token_id),
-        "user_id": current_user.user_id,
-        "organization_id": organization_id
-    })
+    if not ObjectId.is_valid(token_id):
+        raise HTTPException(status_code=404, detail="Token not found")
+    query: dict = {"_id": ObjectId(token_id), "organization_id": organization_id}
+    if not await _can_manage_org_tokens(organization_id, current_user.user_id):
+        query["user_id"] = current_user.user_id
+    result = await db.access_tokens.delete_one(query)
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Token not found")
     return {"message": "Token deleted successfully"}
@@ -143,9 +164,9 @@ async def delete_org_token(
 @token_router.post("/v0/account/access_tokens", response_model=AccessToken, tags=["account/access_tokens"])
 async def create_account_token(
     request: CreateAccessTokenRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_admin_user)
 ):
-    """Create an account-level API token"""
+    """Create an account-level API token (sysadmins only; others use organization tokens)."""
     logger.debug(f"Creating account token for user: {current_user} request: {request}")
     db = ad.common.get_async_db()
 

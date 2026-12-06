@@ -91,12 +91,17 @@ export function settingsNavGroups({
       heading: 'User',
       items: [
         { text: 'Profile', icon: User, to: '/settings/user/profile' },
-        {
-          text: 'Account tokens',
-          icon: KeyRound,
-          to: '/settings/user/developer/account-access-tokens',
-          also: ['/settings/user/access-tokens'],
-        },
+        // Account-level API tokens are for sysadmins only; others use organization tokens.
+        ...(isSysadmin
+          ? [
+              {
+                text: 'Account tokens',
+                icon: KeyRound,
+                to: '/settings/user/developer/account-access-tokens',
+                also: ['/settings/user/access-tokens'],
+              },
+            ]
+          : []),
         {
           text: 'API documentation',
           icon: BookOpen,
