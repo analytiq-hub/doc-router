@@ -10,7 +10,8 @@ password change for the bootstrap admin, opt-in). All of them also benefit on-pr
 
 **Implementation order:** **Phase 0 (security fixes — first, blocks everything else)** →
 Phase 0b (dependency vulnerabilities, before the first AMI build) → Phase 1
-(email optional + bootstrap admin password change) → Phase 2 (first-boot secrets, HTTPS, compose
+(email optional + bootstrap admin password change) → **Phase 1c (MongoDB Community Server +
+Community Search instead of `mongodb-atlas-local`; blocks the AMI)** → Phase 2 (first-boot secrets, HTTPS, compose
 overlay, upgrade/backup scripts) → Phase 3 (Packer pipeline) → Phase 4 (test + Marketplace
 submission) →
 Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (container / Helm listing).
@@ -466,6 +467,61 @@ Phase 0** (S2: the change revokes other sessions; S4: it verifies the current pa
 
 ---
 
+## Phase 1c: MongoDB Community Server + Community Search (replace `mongodb-atlas-local`)
+
+**Why (license, verified 2026-12-06):** the stack runs `mongodb/mongodb-atlas-local`. Its license
+files (`/usr/share/licenses/mongodb/` in the image) show three components: `server` (mongod) under
+the **SSPL**, `runner` under Apache 2.0, and **`mongot` (full-text and vector search) under a
+proprietary MongoDB license** that grants use only *"subject to You having purchased a MongoDB Atlas
+subscription"*, *"for testing and development purposes and not for production use cases"*, and
+forbids to *"sell, sublicense, rent, lease, distribute, market, or commercialize"* it. An AMI sold on
+the Marketplace is all of those, so **`mongodb-atlas-local` cannot ship in the AMI**. The same applies
+to customers running `deploy/compose/docker-compose.embedded.yml` in production (on-prem).
+
+**Replacement:** MongoDB **Community Edition with Community Search**: `mongot` for self-managed
+Community Edition, under the **SSPL** (same license as the server), no fee, announced GA by MongoDB.
+Official images: `mongodb/mongodb-community-server` (mongod) and `mongodb/mongodb-community-search`
+(mongot). Supports `$search`, `$searchMeta`, `$vectorSearch` and `createSearchIndex`, which the
+knowledge base already uses.
+
+**Requirements (check the current MongoDB compatibility page when starting):**
+- MongoDB **8.3+** for self-managed Search (one MongoDB page says 8.2; use ≥ 8.3).
+- mongod must run as a **replica set** (mongot syncs from it); a standalone mongod is not supported.
+- A dedicated **mongot sync user** (password file) and the mongod `setParameter` entries pointing at
+  mongot (gRPC, port 27028 by default).
+- **Access control on** (the quick-start in MongoDB's docs is deliberately insecure): keyfile for
+  the replica set, app user, sync user; nothing published on the host.
+
+**SSPL note:** section 13 applies to offering MongoDB itself as a service to third parties. Buyers
+run DocRouter (which uses MongoDB internally) in their own accounts, and the images ship unmodified
+with their license files. That is the usual pattern for products bundling MongoDB, but get a short
+confirmation from MongoDB (legal@mongodb.com) or counsel before listing.
+
+### Tasks
+
+1. **Prototype** a compose with `mongodb-community-server` (≥ 8.3, replica set, keyfile, users) and
+   `mongodb-community-search` (sync user, config); health checks so `migrate` / `backend` start only
+   when both are ready (search indexes need mongot up).
+2. **Knowledge base:** run the KB indexing / search tests (`tests/test_kb_*`, `test_index_reconcile`,
+   `kb_search_index_ensure`) against it; compare vector-index creation, `$vectorSearch` results and
+   lexical search with `atlas-local`. Fix any API differences in `analytiq_data/kb/`.
+3. **Connection string:** `MONGODB_URI` with credentials and `replicaSet` (today
+   `mongodb://mongodb:27017/?directConnection=true`, no auth); update compose, Helm values and docs.
+4. **AMI:** use it in `docker-compose.ami.yml` (Phase 2) with pinned image tags; first boot generates
+   the keyfile and the DB / sync-user passwords into `secrets.env`; `docrouter-backup` /
+   `-restore` use `mongodump` / `mongorestore` against the authenticated replica set and recreate
+   search indexes after restore.
+5. **On-prem / embedded compose:** switch `docker-compose.embedded.yml` too (production installs must
+   not run `atlas-local`), with a migration note for existing installs (dump / restore into the new
+   containers). Local development may keep `atlas-local` (development and testing are allowed).
+6. **Docs:** INSTALL.docker.md, on-prem architecture, env.md (new variables), and the license note.
+
+**Done when:** the AMI and the embedded compose run only SSPL / Apache-licensed MongoDB components,
+all knowledge-base tests pass against Community Server + Community Search, and backup / restore /
+upgrade work with authentication on.
+
+---
+
 ## Phase 2: first-boot secrets, HTTPS, compose overlay, upgrade and backup
 
 ### Design
@@ -635,7 +691,9 @@ services:
   migrate:
     environment: *app-env
   mongodb:
-    image: mongodb/mongodb-atlas-local:<pinned version>   # never :latest in an AMI
+    # Phase 1c: Community Server + a separate mongot (Community Search) service, both SSPL;
+    # never mongodb-atlas-local (its mongot is licensed for development/testing only).
+    image: mongodb/mongodb-community-server:<pinned ≥ 8.3>   # never :latest in an AMI
     ports: !reset []      # never expose the database
     deploy:
       resources:
@@ -931,7 +989,8 @@ instance is temporary.
 ### Tasks
 
 1. Add `deploy/ami/{docrouter.pkr.hcl,install.sh,cleanup.sh}` and a `README.md` (how to build, test, submit).
-2. Pin `nginx` and `mongodb-atlas-local` versions in `docker-compose.ami.yml`; bump them
+2. Pin `nginx`, `mongodb-community-server` and `mongodb-community-search` versions in
+   `docker-compose.ami.yml` (Phase 1c); bump them
    deliberately per release (record in the README).
 3. `makefile`: `ami: ; cd deploy/ami && packer build -var version=$(VERSION) .`
 4. Make sure the `ghcr.io/analytiq-hub/doc-router-*` images for the tag are **public** (or log in
@@ -1062,12 +1121,14 @@ instance is temporary.
 | Session expiry rollout (S1) | No forced sign-in: legacy cookie tokens are upgraded in place until a cutoff (first start + TTL). |
 | API token controls (S10) | Implemented now, no backward compatibility: non-sysadmin account tokens are deleted. |
 | Email settings precedence | `EMAIL_TRANSPORT` env is a hard override; otherwise DB wins once saved, env only seeds. |
+| MongoDB distribution | Community Server + Community Search (SSPL) in the AMI and the embedded compose; `mongodb-atlas-local` only for local development (Phase 1c). |
 
 ## Open questions
 
-1. **MongoDB image license:** confirm `mongodb/mongodb-atlas-local` may be redistributed inside a
-   commercial AMI for production use. Fallback: MongoDB Community Edition (no Atlas vector search —
-   check knowledge-base features).
+1. ~~**MongoDB image license**~~ — **resolved (2026-12-06): `mongodb-atlas-local` may not ship** (its
+   `mongot` is licensed for development/testing only and may not be distributed or commercialized).
+   Replaced by MongoDB Community Server + Community Search (SSPL): see Phase 1c. Remaining: a short
+   SSPL confirmation from MongoDB or counsel before listing.
 2. **Workers:** the embedded compose sets `DOCROUTER_WORKERS_ENABLED=0` on the backend and runs a
    separate `queue-worker` — confirm throughput on one instance in the load test.
 3. **Pricing model** and free-trial length.
