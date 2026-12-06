@@ -5,12 +5,13 @@ stack on a single instance, without disturbing any other way DocRouter is instal
 `tools/run-doc-router-docker.sh`, Docker Hub / GHCR images, Helm, on-prem).
 
 **New directory:** `deploy/ami/` (everything AMI-specific lives here).
-**Code changes outside it:** only Phase 1 (optional email, forced password change for the bootstrap
-admin). Both are opt-in and also benefit on-prem installs.
+**Code changes outside it:** Phase 0 (security fixes, all installs) and Phase 1 (optional email,
+forced password change for the bootstrap admin, opt-in). All of them also benefit on-prem installs.
 
-**Implementation order:** Phase 1 (email optional + forced admin password change) → Phase 2
-(first-boot secrets, HTTPS, compose overlay, upgrade/backup scripts) → Phase 3 (Packer pipeline) →
-Phase 4 (test + Marketplace submission) →
+**Implementation order:** **Phase 0 (security fixes — first, blocks everything else)** → Phase 1
+(email optional + forced admin password change) → Phase 2 (first-boot secrets, HTTPS, compose
+overlay, upgrade/backup scripts) → Phase 3 (Packer pipeline) → Phase 4 (test + Marketplace
+submission) →
 Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (container / Helm listing).
 
 **Related docs:**
@@ -19,6 +20,175 @@ Later: Phase 5 (AMI + CloudFormation with Textract / Bedrock role), Phase 6 (con
 - [Environment variables](./env.md)
 - [On-prem installation architecture](./on_prem_installation_architecture.md)
 - [Simple license](./simple_license.md) — not needed for the Marketplace channel (AWS handles entitlement and billing)
+
+---
+
+## Phase 0: security fixes (do first)
+
+An AMI puts DocRouter on the public internet with a well-known username (`admin`), run by buyers
+we never hear from. The gaps below exist in **every install today**, but the AMI makes them much
+easier to exploit, and Phase 1b (forced password change) is only meaningful once S1, S2 and S4 are
+fixed. Fix them before any AMI work.
+
+Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its designs and code**
+(its `app/session.py`, `app/auth.py`, `app/routes/users.py`, `analytiq_data/net_guard.py`, and
+`docs/design/porting.md` §5.2) rather than inventing new ones, so the two code bases stay alike.
+
+### Findings (verified in code)
+
+| # | Severity | Gap | Where (doc-router) | Impact | doc-orchestrator |
+|---|---|---|---|---|---|
+| S1 | High | **Session JWT never expires** — no `exp` / `iat`; the cookie `max_age` (30 days) only limits the browser | `app/session_jwt.py::mint_session_jwt`, `app/auth.py::user_from_session_jwt` | A leaked token (log, proxy, stolen laptop) is valid forever | Fixed |
+| S2 | High | **Sessions cannot be revoked** — password change and admin reset leave existing tokens valid (only deleting the user works) | `app/routes/users.py`, `app/auth.py` | "Change your password" does not evict an attacker; the AMI's forced change is ineffective | Fixed |
+| S3 | High | **Session JWT exposed to JavaScript** — `GET /v0/account/auth/session` returns a fresh JWT as `apiAccessToken`, kept in React state and sent as a Bearer token; `POST /v0/account/auth/session` turns any valid JWT back into a cookie | `account_auth.py::_app_session_payload_for_user_async`, `AppSessionContext.tsx`, `OrganizationContext.tsx` | Any XSS can steal a long-lived token, defeating the httpOnly cookie | Fixed (SPA never sees a token) |
+| S4 | High | **Self password change does not verify the current password** — the modal asks for it, the backend ignores it | `app/routes/users.py::update_user` | Anyone holding a session can take over the account permanently | Fixed |
+| S5 | High | **Outbound requests can reach internal addresses (SSRF).** Webhook delivery posts to any URL with **no guard at all**; the flows HTTP node's guard misses carrier-grade NAT / NAT64 / other non-global ranges, is open to DNS rebinding (checks, then httpx resolves again), and skips the check when a name does not resolve | `analytiq_data/webhooks/dispatch.py:411`; `analytiq_data/flows/url_ssrf_guard.py` | An org admin can make the server call `backend:8000`, `mongodb`, other services on the instance's network, or the cloud metadata endpoint | Fixed (`net_guard.GuardedTransport`, flows.md §9.1 R13; webhooks.md §6) |
+| S6 | Medium | **No CSRF check** on cookie-authenticated state changes — only `SameSite=Lax` | `app/auth.py` | Cross-site form posts / same-site subdomain attacks against signed-in users | Fixed (Origin + `X-Requested-With`) |
+| S7 | Medium | **`Secure` cookie flag trusts `X-Forwarded-Proto`** from the request, which a client can set when no proxy overwrites it | `app/session_jwt.py::_request_is_https` | Cookie may be sent over plain HTTP in some deployments | Fixed (derived from the configured site URL) |
+| S8 | Medium | **No login rate limiting or lockout** | `POST /v0/account/auth/login` | Online password guessing against `admin` on an internet-facing instance | Not fixed |
+| S9 | Medium | **No backend password policy** — 8-character minimum exists only in the frontend modal | register model, `UserCreate`, `UserUpdate` | Weak passwords via API, admin user creation, or registration | Not fixed (deliberately "not empty") |
+| S10 | Medium | **API token controls** — any user can create account-level tokens; org admins cannot revoke members' tokens; expiry enforcement of `lifetime` unverified | `app/routes/token.py`, `app/auth.py` | Long-lived broad credentials with no admin oversight | Fixed (`docs/design/api-tokens.md`) |
+
+### Fixes
+
+**S1 — expiring sessions** (as doc-orchestrator `app/session.py`)
+
+- `mint_session_jwt` adds `iat` and `exp` (`SESSION_TTL_HOURS`, default 168 = 7 days); the cookie
+  `max_age` matches. Decode with `options={"require": ["exp"]}`. Keep the existing claim names
+  (`userId`, `userName`, `email`).
+- Rollout without forced sign-in: a **legacy token** (no `exp`) arriving in the **cookie** is
+  accepted and immediately replaced by a fresh cookie with `iat`/`exp`, so active users never
+  notice. Legacy tokens are accepted only until a cutoff stored in the database on the first start
+  of the new version (`legacy_sessions_until` = first start + `SESSION_TTL_HOURS`); after that they
+  get 401, which closes S1 for tokens nobody is using. Legacy tokens are never accepted as Bearer
+  tokens, and S2 still applies (no `iat` = issued before any password change).
+
+**S2 — revoke sessions on password change** (as doc-orchestrator `app/auth.py`, `users.py`)
+
+- Users get `password_changed_at`, set on **every** password change (own change and admin reset).
+- `user_from_session_jwt` rejects a token whose `iat` is older than `password_changed_at` → 401
+  "The password was changed: sign in again".
+- The user who changed their own password gets a fresh cookie in the same response, so only their
+  current browser stays signed in.
+- Later, if wanted: generalize to a `sessions_valid_after` field also set by "Sign out everywhere"
+  and by sysadmin demotion.
+
+**S3 — no token in JavaScript** (as doc-orchestrator porting.md §5.2)
+
+- `GET /v0/account/auth/session` returns only the user (id, email, name, sysadmin flag); drop
+  `apiAccessToken`.
+- The SPA calls the API with the cookie (same origin through nginx `/fastapi`; in development the
+  Vite dev server proxies `/fastapi` to the backend so the browser still sees one origin).
+  Replace every frontend use of `apiAccessToken` as a Bearer token (`OrganizationContext.tsx` and
+  any others found by search).
+- Remove `POST /v0/account/auth/session` once its callers are gone (OAuth callbacks already set the
+  cookie in the redirect) — verify with a search first.
+- Bearer tokens remain for SDK / MCP / API clients (API tokens, unchanged).
+
+**S4 — verify the current password** (as doc-orchestrator `users.py`)
+
+- `UserUpdate` gains `current_password`. A self-service password change (sysadmins included)
+  requires it and checks it with `bcrypt.checkpw` → 400 "The current password is wrong".
+- Exempt: users with no password yet (OAuth-only accounts setting a first password).
+- Admin resetting **another** user's password does not need it (unchanged).
+- Frontend: `PasswordUpdateModal` sends the field it already collects.
+
+**S5 — outbound request guard** (port doc-orchestrator `analytiq_data/net_guard.py`)
+
+- Replace `flows/url_ssrf_guard.py` with `net_guard.GuardedTransport`, an httpx transport that,
+  on every request and redirect hop, checks the URL scheme, resolves the host and checks **every**
+  address against non-global ranges (loopback, private, link-local, CGNAT, NAT64, multicast,
+  reserved…), then **connects to the checked address** (pinned; no DNS rebinding). A name that
+  does not resolve is refused. A configured proxy's address is checked and pinned too.
+- Use it in: the flows HTTP Request node, the flow credential test, and **webhook delivery**.
+- Webhook delivery additionally: follows **no redirects**, reads at most 64 KB of the response,
+  refuses credentials in the URL (`user:pass@`), and validates the URL when the webhook is saved
+  (clear error in the UI). Check whether response bodies are stored or shown; cap or drop them.
+- On-prem installs legitimately call internal systems (ERP, webhooks to a private network): add an
+  explicit allow-list, e.g. `OUTBOUND_ALLOW_HOSTS` (host names and CIDRs), empty by default. The
+  AMI ships with it empty.
+
+**S6 — CSRF check** (as doc-orchestrator `app/auth.py::check_csrf`)
+
+- For cookie-authenticated POST/PUT/PATCH/DELETE: if an `Origin` header is present it must be one
+  of `frontend_origins()` (the site URL, `CORS_ORIGINS_EXTRA`, dev origins), and the request must
+  carry `X-Requested-With: XMLHttpRequest`. Otherwise 403 with a message that names both origins
+  (the usual cause is opening the app at another address than the site URL).
+- Requests authenticated with `Authorization: Bearer` / `X-Api-Key` are exempt.
+- Frontend: the shared API client always sends `X-Requested-With`.
+
+**S7 — `Secure` cookie from configuration**
+
+- Set `Secure` when the site URL (`NEXTAUTH_URL`) starts with `https://`, instead of reading
+  `X-Forwarded-Proto` from the request. (On the AMI, `NEXTAUTH_URL` is `https://…`.)
+
+**S8 — login throttling**
+
+- Count failed logins per `(email)` and per `(client IP)` in a Mongo collection with a TTL index
+  (works across uvicorn workers and restarts). After 5 failures in 15 minutes, respond 429 with
+  `Retry-After`, doubling the delay up to 15 minutes. Success clears the email counter.
+- Client IP from `X-Real-IP` set by our nginx only (trusted-proxy setting; don't trust arbitrary
+  `X-Forwarded-For`).
+- Same error message for unknown user and wrong password (verify current behavior).
+- Port the same change to doc-orchestrator afterwards.
+
+**S9 — backend password policy**
+
+- One `validate_password()` helper (min 8 chars; max 72 UTF-8 bytes, since bcrypt silently
+  truncates beyond that) used by register, admin create, admin reset, and self change. Frontend
+  messages match. Decide whether doc-orchestrator adopts it too.
+
+**S10 — API token controls** (as doc-orchestrator `docs/design/api-tokens.md`)
+
+- Enforce `lifetime` (days, 0 = no expiry): an expired token gets 401 (verify; add if missing).
+- Account-level tokens only for sysadmins; org admins can list and revoke members' org tokens;
+  sysadmins can revoke any.
+- **Implemented now, no backward compatibility.** Existing account-level tokens owned by
+  non-sysadmins stop working (401) as soon as the change ships; a migration deletes them, and
+  existing tokens past their `lifetime` are deleted too. Note it in the release notes.
+
+### Tasks
+
+1. `app/session_jwt.py`, `app/auth.py`: `iat`/`exp`, `password_changed_at` check, CSRF check,
+   `Secure` from the site URL.
+2. `app/routes/account_auth.py`: user-only `/session`, remove `POST /session`, login throttling.
+3. `app/routes/users.py`: `current_password`, `password_changed_at`, fresh cookie, password policy.
+4. `analytiq_data/net_guard.py` (port) replacing `flows/url_ssrf_guard.py`; use it in the HTTP
+   node, credential test, and `webhooks/dispatch.py`; webhook URL validation on save;
+   `OUTBOUND_ALLOW_HOSTS`.
+5. `app/routes/token.py` / `app/auth.py`: token expiry, sysadmin-only account tokens, admin revoke.
+6. Frontend: cookie-only API calls (no `apiAccessToken`), `X-Requested-With` on every request,
+   Vite dev proxy, send `current_password`, token-revoke UI for org admins.
+7. Migrations (existing mechanism): TTL index for the login-attempts collection; delete account
+   tokens owned by non-sysadmins and expired tokens (S10). `password_changed_at` needs none
+   (missing = never changed).
+8. Docs: `docs/env.md` (`SESSION_TTL_HOURS`, `OUTBOUND_ALLOW_HOSTS`), release note about the
+   account-token change (no sign-in is forced).
+9. Tests (`packages/python/tests/`; port doc-orchestrator's where they exist, e.g.
+   `tests/flows/test_flow_http_guard.py`):
+   - legacy cookie token (no `exp`) before the cutoff → accepted and replaced by a cookie with
+     `exp`; after the cutoff → 401; as Bearer → 401
+   - expired token rejected; token older than
+     `password_changed_at` rejected; the changer's new cookie works
+   - `/session` response contains no token; `POST /session` gone
+   - self password change: wrong or missing `current_password` → 400; OAuth-only user can set a
+     first password; admin reset of another user still works and revokes that user's sessions
+   - cookie POST without `X-Requested-With` or from a foreign `Origin` → 403; Bearer POST
+     unaffected
+   - guard: private, loopback, link-local, CGNAT, NAT64 and metadata addresses refused for the HTTP
+     node and webhooks; DNS rebinding (name resolving public then private) refused; unresolvable
+     name refused; webhook redirect not followed; allow-list permits a configured private host
+   - 6th failed login → 429 with `Retry-After`; successful login resets
+   - short passwords rejected on every endpoint
+   - expired API token → 401; non-sysadmin cannot create an account token; a non-sysadmin's
+     pre-existing account token → 401 and is removed by the migration; org admin can revoke a
+     member's token
+   - existing auth / API-token tests still pass
+
+**Done when:** no session lives longer than its TTL, a password change signs out every other
+session, no session token is reachable from JavaScript, an attacker with a session cannot change
+the password, cookie-authenticated changes need a same-origin request, the server cannot be made to
+call internal addresses, and password guessing is throttled.
 
 ---
 
@@ -192,6 +362,8 @@ verification, and invitation emails; SES installs behave exactly as before.
 
 The AMI's initial admin password is the EC2 instance ID, which is visible to anyone in the buyer's
 account with `ec2:Describe*`. The admin must change it before doing anything else.
+**Depends on Phase 0** (S2: the change must revoke other sessions; S4: it must verify the current
+password; S3/S6: the change-password page uses the cookie and CSRF header like every other call).
 
 **Design (opt-in via env, default off — no change for existing installs):**
 
@@ -722,6 +894,14 @@ instance is temporary.
 - [ ] Replacing `tls/cert.pem` + `key.pem` with a real certificate works after restart
 - [ ] `nginx.ami.conf` location blocks match `deploy/compose/nginx.conf` (scripted diff)
 
+**Security (Phase 0 on the AMI)**
+
+- [ ] Password change signs out a second browser; old cookie value replayed → 401
+- [ ] Repeated wrong passwords for `admin` → 429
+- [ ] No session token visible in browser devtools (JS state / network responses)
+- [ ] Webhook / HTTP node to `http://169.254.169.254/`, `http://backend:8000/`, `http://mongodb:27017/` refused
+- [ ] Cross-origin POST with the session cookie → 403
+
 **App behavior without AWS**
 
 - [ ] No AWS credentials: app starts cleanly; no code path calls AWS by default
@@ -798,6 +978,8 @@ instance is temporary.
 | Admin first-login password | Forced change (Phase 1b). |
 | Upgrades | In place via `docrouter-upgrade` using a signed-by-checksum release bundle; new-instance moves via backup/restore. |
 | Instance sizing | Minimum 16 GB; `m6i.xlarge` recommended. |
+| Session expiry rollout (S1) | No forced sign-in: legacy cookie tokens are upgraded in place until a cutoff (first start + TTL). |
+| API token controls (S10) | Implemented now, no backward compatibility: non-sysadmin account tokens are deleted. |
 | Email settings precedence | `EMAIL_TRANSPORT` env is a hard override; otherwise DB wins once saved, env only seeds. |
 
 ## Open questions
