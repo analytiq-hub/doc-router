@@ -163,7 +163,11 @@ def test_password_rules(password, ok):
         assert e.value.status_code == 400
 
 
-def test_register_rejects_short_password(test_db):
+def test_register_rejects_short_password(test_db, monkeypatch):
+    # Registration needs email (403 otherwise, Phase 1a): turn it on regardless of the local .env.
+    monkeypatch.delenv("EMAIL_TRANSPORT", raising=False)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.setenv("SES_FROM_EMAIL", "noreply@example.com")
     r = TestClient(app).post("/v0/account/auth/register", json={"email": "s9@example.com", "password": "short", "name": "S9"})
     assert r.status_code == 400 and "at least 8" in r.json()["detail"]
 
