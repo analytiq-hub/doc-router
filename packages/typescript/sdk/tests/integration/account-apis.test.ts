@@ -380,13 +380,20 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
     });
 
     test('updateUser with all fields', async () => {
+      // An admin updating another user: changing your own password needs current_password (S4)
+      // and would revoke the admin token used by the other tests (S2).
+      const target = await client.createUser({
+        email: `toupdate-${Date.now()}-${Math.random().toString(36).substring(2, 9)}@example.com`,
+        name: 'User To Update',
+        password: 'initialpassword123'
+      });
       const updateData = {
         name: 'Updated Test User Name',
         email: `updated-${Date.now()}@example.com`,
         password: 'newpassword123'
       };
 
-      const user = await client.updateUser(testFixtures.admin.id, updateData);
+      const user = await client.updateUser(target.id, updateData);
 
       expect(user).toBeDefined();
       expect(user.name).toBe(updateData.name);

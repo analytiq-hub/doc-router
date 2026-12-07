@@ -80,10 +80,11 @@ export class TestFixtures {
     };
   }
 
-  /** Mint the same session JWT shape as FastAPI ``mint_session_jwt`` (integration tests). */
+  /** Mint the same session JWT shape as FastAPI ``mint_session_jwt`` (integration tests).
+   * ``iat``/``exp`` are required: tokens without ``exp`` are refused as Bearer tokens (S1). */
   static createSessionJwt(userId: string, userName: string, email: string): string {
     const secret = process.env.APP_SECRET || 'test_secret_key_for_tests_32bytes_min!!';
-    return jwt.sign({ userId, userName, email }, secret, { algorithm: 'HS256' });
+    return jwt.sign({ userId, userName, email }, secret, { algorithm: 'HS256', expiresIn: '2h' });
   }
 
   static async createJWTTokenFromAPI(userId: string, userName: string, email: string, _baseURL: string): Promise<string> {

@@ -296,7 +296,8 @@ before choosing a type. (See [Lessons learned](#lessons-learned-from-an-experien
 - The AMI is ingested from the **seller account in `us-east-1`**; Marketplace copies it to the
   regions chosen in the listing.
 
-**What exists today (verified in code):**
+**What existed when this plan was written (before Phases 0–1c; kept for context — Phase 0 / 1 / 1c
+changed sessions, email and MongoDB since):**
 
 - `deploy/compose/docker-compose.embedded.yml` runs frontend, backend, queue-worker, a one-shot
   `migrate`, `mongodb` (`mongodb/mongodb-atlas-local:latest`) and `nginx` (`nginx:alpine`, host
@@ -1118,9 +1119,9 @@ instance is temporary.
    `override.env` + certificate files or an ALB; upgrades with `docrouter-upgrade`; backups and EBS
    snapshots; enable termination protection), supported instance types (see below), security group
    (443 + 80 + 22), regions.
-3. **Instance types:** minimum 16 GB RAM. Container memory limits total ≈ 7.1 GB (frontend 1G,
-   backend 2G, queue-worker 2G, MongoDB 2G, nginx 128M) plus OS and Docker, so 8 GB instances are
-   too tight. Supported: `t3.xlarge` (evaluation), `m6i.xlarge` (**recommended**), `m6i.2xlarge`
+3. **Instance types:** minimum 16 GB RAM. Container memory limits total ≈ 8.1 GB (frontend 1G,
+   backend 2G, queue-worker 2G, mongod 1G, mongot 2G, nginx 128M) plus OS and Docker, so 8 GB
+   instances are too tight. Supported: `t3.xlarge` (evaluation), `m6i.xlarge` (**recommended**), `m6i.2xlarge`
    (heavy OCR / many users). Confirm with the Phase 4 load test.
 4. Pricing: hourly per instance type (metered automatically for AMIs), optional annual,
    free trial. Per-document pricing tied to SPUs would need the Marketplace Metering API — later.
@@ -1169,6 +1170,7 @@ instance is temporary.
 | Session expiry rollout (S1) | No forced sign-in: legacy cookie tokens are upgraded in place until a cutoff (first start + TTL). |
 | API token controls (S10) | Implemented now, no backward compatibility: non-sysadmin account tokens are deleted. |
 | Email settings precedence | `EMAIL_TRANSPORT` env is a hard override; otherwise DB wins once saved, env only seeds. |
+| Product names | Marketplace listing: **DocRouter Community Edition** (this AMI). A future enterprise product: **DocRouter Delta**. The in-app brand stays **Smart Document Router** (`APP_NAME` unchanged). |
 | MongoDB distribution | Community Server + Community Search (SSPL) in the AMI and the embedded compose; `mongodb-atlas-local` only for local development (Phase 1c). |
 
 ## Open questions
@@ -1180,6 +1182,9 @@ instance is temporary.
 2. **Workers:** the embedded compose sets `DOCROUTER_WORKERS_ENABLED=0` on the backend and runs a
    separate `queue-worker` — confirm throughput on one instance in the load test.
 3. **Pricing model** and free-trial length.
-4. **Off-instance backups in release 1:** with no IAM role, backups stay on the instance unless the
+4. **`mongot` source availability:** the SSPL (GPLv3-based) requires that recipients can get the
+   source of what is distributed. mongod's source is on GitHub; confirm where `mongot` (Community
+   Search) source is published, as part of the SSPL question to MongoDB / counsel.
+5. **Off-instance backups in release 1:** with no IAM role, backups stay on the instance unless the
    buyer copies them off or attaches a role. Is documentation enough, or should
    `docrouter-backup` accept an `s3://` destination when credentials are present?
