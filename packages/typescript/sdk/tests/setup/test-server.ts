@@ -45,7 +45,11 @@ export class TestServer {
       '-m', 'uvicorn',
       'app.main:app',
       '--host', '0.0.0.0',
-      '--port', this.config.port.toString()
+      '--port', this.config.port.toString(),
+      // Node's HTTP agent drops idle keep-alive sockets after 5 s, the same as uvicorn's default:
+      // a request that reuses a socket just as uvicorn closes it fails with ECONNRESET. Keep idle
+      // connections open longer on the server so the client always closes them first.
+      '--timeout-keep-alive', '65'
     ];
     
     console.log('Starting uvicorn with:');
