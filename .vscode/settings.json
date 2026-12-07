@@ -1,5 +1,5 @@
 {
-  "python.languageServer": "Jedi",
+  "python.languageServer": "None",
   "files.associations": {
     "**/charts/**/templates/**/*.yaml": "helm"
   },
