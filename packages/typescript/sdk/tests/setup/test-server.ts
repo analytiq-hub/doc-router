@@ -152,8 +152,11 @@ export class TestServer {
 
     console.log('Creating virtual environment...');
     // Create virtual environment in docrouter_ts_sdk directory
-    // Try python3.14 first, then fall back to older versions, then python3
-    const pythonVersions = ['python3.14', 'python3.13', 'python3.11', 'python3.9', 'python3'];
+    // SDK_TEST_PYTHON (set in CI to the job's Python) wins; otherwise try python3.14 first, then
+    // older versions, then python3.
+    const pythonVersions = process.env.SDK_TEST_PYTHON
+      ? [process.env.SDK_TEST_PYTHON]
+      : ['python3.14', 'python3.13', 'python3.11', 'python3.9', 'python3'];
     let venvCreated = false;
     
     for (const pythonCmd of pythonVersions) {

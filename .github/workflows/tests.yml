@@ -71,10 +71,14 @@ jobs:
         with:
           node-version: '24'
 
-      # The SDK integration tests start a real backend in their own Python virtualenv.
+      # The SDK integration tests start a real backend in their own Python virtualenv, installed
+      # with uv. SDK_TEST_PYTHON makes them use this Python (the runner image also has 3.14).
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v6
 
       - name: Wait for MongoDB search
         run: |
@@ -82,4 +86,6 @@ jobs:
           python .github/scripts/wait-for-mongodb-search.py
 
       - name: make tests-ts
+        env:
+          SDK_TEST_PYTHON: ${{ steps.python.outputs.python-path }}
         run: make tests-ts
