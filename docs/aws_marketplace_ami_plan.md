@@ -877,6 +877,34 @@ Alternatives considered:
 
 Revisit Image Builder if monthly rebuilds for vulnerability findings become routine.
 
+### Where the code lives (decided 2026-12-07)
+
+Split by what each part is:
+
+| Part | Repository | Why |
+|---|---|---|
+| Instance files (first boot, compose overlay, nginx, systemd units, backup / restore / upgrade scripts) and the Packer template (`deploy/ami/`) | **`doc-router` (public)** | Buyers have root on the instance and can read `/opt/docrouter/` anyway; the files change with the app, so one git tag describes the app and the AMI built from it; buyers (insurance, healthcare) can audit what runs in their account; on-prem users get the same scripts |
+| AWS account specifics: Marketplace AMI ingestion role, Packer build role (and GitHub OIDC trust for CI later), build VPC / subnet if not the default VPC, the Packer variables file with account IDs, AMI sharing with the test account | **`analytiq-terraform` (private)**, as `applications/docrouter-marketplace/marketplace/` + a module | Account IDs and role ARNs stay out of the public repo |
+
+The Packer template takes everything account-specific as variables (`-var-file` from the private
+side): no account IDs, ARNs or keys in `doc-router`. A separate private Packer repo was rejected:
+two repositories to tag and keep in step, and a private copy of files every buyer can read. It
+becomes worth it only if a build ever includes confidential parts (a licensing check, proprietary
+DocRouter Delta components).
+
+### One AMI for every region and instance type
+
+- **One x86_64 AMI per release**, built in the seller account (532494506947) in `us-east-1`.
+  Marketplace copies it to every region in the listing and attaches the product code; no
+  per-region builds. Every listed instance type is x86_64, so the same AMI runs on all of them.
+- A second AMI is needed only for another architecture (Graviton / arm64), not planned.
+- Each release is a new build from a new git tag, submitted as a new version of the same product.
+  The **version title is the git tag** (e.g. `v54.0.0`); it cannot be changed after submission.
+- Regions: list all commercial regions with future-region support on; test in `us-east-1`,
+  `us-west-2`, `eu-west-1` and one Asia region. Marketplace charges no per-region fee; the source
+  AMI's snapshot in `us-east-1` is billed as normal EBS snapshot storage (delete retired versions).
+  GovCloud needs a separate verified account; China regions are not part of AWS Marketplace.
+
 ### Files (`deploy/ami/`)
 
 `docrouter.pkr.hcl`:
@@ -891,16 +919,22 @@ packer {
   }
 }
 
-variable "version" { type = string }        # image tag to bake in, e.g. "1.4.0"
+variable "version" { type = string }        # release tag to bake in, e.g. "v54.0.0"
+# Account-specific values come from a variables file in analytiq-terraform (never committed here).
+variable "region"    { default = "us-east-1" }   # Marketplace ingests from us-east-1
+variable "subnet_id" { default = null }          # null: default VPC
+variable "ami_users" { default = [] }            # account IDs to share with (the test account)
 
 source "amazon-ebs" "docrouter" {
-  region        = "us-east-1"
+  region        = var.region
+  subnet_id     = var.subnet_id
+  ami_users     = var.ami_users
   instance_type = "t3.large"
   ssh_username  = "ubuntu"
-  ami_name      = "docrouter-${var.version}-{{timestamp}}"
+  ami_name      = "docrouter-ce-${var.version}-{{timestamp}}"
   imds_support  = "v2.0"
   tags = {
-    Name             = "docrouter-${var.version}"
+    Name             = "docrouter-ce-${var.version}"
     DocRouterVersion = var.version
   }
 
@@ -1028,8 +1062,9 @@ cloud-init clean --logs
 brew install packer                                 # once
 cd deploy/ami
 packer init .                                       # downloads the amazon plugin (once)
-packer validate -var version=1.4.0 .
-AWS_PROFILE=<seller account profile> packer build -var version=1.4.0 .   # ~10–15 min, prints AMI ID
+VARS=../../../analytiq-terraform/applications/docrouter-marketplace/marketplace/ami.pkrvars.hcl
+packer validate -var version=v54.0.0 -var-file=$VARS .
+AWS_PROFILE=analytiq-marketplace-admin packer build -var version=v54.0.0 -var-file=$VARS .   # ~10–15 min, prints AMI ID
 ```
 
 Build in the **seller account, `us-east-1`** (the Marketplace ingests from there). The build
@@ -1044,7 +1079,14 @@ instance is temporary.
 3. `makefile`: `ami: ; cd deploy/ami && packer build -var version=$(VERSION) .`
 4. Make sure the `ghcr.io/analytiq-hub/doc-router-*` images for the tag are **public** (or log in
    during the build) so `pull` succeeds — also required by `docrouter-upgrade` on buyer instances.
-5. Later: GitHub Actions workflow on release tags — `aws-actions/configure-aws-credentials`
+5. Install MongoDB Database Tools (`mongodump` / `mongorestore`, Apache 2.0) on the host in
+   `install.sh`: the slim `mongodb-community-server` image has none, and `docrouter-backup` /
+   `-restore` need them (Phase 1c finding).
+6. `analytiq-terraform`: `applications/docrouter-marketplace/marketplace/` with the AMI ingestion
+   role (trusted service AWS Marketplace, managed policy `AWSMarketplaceAmiIngestion`; its ARN
+   goes into the listing's version step), the Packer build role, and `ami.pkrvars.hcl` (subnet,
+   `ami_users = ["930338548263"]` for testing).
+7. Later: GitHub Actions workflow on release tags — `aws-actions/configure-aws-credentials`
    with an OIDC role in the seller account (no stored keys) → `hashicorp/setup-packer` →
    `packer build`.
 
@@ -1121,12 +1163,24 @@ instance is temporary.
    (443 + 80 + 22), regions.
 3. **Instance types:** minimum 16 GB RAM. Container memory limits total ≈ 8.1 GB (frontend 1G,
    backend 2G, queue-worker 2G, mongod 1G, mongot 2G, nginx 128M) plus OS and Docker, so 8 GB
-   instances are too tight. Supported: `t3.xlarge` (evaluation), `m6i.xlarge` (**recommended**), `m6i.2xlarge`
-   (heavy OCR / many users). Confirm with the Phase 4 load test.
+   instances are too tight. Supported: `t3.xlarge` (evaluation), `m6i.xlarge` (**recommended**),
+   `m6i.2xlarge` (heavy OCR / many users), optionally `m7i.xlarge` / `m7i.2xlarge` (newer
+   generation). All x86_64. Pricing is set per instance type, and instance types can only change
+   every 90–120 days, so pick the list once. Confirm with the Phase 4 load test.
 4. Pricing: hourly per instance type (metered automatically for AMIs), optional annual,
    free trial. Per-document pricing tied to SPUs would need the Marketplace Metering API — later.
 5. Support channel: Marketplace does not share buyer contact details — show the support email on
    the in-app welcome screen.
+6. **Listing assets** (in `docrouter.github.io/_brand/products/docrouter-community-edition/`):
+   listing text (title, descriptions, highlights, categories, keywords, support, usage
+   instructions), logos (`logo-square.png` is the product logo; `../company/company-logo-220.png`
+   the seller profile logo) and screenshots. Retake the screenshots with
+   `tests-ui/demo/marketplace-ce/shoot.ts`. The demo videos on docrouter.ai show DocRouter Delta,
+   not Community Edition: do not use them for this listing.
+7. **Seller setup status (2026-12-07):** seller registered ("Analytiq Hub LLC DBA DocRouter AI");
+   product creation in Partner Central required completing the public profile. Product creation
+   now lives in AWS Partner Central → Products and services; the version step (and with it
+   pricing, EULA and refund policy) needs the built AMI and the ingestion role ARN.
 
 ---
 
@@ -1170,6 +1224,8 @@ instance is temporary.
 | Session expiry rollout (S1) | No forced sign-in: legacy cookie tokens are upgraded in place until a cutoff (first start + TTL). |
 | API token controls (S10) | Implemented now, no backward compatibility: non-sysadmin account tokens are deleted. |
 | Email settings precedence | `EMAIL_TRANSPORT` env is a hard override; otherwise DB wins once saved, env only seeds. |
+| AMI code location | Instance files and Packer template public in `doc-router/deploy/ami/`; account-specific roles and variables private in `analytiq-terraform` (Phase 3). |
+| AMI count | One x86_64 AMI per release for all regions and instance types; version title = git tag. |
 | Product names | Marketplace listing: **DocRouter Community Edition** (this AMI). A future enterprise product: **DocRouter Delta**. The in-app brand stays **Smart Document Router** (`APP_NAME` unchanged). |
 | MongoDB distribution | Community Server + Community Search (SSPL) in the AMI and the embedded compose; `mongodb-atlas-local` only for local development (Phase 1c). |
 
