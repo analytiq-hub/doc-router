@@ -1,6 +1,6 @@
 # [Smart Document Router](https://docrouter.ai)
 
-[![Backend Tests](https://github.com/analytiq-hub/doc-router/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/analytiq-hub/doc-router/actions/workflows/backend-tests.yml)
+[![CI](https://github.com/analytiq-hub/doc-router/actions/workflows/ci.yml/badge.svg)](https://github.com/analytiq-hub/doc-router/actions/workflows/ci.yml)
 
 The [Smart Document Router](https://docrouter.ai) is an open source document processing data layer. 
 * It ingests unstructured docs through [REST APIs](https://docrouter.ai/docs/rest-api/) and integrations from faxes, emails, and ERPs.

@@ -1,0 +1,84 @@
+name: Tests
+
+# The same tests as a developer runs locally: `make tests` (Python) and `make tests-ts` (TypeScript
+# SDK and MCP server). Called by ci.yml (pull requests) and release.yml (tags, before images are built).
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      # mongodb-atlas-local includes mongot (search); its license allows development and testing.
+      mongodb:
+        image: mongodb/mongodb-atlas-local:latest
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      ENV: pytest
+      MONGODB_URI: mongodb://localhost:27017/?directConnection=true
+      APP_SECRET: test_secret_key_for_ci_32bytes_min!!
+      # A hanging test fails after 5 minutes with a stack trace instead of stalling the job.
+      PYTEST_ADDOPTS: --timeout=300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'   # same as the backend image (deploy/shared/docker/Dockerfile)
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install LibreOffice (document conversion tests)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice
+
+      - name: Wait for MongoDB search
+        run: |
+          python -m pip install --quiet pymongo
+          python .github/scripts/wait-for-mongodb-search.py
+
+      - name: make tests
+        run: make tests
+
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mongodb:
+        image: mongodb/mongodb-atlas-local:latest
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # The SDK integration tests start a real backend in their own Python virtualenv.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Wait for MongoDB search
+        run: |
+          python -m pip install --quiet pymongo
+          python .github/scripts/wait-for-mongodb-search.py
+
+      - name: make tests-ts
+        run: make tests-ts

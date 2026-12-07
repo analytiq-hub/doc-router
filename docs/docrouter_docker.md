@@ -138,7 +138,7 @@ Treat as a **separate deliverable**:
 
 ### Phase 5 — CI / local parity checks
 
-- CI (`.github/workflows/backend-tests.yml`) still uses `mongodb/mongodb-atlas-local` (allowed for testing); the shipped database is Community Server + Search. Consider running CI against `deploy/compose/mongodb/docker-compose.yml` so tests cover what ships.
+- CI (`.github/workflows/tests.yml`: `make tests` and `make tests-ts`) still uses `mongodb/mongodb-atlas-local` (allowed for testing); the shipped database is Community Server + Search. Consider running CI against `deploy/compose/mongodb/docker-compose.yml` so tests cover what ships.
 - To run **pytest** against the shipped database, use `deploy/compose/mongodb/docker-compose.yml` (instructions at the top of that file).
 
 ---
@@ -159,5 +159,5 @@ Treat as a **separate deliverable**:
 | External-DB stack | `deploy/compose/docker-compose.yml` |
 | Image build | `deploy/shared/docker/Dockerfile` |
 | Compose how-to | `deploy/shared/docs/compose.md` |
-| CI Mongo service | `.github/workflows/backend-tests.yml` |
+| CI Mongo service | `.github/workflows/tests.yml` |
 | Deploy make targets | `makefile` (`deploy-compose`, `deploy-compose-embedded`, `down-compose*`) |

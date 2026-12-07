@@ -11,15 +11,13 @@ on:
       - 'v[0-9]*.[0-9]*.[0-9]*'
 
 jobs:
-  test-backend:
-    uses: ./.github/workflows/backend-tests.yml
-
-  test-frontend:
-    uses: ./.github/workflows/frontend-build.yml
+  tests:
+    uses: ./.github/workflows/tests.yml
 
   build-push:
-    needs: [test-backend, test-frontend]
+    needs: [tests]
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write

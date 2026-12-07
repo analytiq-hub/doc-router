@@ -114,7 +114,7 @@ setup-python:
 	# CPython WASI build for the flows Code node sandbox (pinned, SHA-256 checked)
 	(cd packages/python && ../../.venv/bin/python -m analytiq_data.flows.code_runner.python_wasi) ; \
 	# Ensure test dependencies are installed
-	uv pip install pytest-asyncio pytest-cov pytest-xdist
+	uv pip install pytest-asyncio pytest-cov pytest-xdist pytest-timeout
 
 setup-dev: setup-python setup-typescript
 

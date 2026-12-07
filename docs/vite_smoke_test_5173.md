@@ -39,7 +39,7 @@ Register in Google/GitHub OAuth apps when using Vite:
 
 | Check | Result |
 |-------|--------|
-| `make build-vite` (`npm run typecheck` + `npm run build`) | ✅ (CI: `.github/workflows/frontend-build.yml`) |
+| `make build-vite` (`npm run typecheck` + `npm run build`) | ✅ (CI: compiled by the frontend image build in `.github/workflows/release.yml`) |
 | `npm run preview:vite` + spot-check a route | manual (serves `dist-vite/`; API still needs FastAPI or proxy) |
 
 Build notes (non-blocking): esbuild CSS nesting warnings from Formio styles; main chunk &gt;500 kB (code-split later).
