@@ -19,6 +19,8 @@ from analytiq_data.llm.llm import (
     sampling_params,
 )
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 assert os.environ["ENV"] == "pytest"
 
 NEW_ANTHROPIC = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]

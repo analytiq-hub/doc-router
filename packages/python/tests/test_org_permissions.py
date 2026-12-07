@@ -20,6 +20,8 @@ from analytiq_data.org_permissions import (
 )
 from analytiq_data.org_permissions import builtin_permission_groups_document
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 def test_viewer_cannot_write_config():
     org = {"permission_groups": builtin_permission_groups_document()}

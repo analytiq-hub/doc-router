@@ -2,6 +2,8 @@ import pytest
 from tests.conftest_utils import client, get_token_headers
 import logging
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 logger = logging.getLogger(__name__)
 
 @pytest.mark.asyncio

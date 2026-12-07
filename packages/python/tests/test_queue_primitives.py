@@ -10,6 +10,8 @@ from bson import ObjectId
 import analytiq_data as ad
 from analytiq_data.queue import queue as queue_mod
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 QUEUE = "llm"
 

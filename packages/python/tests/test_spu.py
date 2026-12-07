@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import analytiq_data.payments.spu as spu_module
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 @pytest.mark.parametrize(
     "actual_cost,price_per_credit,expected",

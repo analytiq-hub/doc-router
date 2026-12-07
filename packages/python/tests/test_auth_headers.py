@@ -7,6 +7,8 @@ from .conftest_utils import (
     get_auth_headers,
 )
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 logger = logging.getLogger(__name__)
 
 assert __import__("os").environ["ENV"] == "pytest"

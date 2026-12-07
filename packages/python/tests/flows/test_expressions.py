@@ -6,6 +6,8 @@ import pytest
 
 import analytiq_data as ad
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 def _n(
     id_: str,

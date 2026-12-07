@@ -15,6 +15,8 @@ from app import email_transport, email_utils
 from app.main import app
 from app.session_jwt import mint_session_jwt
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 assert os.environ["ENV"] == "pytest"
 
 

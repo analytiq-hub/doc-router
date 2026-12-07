@@ -9,6 +9,8 @@ import pytest
 
 import analytiq_data as ad
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 class _PassThroughNode:
     """Test-only node used to validate registry/graph rules without DocRouter deps."""

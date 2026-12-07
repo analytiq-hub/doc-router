@@ -59,6 +59,8 @@ markers = [
     "kb_slow: Slow KB tests — real search indexes, mongot integration, and test_llm_kb (make tests-kb)",
     "doc_retrieval_benchmark: upload/download timing benchmarks (pytest -s ... 2>/dev/null)",
     "real_ssrf: HTTP Request tests that exercise real SSRF validation (no guard bypass)",
+    "ci: representative fast sample run by make tests-ci and CI (whole files, via pytestmark)",
+    "word: Microsoft Word (.doc / .docx) cases, slow (LibreOffice); excluded from make tests-ci",
 ]
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"

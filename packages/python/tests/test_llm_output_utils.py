@@ -1,6 +1,9 @@
 import json
 
 from analytiq_data.llm.llm_output_utils import extract_json_from_resp_content, process_llm_resp_content
+import pytest
+
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 
 
 def test_extract_json_from_resp_content_empty_string():

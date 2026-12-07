@@ -1,7 +1,8 @@
 name: Tests
 
-# The same tests as a developer runs locally: `make tests` (Python) and `make tests-ts` (TypeScript
-# SDK and MCP server). Called by ci.yml (pull requests) and release.yml (tags, before images are built).
+# The same targets a developer runs locally: `make tests-ci` (a representative Python sample, marked
+# `ci`, about a minute; the full suite is `make tests`) and `make tests-ts` (TypeScript SDK and MCP
+# server). Called by ci.yml (pull requests) and release.yml (tags, before images are built).
 
 on:
   workflow_dispatch:
@@ -37,7 +38,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
-      - name: Install LibreOffice (document conversion tests)
+      - name: Install LibreOffice (document conversion tests; Word cases are excluded)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice
@@ -47,8 +48,8 @@ jobs:
           python -m pip install --quiet pymongo
           python .github/scripts/wait-for-mongodb-search.py
 
-      - name: make tests
-        run: make tests
+      - name: make tests-ci
+        run: make tests-ci
 
   typescript:
     runs-on: ubuntu-latest

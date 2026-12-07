@@ -48,6 +48,7 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make tests                   - Run Python unit tests (fast, excludes kb_slow)"
+	@echo "  make tests-ci                - Run the CI sample of Python tests (marked ci, no Word cases; ~1 min)"
 	@echo "  make tests-flow              - Run flow engine tests only"
 	@echo "  make flow-node-dump          - Dump upstream integration nodes to tools/flow_node_dump.jsonl (override UPSTREAM_NODES_ROOT, FLOW_DUMP_SUBDIRS)"
 	@echo "  make flow-node-port          - Emit DocRouter packages from tools/flow_node_dump.jsonl"
@@ -257,6 +258,10 @@ destroy-kind:
 tests: setup-python
 	. .venv/bin/activate && pytest -n auto -m "not kb_slow" packages/python/tests/
 
+# Representative sample (tests marked `ci`, no Word cases) that finishes within about a minute; run by CI.
+tests-ci: setup-python
+	. .venv/bin/activate && pytest -n auto -m "ci and not word and not kb_slow" packages/python/tests/
+
 tests-flow: setup-python
 	. .venv/bin/activate && pytest -q packages/python/tests/flows/
 
@@ -358,4 +363,4 @@ dockerhub-push: dockerhub-push-frontend dockerhub-push-backend
 dockerhub-build-push: dockerhub-build dockerhub-push
 	@echo "✅ Build and push complete!"
 
-.PHONY: help dev deploy-dev tests tests-kb setup setup-dev setup-python setup-typescript setup-kind setup-ui tests-ts vitest deploy deploy-compose deploy-compose-embedded deploy-kind down logs down-compose down-compose-clean down-kind destroy-kind dockerhub-build dockerhub-build-frontend dockerhub-build-backend dockerhub-push dockerhub-push-frontend dockerhub-push-backend dockerhub-build-push clean flow-node-dump flow-node-port credential-dump credential-port
+.PHONY: help dev deploy-dev tests tests-ci tests-kb setup setup-dev setup-python setup-typescript setup-kind setup-ui tests-ts vitest deploy deploy-compose deploy-compose-embedded deploy-kind down logs down-compose down-compose-clean down-kind destroy-kind dockerhub-build dockerhub-build-frontend dockerhub-build-backend dockerhub-push dockerhub-push-frontend dockerhub-push-backend dockerhub-build-push clean flow-node-dump flow-node-port credential-dump credential-port

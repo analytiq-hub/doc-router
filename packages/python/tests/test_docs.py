@@ -34,6 +34,8 @@ from analytiq_data.common.doc import EXTENSION_TO_MIME
 from PIL import Image, ImageDraw, ImageFont
 from analytiq_data.common.file import libreoffice_filelock, get_libreoffice_cmd
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 logger = logging.getLogger(__name__)
 
 # Check that ENV is set to pytest
@@ -72,7 +74,10 @@ def large_pdf():
         "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}"
     }
 
-@pytest.fixture(params=list(EXTENSION_TO_MIME.items()), ids=lambda x: x[0])
+@pytest.fixture(params=[
+    pytest.param(item, id=item[0], marks=[pytest.mark.word] if item[0] in (".doc", ".docx") else [])
+    for item in EXTENSION_TO_MIME.items()
+])
 def minimal_file(request):
     ext, mime = request.param
     content = None

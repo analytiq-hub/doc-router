@@ -5,6 +5,7 @@ import pytest
 # Import from packages/python context
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from analytiq_data.agent.tool_registry import (
     TOOL_DEFINITIONS,
@@ -14,6 +15,8 @@ from analytiq_data.agent.tool_registry import (
     is_read_only_tool,
 )
 from analytiq_data.org_permissions import ALL_CAPABILITIES
+
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 
 
 def _context_with_all_capabilities(**extra: object) -> dict:

@@ -23,6 +23,8 @@ from app.session_jwt import (
     require_app_secret,
 )
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 assert os.environ["ENV"] == "pytest"
 
 SESSION_URL = "/v0/account/auth/session"

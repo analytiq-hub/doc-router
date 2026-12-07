@@ -28,6 +28,8 @@ from analytiq_data.msg_handlers.webhook import process_webhook_msg
 # Import shared test utilities
 from .conftest_utils import client, TEST_ORG_ID, get_auth_headers
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 logger = logging.getLogger(__name__)
 
 # Check that ENV is set to pytest

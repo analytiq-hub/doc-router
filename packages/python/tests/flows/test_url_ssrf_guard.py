@@ -8,6 +8,8 @@ import pytest
 
 from analytiq_data.flows.url_ssrf_guard import validate_http_url_allowed, validate_http_url_allowed_async
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 def test_blocks_loopback_ipv4() -> None:
     with pytest.raises(RuntimeError, match="internal or reserved"):

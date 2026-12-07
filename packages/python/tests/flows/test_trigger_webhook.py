@@ -14,6 +14,8 @@ from starlette.testclient import TestClient
 
 import analytiq_data as ad
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 def test_filename_from_content_disposition_quoted() -> None:
     assert ad.flows.webhook_parse.filename_from_content_disposition('attachment; filename="report.csv"') == "report.csv"

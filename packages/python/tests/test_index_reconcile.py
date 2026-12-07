@@ -18,6 +18,8 @@ from analytiq_data.mongodb.index_registry import (
 )
 from analytiq_data.mongodb.index_reconcile import index_spec_matches, reconcile_indexes
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 async def _collection_names(db) -> set[str]:
     return set(await db.list_collection_names())

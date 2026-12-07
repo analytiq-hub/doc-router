@@ -11,6 +11,8 @@ from analytiq_data.kb_search_index_ensure import (
     list_kb_search_index_names,
 )
 
+pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+
 
 def test_is_kb_search_index_command_unsupported():
     assert is_kb_search_index_command_unsupported(Exception("no such command: listSearchIndexes"))
