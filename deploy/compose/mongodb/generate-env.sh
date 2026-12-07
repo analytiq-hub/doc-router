@@ -5,6 +5,10 @@
 set -eu
 ENV_FILE="${1:-.env}"
 touch "$ENV_FILE"
+# A file without a final newline would glue the first new line onto its last line.
+if [ -s "$ENV_FILE" ] && [ -n "$(tail -c 1 "$ENV_FILE")" ]; then
+  echo >> "$ENV_FILE"
+fi
 gen() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40; }
 for var in MONGODB_ROOT_PASSWORD MONGODB_APP_PASSWORD MONGOT_PASSWORD; do
   if grep -q "^${var}=." "$ENV_FILE"; then
