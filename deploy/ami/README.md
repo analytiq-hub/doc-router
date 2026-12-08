@@ -58,7 +58,7 @@ downloads it, so the AMI and in-place upgrades install identical files.
 Prerequisites (once):
 
 - `brew tap hashicorp/tap && brew install hashicorp/tap/packer`
-- The seller-account roles from `analytiq-terraform/applications/docrouter-marketplace/marketplace/`
+- The AMI ingestion role from `analytiq-terraform/applications/docrouter-marketplace/marketplace/`
   (`terraform apply`); its `ami.pkrvars.hcl` holds the region, subnet and the accounts the AMI is
   shared with. `make ami` expects that repository next to this one (override with `AMI_VARS=`).
 - The release `vX.Y.Z` has finished: images on GHCR (public) and the bundle on the GitHub release.

@@ -901,7 +901,7 @@ an `ami-bundle` job (after `build-push`) that attaches the bundle to the GitHub 
 systemd and Docker: 14/14 checks pass (units enabled and not started, no `/etc/docrouter` or `.env`,
 6 images pre-pulled, no containers or volumes, Compose ≥ 2.24.4, `mongodump`, commands on PATH, log
 rotation, no `authorized_keys`, empty machine-id). `packer validate` passes. The seller-account
-Terraform (ingestion role, Packer role, `ami.pkrvars.hcl`) is written in `analytiq-terraform`,
+Terraform (ingestion role, `ami.pkrvars.hcl`) is written in `analytiq-terraform`,
 validated, not yet applied. `make tests-ami` runs all local AMI checks.
 
 ### Why Packer
@@ -930,7 +930,7 @@ Split by what each part is:
 | Part | Repository | Why |
 |---|---|---|
 | Instance files (first boot, compose overlay, nginx, systemd units, backup / restore / upgrade scripts) and the Packer template (`deploy/ami/`) | **`doc-router` (public)** | Buyers have root on the instance and can read `/opt/docrouter/` anyway; the files change with the app, so one git tag describes the app and the AMI built from it; buyers (insurance, healthcare) can audit what runs in their account; on-prem users get the same scripts |
-| AWS account specifics: Marketplace AMI ingestion role, Packer build role (and GitHub OIDC trust for CI later), build VPC / subnet if not the default VPC, the Packer variables file with account IDs, AMI sharing with the test account | **`analytiq-terraform` (private)**, as `applications/docrouter-marketplace/marketplace/` + a module | Account IDs and role ARNs stay out of the public repo |
+| AWS account specifics: Marketplace AMI ingestion role, build VPC / subnet if not the default VPC, the Packer variables file with account IDs, AMI sharing with the test account | **`analytiq-terraform` (private)**, as `applications/docrouter-marketplace/marketplace/` + a module | Account IDs and role ARNs stay out of the public repo |
 
 The Packer template takes everything account-specific as variables (`-var-file` from the private
 side): no account IDs, ARNs or keys in `doc-router`. A separate private Packer repo was rejected:
@@ -1130,11 +1130,14 @@ instance is temporary.
    `-restore` need them (Phase 1c finding).
 6. `analytiq-terraform`: `applications/docrouter-marketplace/marketplace/` with the AMI ingestion
    role (trusted service AWS Marketplace, managed policy `AWSMarketplaceAmiIngestion`; its ARN
-   goes into the listing's version step), the Packer build role, and `ami.pkrvars.hcl` (subnet,
+   goes into the listing's version step) and `ami.pkrvars.hcl` (subnet,
    `ami_users = ["930338548263"]` for testing).
-7. Later: GitHub Actions workflow on release tags — `aws-actions/configure-aws-credentials`
-   with an OIDC role in the seller account (no stored keys) → `hashicorp/setup-packer` →
-   `packer build`.
+7. **AMIs are built by hand, for selected releases only** (decided 2026-12-08): not every tag
+   becomes a Marketplace version. `make ami VERSION=vX.Y.Z` with the admin SSO profile; no Packer
+   role in the seller account. The release workflow still attaches the bundle to every release
+   (cheap, and `docrouter-upgrade` needs it). If builds ever move to CI: a Packer role with the
+   minimal amazon-ebs permissions, trusted through GitHub OIDC (no stored keys), and a manually
+   triggered (`workflow_dispatch`) workflow, not one on every tag.
 
 ---
 
