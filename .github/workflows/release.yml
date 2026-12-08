@@ -92,3 +92,31 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "To deploy: \`./deploy/scripts/k8s-deploy.sh <overlay>\`" >> $GITHUB_STEP_SUMMARY
           echo "To publish chart: \`./deploy/scripts/publish-chart.sh <overlay>\`" >> $GITHUB_STEP_SUMMARY
+
+  # The AMI release bundle (deploy/ami/build-bundle.sh): the files installed in /opt/docrouter on
+  # AWS Marketplace instances. The Packer build installs it and docrouter-upgrade downloads it from
+  # the GitHub release, so it is attached only after the images it names have been pushed.
+  ami-bundle:
+    needs: [build-push]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the bundle
+        run: deploy/ami/build-bundle.sh "${{ github.ref_name }}" dist
+
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            flags=(--verify-tag --generate-notes --title "$TAG")
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || flags+=(--prerelease)
+            gh release create "$TAG" "${flags[@]}"
+          fi
+          gh release upload "$TAG" --clobber \
+            "dist/docrouter-ami-bundle-$TAG.tar.gz" "dist/docrouter-ami-bundle-$TAG.tar.gz.sha256"

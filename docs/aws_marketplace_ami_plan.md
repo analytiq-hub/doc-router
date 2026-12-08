@@ -889,6 +889,21 @@ Backend refuses to start when `ENV=prod` and `APP_SECRET` is the development def
 
 ## Phase 3: AMI build pipeline with Packer
 
+**Status (2026-12-08): files written and tested locally; first AWS build pending.**
+`deploy/ami/{docrouter.pkr.hcl,install.sh,cleanup.sh}` follow the design below, with these changes:
+the build installs the **release bundle** (`-var bundle=…`; `make ami` downloads it from the GitHub
+release and checks its SHA-256, or builds it from the checkout with `AMI_BUNDLE=local`) instead of
+copying files; `install.sh` also runs `dist-upgrade`, installs MongoDB Database Tools from MongoDB's
+apt repository, pre-pulls every image listed by `docker compose config --images` and fails if any
+container or volume exists afterwards; `cleanup.sh` checks its own result. The release workflow has
+an `ami-bundle` job (after `build-push`) that attaches the bundle to the GitHub release.
+`deploy/ami/test/install-test.sh` runs both provisioners in a privileged Ubuntu 24.04 container with
+systemd and Docker: 14/14 checks pass (units enabled and not started, no `/etc/docrouter` or `.env`,
+6 images pre-pulled, no containers or volumes, Compose ≥ 2.24.4, `mongodump`, commands on PATH, log
+rotation, no `authorized_keys`, empty machine-id). `packer validate` passes. The seller-account
+Terraform (ingestion role, Packer role, `ami.pkrvars.hcl`) is written in `analytiq-terraform`,
+validated, not yet applied. `make tests-ami` runs all local AMI checks.
+
 ### Why Packer
 
 [Packer](https://developer.hashicorp.com/packer) automates: launch a temporary EC2 instance →

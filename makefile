@@ -49,6 +49,8 @@ help:
 	@echo "Testing:"
 	@echo "  make tests                   - Run Python unit tests (fast, excludes kb_slow)"
 	@echo "  make tests-ci                - Run the CI sample of Python tests (marked ci, no Word cases; ~1 min)"
+	@echo "  make tests-ami               - Check the AMI scripts locally on Docker (first boot, install, cleanup)"
+	@echo "  make ami VERSION=vX.Y.Z      - Build the AWS Marketplace AMI with Packer (seller account)"
 	@echo "  make tests-flow              - Run flow engine tests only"
 	@echo "  make flow-node-dump          - Dump upstream integration nodes to tools/flow_node_dump.jsonl (override UPSTREAM_NODES_ROOT, FLOW_DUMP_SUBDIRS)"
 	@echo "  make flow-node-port          - Emit DocRouter packages from tools/flow_node_dump.jsonl"
@@ -325,6 +327,38 @@ vitest:
 
 build-vite:
 	cd packages/typescript/frontend && npm run typecheck && npm run build
+
+# AWS Marketplace AMI (deploy/ami/README.md). Needs packer and AWS credentials for the seller account.
+#   make ami VERSION=v54.0.0                       # bundle from the GitHub release (the normal case)
+#   make ami VERSION=v54.0.0 AMI_BUNDLE=local      # bundle from this checkout (testing; images must exist)
+AMI_DIR := deploy/ami
+AMI_VARS ?= $(abspath ../analytiq-terraform/applications/docrouter-marketplace/marketplace/ami.pkrvars.hcl)
+AMI_BUNDLE ?= release
+AMI_BUNDLE_FILE = $(abspath $(AMI_DIR)/dist/docrouter-ami-bundle-$(VERSION).tar.gz)
+AMI_RELEASES := https://github.com/analytiq-hub/doc-router/releases/download
+
+ami-bundle:
+	@test -n "$(VERSION)" || { echo "usage: make $@ VERSION=vX.Y.Z [AMI_BUNDLE=local]"; exit 2; }
+	@mkdir -p $(AMI_DIR)/dist
+ifeq ($(AMI_BUNDLE),local)
+	$(AMI_DIR)/build-bundle.sh $(VERSION) $(AMI_DIR)/dist
+else
+	cd $(AMI_DIR)/dist && curl -fsSLO $(AMI_RELEASES)/$(VERSION)/docrouter-ami-bundle-$(VERSION).tar.gz \
+	  && curl -fsSLO $(AMI_RELEASES)/$(VERSION)/docrouter-ami-bundle-$(VERSION).tar.gz.sha256 \
+	  && shasum -a 256 -c docrouter-ami-bundle-$(VERSION).tar.gz.sha256
+endif
+
+ami-validate: ami-bundle
+	cd $(AMI_DIR) && packer init . && packer validate -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
+
+ami: ami-validate
+	cd $(AMI_DIR) && packer build -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
+
+# Local checks of the AMI scripts on Docker, no AWS: first boot + stack, then the Packer provisioners.
+tests-ami:
+	$(AMI_DIR)/test/check-nginx-sync.sh
+	$(AMI_DIR)/test/local-test.sh
+	$(AMI_DIR)/test/install-test.sh
 
 clean:
 	rm -rf .venv

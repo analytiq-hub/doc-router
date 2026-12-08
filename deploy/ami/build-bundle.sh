@@ -21,6 +21,11 @@ chmod 755 "$B"/*.sh "$B"/docrouter-backup "$B"/docrouter-restore "$B"/docrouter-
 
 mkdir -p "$OUT"
 TARBALL="$OUT/docrouter-ami-bundle-$VERSION.tar.gz"
-tar -C "$STAGE" -czf "$TARBALL" docrouter
+# No macOS extended attributes / AppleDouble files (GNU tar on the instance warns about them).
+if tar --version 2>/dev/null | grep -q bsdtar; then
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 -C "$STAGE" -czf "$TARBALL" docrouter
+else
+  tar --owner=0 --group=0 --no-xattrs -C "$STAGE" -czf "$TARBALL" docrouter
+fi
 (cd "$OUT" && shasum -a 256 "$(basename "$TARBALL")" > "$(basename "$TARBALL").sha256")
 echo "$TARBALL"
