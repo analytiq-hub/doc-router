@@ -1,0 +1,22 @@
+[Unit]
+Description=DocRouter
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/docrouter
+TimeoutStartSec=15min
+# Per-instance secrets, TLS certificate and .env (fails the unit if instance metadata is unavailable).
+ExecStartPre=/opt/docrouter/firstboot.sh
+# --pull never: run exactly the images baked into the AMI (or installed by docrouter-upgrade);
+# the instance boots without internet access.
+ExecStart=/usr/bin/docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env up -d --pull never
+# Drops ADMIN_PASSWORD once the admin user exists; a failure does not fail the unit.
+ExecStartPost=-/opt/docrouter/post-start.sh
+ExecStop=/usr/bin/docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env down
+
+[Install]
+WantedBy=multi-user.target

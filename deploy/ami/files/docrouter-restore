@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Usage: docrouter-restore <backup.tar>
+#
+# Restores a docrouter-backup archive onto this instance (the same one or a fresh one):
+#   1. stop DocRouter
+#   2. restore secrets.env (ENV, APP_SECRET, ADMIN_EMAIL from the backup; this instance keeps its own
+#      MongoDB passwords, which its database users were created with), override.env and tls/
+#   3. start only the database, mongorestore --drop
+#   4. start DocRouter (migrate recreates the knowledge base search indexes)
+set -euo pipefail
+
+BACKUP=${1:?usage: docrouter-restore <backup.tar>}
+CONF=${DOCROUTER_CONF:-/etc/docrouter}
+APP=${DOCROUTER_APP:-/opt/docrouter}
+MONGO=${DOCROUTER_MONGO:-127.0.0.1:27018}
+[ -f "$BACKUP" ] || { echo "no such file: $BACKUP" >&2; exit 1; }
+command -v mongorestore >/dev/null || { echo "mongorestore not found (install mongodb-database-tools)" >&2; exit 1; }
+
+umask 077
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+tar -C "$WORK" -xf "$BACKUP"
+for f in db.archive.gz secrets.env; do
+  [ -f "$WORK/$f" ] || { echo "$BACKUP is not a docrouter backup (no $f)" >&2; exit 1; }
+done
+
+echo "Stopping DocRouter..."
+systemctl stop docrouter
+
+install -d -m 700 "$CONF"
+merged=$(mktemp "$CONF/.secrets.XXXXXX")
+grep -vE '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD|ADMIN_PASSWORD)=' "$WORK/secrets.env" > "$merged"
+if [ -f "$CONF/secrets.env" ]; then
+  grep -E '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD)=' "$CONF/secrets.env" >> "$merged" || true
+fi
+mv "$merged" "$CONF/secrets.env"           # firstboot.sh adds any missing MongoDB password
+if [ -f "$WORK/override.env" ]; then cp "$WORK/override.env" "$CONF/override.env"; fi
+if [ -d "$WORK/tls" ]; then rm -rf "$CONF/tls"; cp -r "$WORK/tls" "$CONF/tls"; chmod 644 "$CONF/tls/cert.pem"; fi
+touch "$CONF/admin-initialized"            # the admin user comes with the data
+
+"$APP/firstboot.sh"
+cd "$APP"
+F=(-f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env)
+echo "Starting the database..."
+docker compose "${F[@]}" up -d --wait --pull never mongodb mongot
+
+ROOT_PW=$(sed -n 's/^MONGODB_ROOT_PASSWORD=//p' "$CONF/secrets.env" | tail -1)
+printf 'password: "%s"\n' "$ROOT_PW" > "$WORK/mongo.yml"
+echo "Restoring data..."
+mongorestore --quiet --config "$WORK/mongo.yml" \
+  --uri "mongodb://root@$MONGO/?directConnection=true&authSource=admin" \
+  --archive="$WORK/db.archive.gz" --gzip --drop \
+  --nsExclude 'admin.*' --nsExclude 'config.*' --nsExclude 'local.*' --nsExclude '__mdb_internal_search.*'
+
+echo "Starting DocRouter..."
+systemctl start docrouter
+echo "Restored $BACKUP (version $(cat "$WORK/IMAGE_TAG" 2>/dev/null || echo unknown); running $(cat "$APP/IMAGE_TAG"))."

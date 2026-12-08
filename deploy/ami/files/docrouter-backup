@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Usage: docrouter-backup [dest-dir] [--keep N]
+#
+# Writes dest-dir/docrouter-<UTC timestamp>.tar (mode 600; default /var/backups/docrouter) with:
+#   db.archive.gz   mongodump of the application database(s)
+#   secrets.env     ENV + APP_SECRET (without them stored LLM / SMTP keys cannot be decrypted)
+#   override.env    the buyer's settings, if any
+#   tls/            the certificate in use
+#   IMAGE_TAG       the DocRouter version
+# --keep N deletes all but the newest N backups in dest-dir. Prints the path of the new backup.
+#
+# Uses the host's mongodump (MongoDB Database Tools) against 127.0.0.1:27018 (loopback only).
+set -euo pipefail
+
+CONF=${DOCROUTER_CONF:-/etc/docrouter}
+APP=${DOCROUTER_APP:-/opt/docrouter}
+MONGO=${DOCROUTER_MONGO:-127.0.0.1:27018}
+DEST=/var/backups/docrouter
+KEEP=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep) KEEP=$2; shift 2 ;;
+    -*) echo "unknown option $1" >&2; exit 2 ;;
+    *) DEST=$1; shift ;;
+  esac
+done
+
+command -v mongodump >/dev/null || { echo "mongodump not found (install mongodb-database-tools)" >&2; exit 1; }
+ROOT_PW=$(sed -n 's/^MONGODB_ROOT_PASSWORD=//p' "$CONF/secrets.env" | tail -1)
+[ -n "$ROOT_PW" ] || { echo "no MONGODB_ROOT_PASSWORD in $CONF/secrets.env" >&2; exit 1; }
+
+umask 077
+install -d -m 700 "$DEST"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+# Password in a config file, not on the command line (visible in ps).
+printf 'password: "%s"\n' "$ROOT_PW" > "$WORK/mongo.yml"
+mongodump --quiet --config "$WORK/mongo.yml" \
+  --uri "mongodb://root@$MONGO/?directConnection=true&authSource=admin" \
+  --archive="$WORK/db.archive.gz" --gzip
+rm -f "$WORK/mongo.yml"
+
+cp "$CONF/secrets.env" "$WORK/"
+[ -f "$CONF/override.env" ] && cp "$CONF/override.env" "$WORK/"
+[ -d "$CONF/tls" ] && cp -r "$CONF/tls" "$WORK/"
+cp "$APP/IMAGE_TAG" "$WORK/"
+
+OUT="$DEST/docrouter-$(date -u +%Y%m%dT%H%M%SZ).tar"
+tar -C "$WORK" -cf "$OUT.tmp" .
+mv "$OUT.tmp" "$OUT"
+chmod 600 "$OUT"
+
+if [ -n "$KEEP" ]; then
+  ls -1t "$DEST"/docrouter-*.tar 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+fi
+echo "$OUT"

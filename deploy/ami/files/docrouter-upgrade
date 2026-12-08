@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Usage: docrouter-upgrade <version>        e.g. docrouter-upgrade v54.1.0
+#
+# In-place upgrade of this instance:
+#   1. download docrouter-ami-bundle-<version>.tar.gz from the GitHub release and check its SHA-256
+#   2. docrouter-backup (the rollback point)
+#   3. pull the new images
+#   4. stop DocRouter, install the new files into /opt/docrouter (.env is kept), start DocRouter;
+#      the migrate job applies schema migrations
+# Nothing is stopped until the download, the checksum and the image pull have succeeded.
+# Rollback: docrouter-upgrade <previous version>, then docrouter-restore <the backup from step 2>.
+set -euo pipefail
+
+VERSION=${1:?usage: docrouter-upgrade <version>}
+APP=${DOCROUTER_APP:-/opt/docrouter}
+REPO=${DOCROUTER_RELEASES:-https://github.com/analytiq-hub/doc-router/releases/download}
+[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "bad version '$VERSION'" >&2; exit 2; }
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+NAME="docrouter-ami-bundle-$VERSION.tar.gz"
+echo "Downloading $NAME..."
+curl -fsSL -o "$WORK/$NAME" "$REPO/$VERSION/$NAME"
+curl -fsSL -o "$WORK/$NAME.sha256" "$REPO/$VERSION/$NAME.sha256"
+(cd "$WORK" && sha256sum -c "$NAME.sha256")
+tar -C "$WORK" -xzf "$WORK/$NAME"
+NEW="$WORK/docrouter"
+[ "$(cat "$NEW/IMAGE_TAG")" = "$VERSION" ] || { echo "bundle is not $VERSION" >&2; exit 1; }
+
+echo "Backing up..."
+BACKUP=$("$APP/docrouter-backup")
+echo "Backup: $BACKUP"
+
+echo "Pulling images for $VERSION..."
+cp "$APP/.env" "$NEW/.env"
+(cd "$NEW" && IMAGE_TAG="$VERSION" docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env pull)
+
+echo "Installing $VERSION..."
+systemctl stop docrouter
+rm -f "$NEW/.env"
+cp -a "$NEW/." "$APP/"                    # .env is not in the bundle, so it is kept
+install -m 644 "$APP/docrouter.service" "$APP/docrouter-backup.service" "$APP/docrouter-backup.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl start docrouter
+echo "Upgraded to $VERSION. Rollback: docrouter-upgrade <previous version> && docrouter-restore $BACKUP"

@@ -1,0 +1,46 @@
+# DocRouter AMI overlay on the unchanged docker-compose.embedded.yml:
+#   docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env up -d
+# .env is written by firstboot.sh. Needs Compose >= 2.24.4 (!reset / !override).
+#
+# - HTTPS on 443 (80 redirects), API and frontend only through nginx.
+# - No fallback to development defaults: ENV / APP_SECRET must come from firstboot.sh.
+# - ADMIN_PASSWORD only until the admin user exists (post-start.sh), and the admin must change it
+#   at first sign-in.
+# - Images are baked into the AMI (or installed by docrouter-upgrade): no build sections, and the
+#   systemd unit runs `up --pull never`.
+# - MongoDB stays on 127.0.0.1:27018 (base file; loopback only, authentication on) for
+#   docrouter-backup / docrouter-restore, which use the host's mongodump / mongorestore.
+
+x-app-env: &app-env
+  ENV: ${ENV:?ENV missing - run firstboot.sh}
+  APP_SECRET: ${APP_SECRET:?APP_SECRET missing - run firstboot.sh}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-admin}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}          # empty after first start; never "admin"
+  ADMIN_PASSWORD_CHANGE_REQUIRED: "true"       # the admin sets a new password at first sign-in
+  NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL missing - run firstboot.sh}
+
+services:
+  nginx:
+    image: nginx:1.30.8-alpine                 # stable line, pinned; never a floating tag in an AMI
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes: !override
+      - ./nginx.ami.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${DOCROUTER_TLS_DIR:-/etc/docrouter/tls}:/etc/nginx/tls:ro
+
+  frontend:
+    build: !reset null
+
+  migrate:
+    build: !reset null
+    environment: *app-env
+
+  backend:
+    build: !reset null
+    ports: !reset []                           # API reachable only through nginx
+    environment: *app-env
+
+  queue-worker:
+    build: !reset null
+    environment: *app-env

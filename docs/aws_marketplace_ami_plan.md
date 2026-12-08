@@ -573,6 +573,37 @@ upgrade work with authentication on.
 
 ## Phase 2: first-boot secrets, HTTPS, compose overlay, upgrade and backup
 
+**Status (2026-12-07): files in `deploy/ami/` (branch `marketplace/ami`), tested locally.**
+`deploy/ami/test/local-test.sh` runs first boot, the stack and post-start on Docker (an Alpine
+"host" container with bash / GNU tools / docker CLI, and a fake IMDS) and checks 18 things, all
+passing: secrets.env mode 600; ENV=prod even when `override.env` sets ENV; NEXTAUTH_URL from
+`override.env`; three generated MongoDB passwords; self-signed certificate; 80 → 443 redirect;
+app and API over HTTPS; backend port not published; sign-in as `admin` with the instance ID;
+`Secure` session cookie; forced password change; ADMIN_PASSWORD dropped from `.env` and the backend
+container after first start; APP_SECRET stable across boots; and after a reboot the admin still
+signs in (data kept) and ADMIN_PASSWORD stays absent. Backup / restore / upgrade need the instance
+(host `mongodump`, systemd) and are Phase 4 checks.
+
+Changes from the design below (Phase 1c came later):
+- `secrets.env` also holds `MONGODB_ROOT_PASSWORD`, `MONGODB_APP_PASSWORD`, `MONGOT_PASSWORD`
+  (hex, generated once; added to secrets files from older versions). `override.env` cannot set them.
+- MongoDB keeps the base file's `127.0.0.1:27018` binding (loopback only, authentication on) instead
+  of `ports: !reset []`: `docrouter-backup` / `-restore` use the host's `mongodump` / `mongorestore`
+  (the slim server image has no tools). The overlay no longer sets the MongoDB image or memory: the
+  base file already runs Community Server + Search with pinned tags.
+- `post-start.sh` signs in to MongoDB as root (password through the environment, not argv).
+- `docrouter-restore` takes ENV / APP_SECRET / ADMIN_EMAIL from the backup but keeps this instance's
+  MongoDB passwords (its database users were created with them); restoring excludes `admin.*`,
+  `config.*`, `local.*` and `__mdb_internal_search.*` (migrate recreates the search indexes).
+- The overlay also requires NEXTAUTH_URL and removes the `build:` sections; nginx is pinned to
+  `nginx:1.30.8-alpine` (stable line).
+- `deploy/ami/build-bundle.sh <version>` builds the release bundle (the exact `/opt/docrouter` tree,
+  including the base compose file and `mongodb/` config); `test/check-nginx-sync.sh` is the drift
+  check for the copied nginx location blocks.
+
+Remaining Phase 2 tasks: attach the bundle in the release workflow (task 3); tasks 4–5 are Phase 4
+checks on a real instance.
+
 ### Design
 
 No application changes beyond Phase 1. The AMI writes a proper `.env` **before the containers

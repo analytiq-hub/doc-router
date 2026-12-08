@@ -1,0 +1,8 @@
+[Unit]
+Description=DocRouter daily backup (keeps the last 7)
+Requires=docrouter.service
+After=docrouter.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/docrouter/docrouter-backup --keep 7
