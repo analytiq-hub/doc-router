@@ -59,7 +59,7 @@
     "mongodb": "7.0.0",
     "ts-jest": "29.4.14",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "typescript": ">=4.9.0"
