@@ -3,6 +3,7 @@
 #
 #   deploy/ami/test/instance-test.sh up <ami-id> [instance-type]   launch (key pair, security group, instance)
 #   deploy/ami/test/instance-test.sh check                         run the checks (~10 min with stop/start)
+#   ADMIN_PW=<password> deploy/ami/test/instance-test.sh check      after you changed the admin password
 #   deploy/ami/test/instance-test.sh ssh                           shell on the instance
 #   deploy/ami/test/instance-test.sh down                          terminate, delete key pair and security group
 #
@@ -68,21 +69,27 @@ cmd_up() {
   echo "Next: $0 check"
 }
 
-pass=0; fail=0
-ok()  { echo "  PASS  $*"; pass=$((pass + 1)); }
-bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
+pass=0; fail=0; skipped=0
+ok()   { echo "  PASS  $*"; pass=$((pass + 1)); }
+bad()  { echo "  FAIL  $*"; fail=$((fail + 1)); }
+skip() { echo "  SKIP  $*"; skipped=$((skipped + 1)); }
 check()  { local n=$1; shift; if "$@" >/dev/null 2>&1; then ok "$n"; else bad "$n"; fi; }
 rcheck() { local n=$1; shift; if rsh "$*" >/dev/null 2>&1; then ok "$n"; else bad "$n"; fi; }
-login() {  # login <password> [cookie-jar] -> HTTP status
+login() {  # login <password> [cookie-jar] [email] -> HTTP status
+  local body
+  body=$(python3 -c 'import json,sys; print(json.dumps({"email": sys.argv[1], "password": sys.argv[2]}))' "${3:-admin}" "$1")
   curl -sk -m 15 ${2:+-c "$2"} -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
     -H "Origin: https://$H" -H 'X-Requested-With: XMLHttpRequest' \
-    -d "{\"email\":\"${3:-admin}\",\"password\":\"$1\"}" "https://$H/fastapi/v0/account/auth/login"
+    -d "$body" "https://$H/fastapi/v0/account/auth/login"
 }
-admin_ok() { [ "$(login "$IID")" = 200 ]; }
+# The admin password: the instance ID until it is changed; after that, ADMIN_PW=<new password>.
+admin_pw() { printf '%s' "${ADMIN_PW:-$IID}"; }
+admin_ok() { [ "$(login "$(admin_pw)")" = 200 ]; }
 
 cmd_check() {
   state; H=$(host)
   echo "== $IID  https://$H/"
+  [ -n "${ADMIN_PW:-}" ] && echo "   (admin password from ADMIN_PW)"
   wait_api || { echo "DocRouter is not answering" >&2; exit 1; }
   wait_ssh || { echo "no SSH" >&2; exit 1; }
   PUB=$(ssh-keygen -y -f "$S/key.pem" | cut -d' ' -f2)
@@ -113,9 +120,14 @@ cmd_check() {
   check "HTTP redirects to HTTPS" bash -c "curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' http://$H/ | grep -q '^301 https://'"
   check "HTTPS serves the app" bash -c "curl -sk -m 10 https://$H/ | grep -qi '<html'"
   JAR="$S/cookies"; rm -f "$JAR"
-  check "sign in as admin with the instance ID" bash -c "[ \$(curl -sk -m 15 -c '$JAR' -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Origin: https://$H' -H 'X-Requested-With: XMLHttpRequest' -d '{\"email\":\"admin\",\"password\":\"$IID\"}' https://$H/fastapi/v0/account/auth/login) = 200 ]"
+  if [ -n "${ADMIN_PW:-}" ]; then signin="sign in as admin (ADMIN_PW)"; else signin="sign in as admin with the instance ID"; fi
+  if [ "$(login "$(admin_pw)" "$JAR")" = 200 ]; then ok "$signin"; else bad "$signin"; fi
   check "session cookie Secure and HttpOnly" bash -c "grep -q '^#HttpOnly_$H[[:space:]].*[[:space:]]TRUE[[:space:]]' '$JAR'"
-  check "password change required" bash -c "curl -sk -m 10 -b '$JAR' https://$H/fastapi/v0/account/auth/session | grep -q '\"passwordChangeRequired\":true'"
+  if [ -n "${ADMIN_PW:-}" ]; then
+    skip "password change required (only before the first change)"
+  else
+    check "password change required" bash -c "curl -sk -m 10 -b '$JAR' https://$H/fastapi/v0/account/auth/session | grep -q '\"passwordChangeRequired\":true'"
+  fi
   check "wrong password refused" bash -c "[ \$(curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Origin: https://$H' -H 'X-Requested-With: XMLHttpRequest' -d '{\"email\":\"admin\",\"password\":\"wrong\"}' https://$H/fastapi/v0/account/auth/login) = 401 ]"
   check "cross-origin POST with the session cookie refused" bash -c "curl -sk -m 15 -b '$JAR' -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -H 'X-Requested-With: XMLHttpRequest' -d '{}' https://$H/fastapi/v0/account/auth/email-change | grep -q 'Cross-origin request rejected'"
 
@@ -150,7 +162,7 @@ cmd_check() {
   codes=""; for _ in 1 2 3 4 5 6; do codes="$codes $(login wrong '' "throttle-$IID@example.com")"; done
   if [[ "$codes" == *429* ]]; then ok "repeated failures answer 429 ($codes )"; else bad "no 429 after 6 failures ($codes )"; fi
 
-  echo "== $pass passed, $fail failed"
+  echo "== $pass passed, $fail failed, $skipped skipped"
   echo "Manual: browser sign-in and password change, webhook / HTTP node to 169.254.169.254 and"
   echo "internal hosts refused, an extraction with an LLM key. Then: $0 down"
   [ "$fail" = 0 ]

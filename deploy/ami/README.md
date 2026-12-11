@@ -63,6 +63,7 @@ checks over HTTPS and SSH (`up <ami-id>`, `check`, `ssh`, `down`; profile `analy
 ```bash
 deploy/ami/test/instance-test.sh up ami-0123456789abcdef0   # m6i.xlarge; SSH/HTTP(S) only from your IP
 deploy/ami/test/instance-test.sh check                      # ~10 min, includes backup/restore and stop/start
+ADMIN_PW='new password' deploy/ami/test/instance-test.sh check   # after changing the admin password
 deploy/ami/test/instance-test.sh down                       # terminate, delete key pair and security group
 ```
 
