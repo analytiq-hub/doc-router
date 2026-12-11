@@ -1189,6 +1189,8 @@ export interface AuthCapabilities {
   registration_enabled: boolean;
   google: boolean;
   github: boolean;
+  /** DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans). */
+  deployment_mode?: string;
 }
 
 /** POST /v0/account/auth/email-change and /confirm. */
@@ -1319,10 +1321,13 @@ export interface UsageRangeResponse {
 
 // AWS Config types (GET: full access_key_id, secret_access_key redacted; POST: full keys)
 export interface AWSConfig {
+  /** Empty when the instance's IAM role is used (no stored keys). */
   access_key_id: string;
   secret_access_key: string;
   s3_bucket_name: string;
   created_at: string;
+  /** "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role). */
+  credentials?: 'access_keys' | 'instance_role';
 }
 
 /**

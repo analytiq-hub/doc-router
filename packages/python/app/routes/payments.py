@@ -21,6 +21,7 @@ from app.auth import (
 )
 from app.org_auth import require_org_runs_execute
 from app.models import User
+from app.deployment import is_aws_marketplace
 
 import asyncio
 import stripe
@@ -1212,8 +1213,9 @@ async def check_payment_limits(org_id: str, spus: int) -> bool:
     # Calculate total available SPUs (subscription + credits)
     total_available = subscription_spus_remaining + purchased_remaining + granted_remaining
     
-    # Enterprise plans allow overage - always return True
-    if subscription_type == "enterprise":
+    # Enterprise allows overage. The organization's type decides (an org moved to Enterprise without
+    # a Stripe customer has no subscription_type); every org is enterprise in AWS Marketplace mode.
+    if subscription_type == "enterprise" or await is_enterprise_customer(db, org_id):
         logger.info(f"Enterprise plan allows overage for org_id: {org_id}")
         return True
     
@@ -1567,6 +1569,12 @@ async def create_checkout_session(
 
     plan_id = request.plan_id
     logger.info(f"Creating checkout session for org_id: {organization_id}, plan: {plan_id}")
+
+    if is_aws_marketplace():
+        raise HTTPException(
+            status_code=400,
+            detail="Plans are not available here: usage is billed through AWS Marketplace",
+        )
 
     db = ad.common.get_async_db()
 

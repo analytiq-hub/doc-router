@@ -31,6 +31,7 @@ from analytiq_data.ocr.ocr_config import (
     ocr_settings_catalog,
 )
 from app import limits
+from app.deployment import allowed_org_types, default_org_type, is_aws_marketplace
 from app.auth import (
     get_current_user,
     is_system_admin,
@@ -67,7 +68,8 @@ FlowLogLevel = Literal["ERROR", "INFO", "TRACE"]
 
 class OrganizationCreate(BaseModel):
     name: str
-    type: OrganizationType = "individual"
+    #: Omitted: ``individual``, or ``enterprise`` in AWS Marketplace mode (DEPLOYMENT_MODE).
+    type: OrganizationType | None = None
     default_prompt_enabled: bool = True
     #: When True, org users see ported / experimental flow credential kinds and related UI.
     experimental_features: bool = False
@@ -76,7 +78,8 @@ class OrganizationCreate(BaseModel):
 
 class OrganizationUpdate(BaseModel):
     name: str | None = None
-    type: OrganizationType = "individual"
+    #: Omitted: the type does not change.
+    type: OrganizationType | None = None
     members: List[OrganizationMember] | None = None
     default_prompt_enabled: Optional[bool] = None
     experimental_features: Optional[bool] = None
@@ -300,8 +303,14 @@ async def create_organization(
             detail=f"An organization named '{organization.name}' already exists"
         )
 
-    # If creating enterprise organization, verify system admin
-    if organization.type == "enterprise":
+    org_type = organization.type or default_org_type()
+    if org_type not in allowed_org_types():
+        raise HTTPException(
+            status_code=400,
+            detail=f"Organization type '{org_type}' is not available here (allowed: {', '.join(allowed_org_types())})",
+        )
+    # Enterprise needs a system admin, except in AWS Marketplace mode where every org is enterprise
+    if org_type == "enterprise" and not is_aws_marketplace():
         if not await is_system_admin(current_user.user_id):
             raise HTTPException(
                 status_code=403,
@@ -312,7 +321,7 @@ async def create_organization(
         "name": organization.name,
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(current_user.user_id, permission_group_ids=[BUILTIN_ADMIN])],
-        "type": organization.type or "team",  # Default to team if not specified
+        "type": org_type,
         "default_prompt_enabled": organization.default_prompt_enabled,
         "experimental_features": organization.experimental_features,
         "flow_log_level": organization.flow_log_level,
@@ -488,6 +497,12 @@ async def update_organization_type(
 
     if update.type is None:
         raise HTTPException(status_code=400, detail="New organization type is required")
+
+    if update.type not in allowed_org_types():
+        raise HTTPException(
+            status_code=400,
+            detail=f"Organization type '{update.type}' is not available here (allowed: {', '.join(allowed_org_types())})",
+        )
 
     # Validate organization type upgrade
     current_type = organization["type"]

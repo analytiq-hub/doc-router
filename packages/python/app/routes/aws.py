@@ -17,8 +17,9 @@ aws_router = APIRouter(tags=["account/aws"])
 
 # AWS models
 class AWSConfig(BaseModel):
-    access_key_id: str
-    secret_access_key: str
+    #: Both empty: use the default credential chain (on EC2, the instance's IAM role).
+    access_key_id: str = ""
+    secret_access_key: str = ""
     s3_bucket_name: str
 
 # AWS management endpoints
@@ -26,59 +27,60 @@ class AWSConfig(BaseModel):
 async def create_aws_config(
     config: AWSConfig,
     current_user: User = Depends(get_admin_user)
-):  
-    """Create or update AWS configuration (admin only)"""
+):
+    """Create or update AWS configuration (admin only).
+
+    With access keys: an IAM user's keys (stored encrypted). Without (both empty): the default AWS
+    credential chain, i.e. the EC2 instance's IAM role on the AWS Marketplace AMI; only the bucket
+    is stored.
+    """
     db = ad.common.get_async_db()
-    # Validate all fields are non-empty
-    if not config.access_key_id or not config.access_key_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="AWS Access Key ID is required and cannot be empty"
-        )
-    
-    if not config.secret_access_key or not config.secret_access_key.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="AWS Secret Access Key is required and cannot be empty"
-        )
-    
-    if not config.s3_bucket_name or not config.s3_bucket_name.strip():
+    access_key_id = (config.access_key_id or "").strip()
+    secret_access_key = (config.secret_access_key or "").strip()
+    s3_bucket_name = (config.s3_bucket_name or "").strip()
+
+    if not s3_bucket_name:
         raise HTTPException(
             status_code=400,
             detail="S3 Bucket Name is required and cannot be empty"
         )
-
-    # Validate AWS Access Key ID format
-    if not re.match(r'^[A-Z0-9]{20}$', config.access_key_id):
+    if bool(access_key_id) != bool(secret_access_key):
         raise HTTPException(
             status_code=400,
-            detail="Invalid AWS Access Key ID format. Must be 20 characters long and contain only uppercase letters and numbers."
+            detail="Enter both the Access Key ID and the Secret Access Key, or leave both empty to use the instance's IAM role"
         )
 
-    # Validate AWS Secret Access Key format
-    if not re.match(r'^[A-Za-z0-9+/]{40}$', config.secret_access_key):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid AWS Secret Access Key format. Must be 40 characters long and contain only letters, numbers, and +/."
-        )
+    if access_key_id:
+        # Validate AWS Access Key ID format
+        if not re.match(r'^[A-Z0-9]{20}$', access_key_id):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid AWS Access Key ID format. Must be 20 characters long and contain only uppercase letters and numbers."
+            )
+        # Validate AWS Secret Access Key format
+        if not re.match(r'^[A-Za-z0-9+/]{40}$', secret_access_key):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid AWS Secret Access Key format. Must be 40 characters long and contain only letters, numbers, and +/."
+            )
+        update = {
+            "$set": {
+                "type": "aws",
+                "access_key_id": ad.crypto.encrypt_secret(access_key_id),
+                "secret_access_key": ad.crypto.encrypt_secret(secret_access_key),
+                "s3_bucket_name": s3_bucket_name,
+                "created_at": datetime.now(UTC),
+            },
+            "$unset": {"user_id": ""},
+        }
+    else:
+        update = {
+            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, "created_at": datetime.now(UTC)},
+            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": ""},
+        }
 
-    encrypted_access_key = ad.crypto.encrypt_secret(config.access_key_id)
-    encrypted_secret_key = ad.crypto.encrypt_secret(config.secret_access_key)
+    await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
 
-    update_data = {
-        "type": "aws",
-        "access_key_id": encrypted_access_key,
-        "secret_access_key": encrypted_secret_key,
-        "s3_bucket_name": config.s3_bucket_name,
-        "created_at": datetime.now(UTC),
-    }
-
-    await db.cloud_config.update_one(
-        {"type": "aws"},
-        {"$set": update_data, "$unset": {"user_id": ""}},
-        upsert=True,
-    )
-    
     return {"message": "AWS configuration saved successfully"}
 
 @aws_router.get("/v0/account/aws_config")
@@ -91,12 +93,14 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
     if not config:
         raise HTTPException(status_code=404, detail="AWS configuration not found")
 
-    access_key = ad.crypto.decrypt_secret(config["access_key_id"])
+    access_key = ad.crypto.decrypt_secret(config.get("access_key_id") or "")
     # Access Key ID is shown in full (admin UI). Do not decrypt or return the secret access key.
     return {
         "access_key_id": access_key,
-        "secret_access_key": "•" * 40,
+        "secret_access_key": "•" * 40 if access_key else "",
         "s3_bucket_name": config.get("s3_bucket_name"),
+        # "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role)
+        "credentials": "access_keys" if access_key else "instance_role",
     }
 
 @aws_router.delete("/v0/account/aws_config")

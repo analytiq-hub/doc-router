@@ -30,6 +30,7 @@ import { useOrganization } from '@/contexts/OrganizationContext'
 import { DocRouterAccountApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
 import { isOrgAdmin, isSysAdmin } from '@/utils/roles'
+import { useDeploymentMode } from '@/hooks/useDeploymentMode'
 
 const orgTypeBadge = (type: Organization['type']) => {
   const label = type.charAt(0).toUpperCase() + type.slice(1)
@@ -51,10 +52,13 @@ function CreateOrganizationDialog({
   const [type, setType] = useState<'individual' | 'team' | 'enterprise'>('individual')
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  // AWS Marketplace: every organization is Enterprise (billed through AWS, no plans).
+  const { isAwsMarketplace } = useDeploymentMode()
 
   useEffect(() => {
-    if (!sysAdmin && type === 'enterprise') setType('individual')
-  }, [sysAdmin, type])
+    if (isAwsMarketplace) setType('enterprise')
+    else if (!sysAdmin && type === 'enterprise') setType('individual')
+  }, [isAwsMarketplace, sysAdmin, type])
 
   const submit = async () => {
     setBusy(true)
@@ -72,7 +76,11 @@ function CreateOrganizationDialog({
   return (
     <FormDialog
       title="Create organization"
-      description="A subscription plan is applied automatically based on organization type."
+      description={
+        isAwsMarketplace
+          ? 'Organizations are on the Enterprise plan, billed through AWS Marketplace.'
+          : 'A subscription plan is applied automatically based on organization type.'
+      }
       submitLabel="Create"
       submitDisabled={!name.trim()}
       busy={busy}
@@ -91,6 +99,7 @@ function CreateOrganizationDialog({
           required
         />
       </Field>
+      {!isAwsMarketplace && (
       <Field>
         <FieldLabel htmlFor="org-type">Type</FieldLabel>
         <Select value={type} onValueChange={(v) => setType(v as typeof type)}>
@@ -113,6 +122,7 @@ function CreateOrganizationDialog({
           <FieldDescription>Enterprise organizations can only be created by system administrators.</FieldDescription>
         ) : null}
       </Field>
+      )}
     </FormDialog>
   )
 }

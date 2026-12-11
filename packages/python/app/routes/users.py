@@ -16,6 +16,7 @@ from bcrypt import checkpw, hashpw, gensalt
 import analytiq_data as ad
 from app.password_policy import validate_password
 from app import users, limits
+from app.deployment import default_org_type
 from analytiq_data.org_permissions import (
     BUILTIN_ADMIN,
     build_member_entry,
@@ -274,7 +275,7 @@ async def create_user(
         "name": user.email,
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
-        "type": "individual",
+        "type": default_org_type(),
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC)
     })

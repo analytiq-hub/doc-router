@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import analytiq_data as ad
 from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
 from app.routes.payments import sync_customer
+from app.deployment import default_org_type
 from app.account.oauth_models import OAuthSignInRequest
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ async def provision_oauth_signin(oauth_request: OAuthSignInRequest) -> tuple[str
 
     org_result = await db.organizations.insert_one({
         "name": oauth_request.email,
-        "type": "individual",
+        "type": default_org_type(),
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
         "created_at": datetime.now(UTC),

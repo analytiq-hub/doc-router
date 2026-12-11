@@ -9,7 +9,7 @@ const AWSConfigPage: React.FC = () => {
     <div className="flex flex-col gap-4">
       <SettingsPageHeader
         title="AWS setup"
-        subtitle="Credentials and S3 bucket for on-prem document storage."
+        subtitle="Credentials for Textract, Bedrock and Amazon SES, and the S3 bucket Textract stages files in."
       />
       <AWSConfigManager />
     </div>

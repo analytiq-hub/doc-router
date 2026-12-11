@@ -203,8 +203,10 @@ async def test_capabilities(test_db, monkeypatch):
     c = TestClient(app)
     monkeypatch.delenv("AUTH_GOOGLE_ID", raising=False)
     monkeypatch.delenv("AUTH_GITHUB_ID", raising=False)
+    monkeypatch.delenv("DEPLOYMENT_MODE", raising=False)
     assert c.get("/v0/account/auth/capabilities").json() == {
         "email_enabled": False, "registration_enabled": False, "google": False, "github": False,
+        "deployment_mode": "default",
     }
     await _save_smtp(test_db)
     monkeypatch.setenv("AUTH_GOOGLE_ID", "gid")

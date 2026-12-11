@@ -24,6 +24,7 @@ from app import email_transport, email_utils
 from app.auth import get_admin_user, get_current_user, is_system_admin, is_organization_admin
 from app.models import User
 from app.routes.payments import sync_customer
+from app.deployment import default_org_type
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -214,14 +215,14 @@ async def verify_email(token: str, background_tasks: BackgroundTasks):
     # If none exists, create one and sync payments customer
     existing_org = await db.organizations.find_one({
         "members.user_id": str(updated_user["_id"]),
-        "type": "individual"
+        "type": default_org_type()
     })
     if not existing_org:
         org_insert_result = await db.organizations.insert_one({
             "name": updated_user.get("email"),
             "permission_groups": builtin_permission_groups_document(),
             "members": [build_member_entry(str(updated_user["_id"]), permission_group_ids=[BUILTIN_ADMIN])],
-            "type": "individual",
+            "type": default_org_type(),
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC)
         })
@@ -556,7 +557,7 @@ async def accept_invitation(
                 "name": invitation["email"],
                 "permission_groups": builtin_permission_groups_document(),
                 "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
-                "type": "individual",
+                "type": default_org_type(),
                 "created_at": datetime.now(UTC),
                 "updated_at": datetime.now(UTC)
             })

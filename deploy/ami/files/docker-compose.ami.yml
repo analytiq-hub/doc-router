@@ -8,6 +8,8 @@
 #   at first sign-in.
 # - Images are baked into the AMI (or installed by docrouter-upgrade): no build sections, and the
 #   systemd unit runs `up --pull never`.
+# - DEPLOYMENT_MODE=aws-marketplace (a fixed value, not from .env, so override.env cannot change it):
+#   every organization is Enterprise, SPU usage is not limited by credits, no plans.
 # - MongoDB stays on 127.0.0.1:27018 (base file; loopback only, authentication on) for
 #   docrouter-backup / docrouter-restore, which use the host's mongodump / mongorestore.
 
@@ -18,6 +20,7 @@ x-app-env: &app-env
   ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}          # empty after first start; never "admin"
   ADMIN_PASSWORD_CHANGE_REQUIRED: "true"       # the admin sets a new password at first sign-in
   NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL missing - run firstboot.sh}
+  DEPLOYMENT_MODE: aws-marketplace             # enterprise-only orgs; no credits or plans (billed by AWS)
 
 services:
   nginx:

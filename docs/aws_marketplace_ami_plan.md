@@ -900,6 +900,17 @@ only on 127.0.0.1), IMDSv2, log rotation, backup and restore, stop/start with a 
 login throttling. Remaining Phase 4 items are manual (browser, webhook / SSRF, extraction, upgrade
 between two releases, load test).
 
+**AWS Marketplace mode (2026-12-10).** The first test launch showed the admin organization as
+`individual` with 100 granted SPU credits: extraction would stop at 100 SPUs, with no way to buy
+more on the AMI. `DEPLOYMENT_MODE=aws-marketplace` (set by `docker-compose.ami.yml`) makes every
+organization Enterprise: new organizations (admin, registration, invitations, OAuth, the API),
+startup conversion of existing ones, the API refusing other types and plan checkout, and a Billing
+page that shows only usage. Separately, for every deployment: an organization whose type is
+Enterprise is no longer blocked by credits when it has no Stripe subscription record (the plan
+change only set the organization's type). The AWS settings accept only an S3 bucket, so the EC2
+instance role provides the credentials (`credentials: instance_role`); the page text now explains
+the instance role, the permissions (SES only when used) and that S3 only stages Textract input.
+
 Earlier status (2026-12-08): files written and tested locally.
 `deploy/ami/{docrouter.pkr.hcl,install.sh,cleanup.sh}` follow the design below, with these changes:
 the build installs the **release bundle** (`-var bundle=…`; `make ami` downloads it from the GitHub

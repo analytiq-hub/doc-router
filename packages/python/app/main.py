@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Local imports
 from app import startup
+from app.deployment import ensure_org_types
 from app.session_jwt import SESSION_COOKIE_NAME, ensure_legacy_sessions_cutoff, set_session_cookie
 from app.routes.payments import payments_router, init_payments
 from app.routes.documents import documents_router
@@ -98,6 +99,8 @@ async def lifespan(app):
 
     analytiq_client = ad.common.get_analytiq_client()
     await startup.setup_admin(analytiq_client)
+    # AWS Marketplace mode: every organization is enterprise (no credits or plans).
+    await ensure_org_types(ad.common.get_async_db(analytiq_client))
     # Re-sync LLM providers/models from source config on every startup so that
     # code changes (new models, renames) propagate to the llm_providers
     # collection. The upsert preserves user-set tokens, enabled models, and

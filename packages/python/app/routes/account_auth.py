@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 import analytiq_data as ad
 from app.password_policy import validate_password
+from app.deployment import deployment_mode
 from app.account.oauth_provision import provision_oauth_signin
 from app.account.oauth_models import OAuthAccountData, OAuthSignInRequest
 from app import email_transport, email_utils, login_throttle
@@ -237,6 +238,8 @@ class AuthCapabilities(BaseModel):
     registration_enabled: bool
     google: bool
     github: bool
+    #: DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans).
+    deployment_mode: str = "default"
 
 
 @account_auth_router.get("/v0/account/auth/capabilities", response_model=AuthCapabilities, tags=["account/auth"])
@@ -248,6 +251,7 @@ async def get_auth_capabilities():
         registration_enabled=email_on,  # registration needs the verification email
         google=bool(_auth_google_id() and _auth_google_secret()),
         github=bool(_auth_github_id() and _auth_github_secret()),
+        deployment_mode=deployment_mode(),
     )
 
 

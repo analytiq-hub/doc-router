@@ -30,6 +30,19 @@ On the instance:
 | `docrouter-restore <tar>` | Restores onto this or a fresh instance: app identity (ENV, APP_SECRET) from the backup, this instance's MongoDB passwords, then `mongorestore --drop` |
 | `docrouter-upgrade <version>` | Downloads and verifies the release bundle, backs up, pulls the images, then stops, installs and starts |
 
+The overlay sets `DEPLOYMENT_MODE=aws-marketplace` (a fixed value, not from `.env`): every
+organization is Enterprise, SPU usage is not limited by credits (it is still recorded), there are
+no plans or credit purchases, and the Billing page says usage is billed through AWS Marketplace.
+Startup converts any other organization type to Enterprise (for example after restoring a backup
+from another install).
+
+**AWS services (Textract OCR, Bedrock, Amazon SES):** attach an IAM role to the instance and, in
+System → AWS, enter only the S3 bucket (Textract stages its input there under `textract/tmp/`).
+DocRouter uses the instance role through IMDSv2 (the AMI's hop limit of 2 lets containers reach
+it); no keys are stored. The role needs `AmazonTextractFullAccess`, `bedrock:InvokeModel`,
+`AmazonSESFullAccess` only when email goes through SES, and `s3:GetObject` / `PutObject` /
+`DeleteObject` / `ListBucket` on the bucket. IAM user access keys still work as an alternative.
+
 The buyer's settings go in `/etc/docrouter/override.env` (for example `NEXTAUTH_URL=https://docs.example.com`
 or LLM keys); it can never change ENV, APP_SECRET, the admin bootstrap values or the MongoDB passwords.
 A real certificate replaces `/etc/docrouter/tls/{cert,key}.pem`.

@@ -12,6 +12,7 @@ import SubscriptionPurchase from './SubscriptionPurchase';
 import { SettingsPageHeader } from '@/components/SettingsPageHeader';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 
 interface SubscriptionProps {
   organizationId: string;
@@ -31,6 +32,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
   const [userSelectedTab, setUserSelectedTab] = useState<boolean>(false);
   const [creditsRefreshKey, setCreditsRefreshKey] = useState<number>(0);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
+  const { isAwsMarketplace } = useDeploymentMode();
 
   // Handle URL parameters for tab navigation
   useEffect(() => {
@@ -185,6 +187,32 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
         <div className="flex justify-center items-center h-40">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary-500"></div>
         </div>
+      </div>
+    );
+  }
+
+  // AWS Marketplace: the buyer pays AWS per instance hour; no credits or plans, usage is unlimited.
+  if (isAwsMarketplace) {
+    return (
+      <div className="max-w-4xl mx-auto bg-white p-6 rounded-lg shadow min-h-[calc(100vh-80px)]">
+        <SettingsPageHeader
+          title="Billing"
+          subtitle="Usage for this organization."
+          actions={
+            <Button render={<Link to={orgSettingsHref} />}>
+              <Settings className="size-4" />
+              Org settings
+            </Button>
+          }
+        />
+        <div className="mb-4 rounded-md border border-primary-200 bg-primary-50 p-4" data-testid="marketplace-billing">
+          <h4 className="mb-1 text-sm font-medium text-primary-900">Billed through AWS Marketplace</h4>
+          <p className="text-sm text-primary-800">
+            This organization is on the Enterprise plan with unlimited usage. DocRouter is billed by AWS
+            through your AWS Marketplace subscription, per instance hour; there are no credits to buy.
+          </p>
+        </div>
+        <SubscriptionUsage organizationId={organizationId} />
       </div>
     );
   }

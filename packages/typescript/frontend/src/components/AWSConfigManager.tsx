@@ -58,7 +58,8 @@ const AWSConfigManager: React.FC = () => {
     }
   };
 
-  const configured = Boolean(config?.access_key_id);
+  const configured = Boolean(config?.s3_bucket_name);
+  const usesInstanceRole = configured && !config?.access_key_id;
 
   return (
     <div className="space-y-4">
@@ -71,31 +72,49 @@ const AWSConfigManager: React.FC = () => {
         </CardHeader>
         <CardContent className="space-y-3">
 
-        <p className="text-sm text-gray-600 mb-3">
-          IAM user access keys and an S3 bucket used for document storage. The user needs{' '}
-          <code>bedrock:InvokeModel</code> and <code>sts:AssumeRole</code> on an app role granted{' '}
-          <b>AmazonTextractFullAccess</b>, <b>AmazonSESFullAccess</b>, and read/write access to the S3 bucket
-          (<code>s3:GetObject</code>, <code>s3:PutObject</code>, <code>s3:ListBucket</code>,{' '}
-          <code>s3:DeleteObject</code>).
-        </p>
+        <div className="mb-3 space-y-2 text-sm text-gray-600">
+          <p>
+            <b>On EC2</b> (including the AWS Marketplace AMI): attach an IAM role to the instance and leave the access
+            keys empty. DocRouter then uses the instance role; no keys are stored. <b>Elsewhere</b>: enter an IAM
+            user&apos;s access keys. DocRouter first tries to assume the app role named after the user
+            (<code>name-user</code> → <code>name-role</code>, needs <code>sts:AssumeRole</code>) and otherwise uses the
+            user&apos;s own permissions.
+          </p>
+          <p>
+            Permissions for the role or user: <b>AmazonTextractFullAccess</b> for Textract OCR;{' '}
+            <code>bedrock:InvokeModel</code> for Bedrock models; <b>AmazonSESFullAccess</b> only when email is sent
+            through Amazon SES; and <code>s3:GetObject</code>, <code>s3:PutObject</code>,{' '}
+            <code>s3:DeleteObject</code>, <code>s3:ListBucket</code> on the S3 bucket, where Textract&apos;s input is
+            staged and deleted after OCR (<code>textract/tmp/</code>). Documents themselves are stored in DocRouter&apos;s
+            database.
+          </p>
+        </div>
 
         <p className="text-sm">
           <b>Status:</b>{' '}
           {configured ? (
-            <span className="text-green-600">Configured</span>
+            <span className="text-green-600">
+              Configured{usesInstanceRole ? ' (instance IAM role)' : ' (access keys)'}
+            </span>
           ) : (
             <span className="text-yellow-600">Not configured</span>
           )}
         </p>
         {configured && config && (
           <div className="mt-4 text-sm space-y-1 font-mono text-gray-800">
-            <div className="break-all">
-              <span className="text-gray-500">Access Key ID:</span> {config.access_key_id}
-            </div>
-            <div>
-              <span className="text-gray-500">Secret Access Key:</span>{' '}
-              <span>{config.secret_access_key || '•'.repeat(40)}</span>
-            </div>
+            {usesInstanceRole ? (
+              <div className="font-sans text-gray-600">Credentials: the EC2 instance&apos;s IAM role</div>
+            ) : (
+              <>
+                <div className="break-all">
+                  <span className="text-gray-500">Access Key ID:</span> {config.access_key_id}
+                </div>
+                <div>
+                  <span className="text-gray-500">Secret Access Key:</span>{' '}
+                  <span>{config.secret_access_key || '•'.repeat(40)}</span>
+                </div>
+              </>
+            )}
             <div className="break-all">
               <span className="text-gray-500">S3 Bucket Name:</span> {config.s3_bucket_name}
             </div>
@@ -106,16 +125,16 @@ const AWSConfigManager: React.FC = () => {
 
       <Card className="border-primary/30 bg-primary-soft">
         <CardContent className="flex min-h-11 items-center py-0 text-sm text-foreground">
-          Change AWS configuration for on-prem installs only.
+          This configures your own installation; DocRouter&apos;s hosted service manages its own AWS settings.
         </CardContent>
       </Card>
 
       {editModalOpen ? (
         <FormDialog
           title="Edit AWS configuration"
-          description="Required fields are marked with *."
+          description="Leave both keys empty to use the EC2 instance's IAM role. Required fields are marked with *."
           submitLabel="Save"
-          submitDisabled={!accessKeyId || !secretAccessKey || !s3BucketName}
+          submitDisabled={!s3BucketName.trim() || Boolean(accessKeyId.trim()) !== Boolean(secretAccessKey.trim())}
           error={error}
           onSubmit={() => void handleSaveConfig()}
           onClose={() => {
@@ -125,7 +144,7 @@ const AWSConfigManager: React.FC = () => {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="accessKeyId">Access key ID *</FieldLabel>
+              <FieldLabel htmlFor="accessKeyId">Access key ID</FieldLabel>
               <Input
                 id="accessKeyId"
                 type="text"
@@ -135,7 +154,7 @@ const AWSConfigManager: React.FC = () => {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="secretKey">Secret access key *</FieldLabel>
+              <FieldLabel htmlFor="secretKey">Secret access key</FieldLabel>
               <Input
                 id="secretKey"
                 type="password"
