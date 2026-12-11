@@ -44,6 +44,15 @@ deploy/ami/test/local-test.sh --keep      # leave the stack running on https://l
 deploy/ami/test/install-test.sh [vX.Y.Z]  # Packer provisioners against published images (default v47.0.2)
 ```
 
+On AWS, `test/instance-test.sh` launches an AMI in the test account and runs the scriptable Phase 4
+checks over HTTPS and SSH (`up <ami-id>`, `check`, `ssh`, `down`; profile `analytiq-test-admin`):
+
+```bash
+deploy/ami/test/instance-test.sh up ami-0123456789abcdef0   # m6i.xlarge; SSH/HTTP(S) only from your IP
+deploy/ami/test/instance-test.sh check                      # ~10 min, includes backup/restore and stop/start
+deploy/ami/test/instance-test.sh down                       # terminate, delete key pair and security group
+```
+
 It needs Docker and about 5 GB of free memory in the Docker VM. Backup / restore / upgrade need the
 instance (host `mongodump`, systemd) and are covered by the Phase 4 checklist.
 
@@ -100,7 +109,8 @@ release's version. Never submit such an AMI as a public version.
 Launch the AMI from EC2 → AMIs → Private images in the test account: `t3.xlarge` or `m6i.xlarge`,
 a security group with 443 and 80 (and 22 from your IP), a key pair. Open `https://<public DNS>/`,
 accept the self-signed certificate, sign in as `admin` with the instance ID as the password and set
-a new one. Then work through the **Phase 4 checklist** in `docs/aws_marketplace_ami_plan.md` (image
+a new one. `test/instance-test.sh up <ami-id>` and `check` do the launch and the scriptable checks.
+Then work through the **Phase 4 checklist** in `docs/aws_marketplace_ami_plan.md` (image
 hygiene, first boot, ports, stop/start, security checks, backup/restore, upgrade from the previous
 version, load). Terminate the instances afterwards.
 

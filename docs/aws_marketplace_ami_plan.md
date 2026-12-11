@@ -893,7 +893,12 @@ Backend refuses to start when `ENV=prod` and `APP_SECRET` is the development def
 build: v53.0.6 predates the bundle job) produced `ami-0b9c9042d35de198d` in 15 minutes: x86_64, IMDSv2
 required, ENA, unencrypted, private, shared with the test account; Ubuntu 24.04.5, Docker 29.10.2,
 Compose 5.8.1, Database Tools 100.20.1, six images pre-pulled. The ingestion role is applied
-(`analytiq-terraform` b6eb605). Next: test launch in the test account (Phase 4).
+(`analytiq-terraform` b6eb605). Test launch (`deploy/ami/test/instance-test.sh`, `m6i.xlarge` in the
+test account): 37 scripted checks pass — image hygiene, first boot and secrets, HTTPS, bootstrap
+admin with forced password change, Secure cookie, cross-origin refusal, closed ports (8000, MongoDB
+only on 127.0.0.1), IMDSv2, log rotation, backup and restore, stop/start with a new public address,
+login throttling. Remaining Phase 4 items are manual (browser, webhook / SSRF, extraction, upgrade
+between two releases, load test).
 
 Earlier status (2026-12-08): files written and tested locally.
 `deploy/ami/{docrouter.pkr.hcl,install.sh,cleanup.sh}` follow the design below, with these changes:
