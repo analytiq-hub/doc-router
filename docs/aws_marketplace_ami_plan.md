@@ -211,8 +211,7 @@ boto3 ≥ 1.43, which `aioboto3` (latest 15.5.0) cannot use, so **`aioboto3` was
 `aiobotocore` 3.10 directly** (`ServiceSession` in `aws_client.py`). npm: non-breaking `audit fix`
 in frontend, sdk, mcp, tests-ui; sdk / mcp / tests-ui have **no runtime alerts** (only Jest-internal
 `glob` / `minimatch`, dev-only). **Left:** `i18next` (moderate) and `quill` (low, no fix) are pinned
-by `formiojs` 4; they go away with a migration to `@formio/js` 5 (follow-up). `.github/dependabot.yml`
-added (weekly grouped updates). The Vertex `LITELLM_MODEL_PATCHES` are still needed with 1.112.
+by `formiojs` 4; they go away with a migration to `@formio/js` 5 (follow-up). The Vertex `LITELLM_MODEL_PATCHES` are still needed with 1.112.
 
 AWS scans published AMIs (and the container images baked into them) for known vulnerabilities and
 asks for a fixed AMI by a deadline. Clearing the open Dependabot alerts **before the first
@@ -261,8 +260,9 @@ alerts: 6 critical, 42 high, 40 medium, 9 low**.
 
 ### Keep it clean afterwards
 
-- `.github/dependabot.yml`: weekly grouped updates for pip (`packages/python`) and npm (frontend,
-  sdk, mcp, tests-ui), security updates enabled, so fixes arrive as small PRs.
+- Dependabot **alerts** only, no Dependabot PRs (decided 2026-12-10): `.github/dependabot.yml`
+  (weekly version-update PRs, added 2026-12-06) was removed, and Dependabot security updates stay
+  off. Review the alerts before releases and update dependencies deliberately.
 - Before each AMI build (Phase 3), require zero open critical/high alerts on runtime dependencies,
   and scan the built images; AWS's rescans then mostly find base-image (Ubuntu) issues, which a
   rebuild picks up.
