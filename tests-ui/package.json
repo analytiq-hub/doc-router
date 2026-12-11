@@ -12,12 +12,12 @@
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.1.0",
+    "@types/node": "^26.6.11",
     "jest": "^30.0.5",
     "jest-environment-node": "^30.0.5",
-    "puppeteer": "^25.13.0",
-    "ts-jest": "^29.4.0",
-    "typescript": "^5.8.3"
+    "puppeteer": "^26.0.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^7.0.2"
   },
   "overrides": {
     "@babel/core": ">=7.29.6",
