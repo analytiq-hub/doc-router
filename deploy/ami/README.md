@@ -49,30 +49,90 @@ instance (host `mongodump`, systemd) and are covered by the Phase 4 checklist.
 
 ## Release bundle
 
-`deploy/ami/build-bundle.sh <version>` → `dist/docrouter-ami-bundle-<version>.tar.gz`. The release
-workflow attaches it to the GitHub release; the Packer build installs it and `docrouter-upgrade`
-downloads it, so the AMI and in-place upgrades install identical files.
+`deploy/ami/build-bundle.sh <version>` → `dist/docrouter-ami-bundle-<version>.tar.gz` (+ `.sha256`).
+For every release tag, the release workflow's `ami-bundle` job (after the images are pushed) builds it
+from the tagged commit, creates the GitHub release if needed and attaches both files. The Packer build
+installs it and `docrouter-upgrade` downloads it, so an AMI and an in-place upgrade to the same
+version install identical files.
 
-## Building the AMI
+Releases tagged before that job reached `main` (v53.0.6 and earlier) have no bundle; their tagged
+commits do not contain `deploy/ami/` either.
 
-Prerequisites (once):
+## Releasing an AMI (runbook)
 
-- `brew tap hashicorp/tap && brew install hashicorp/tap/packer`
-- The AMI ingestion role from `analytiq-terraform/applications/docrouter-marketplace/marketplace/`
-  (`terraform apply`); its `ami.pkrvars.hcl` holds the region, subnet and the accounts the AMI is
-  shared with. `make ami` expects that repository next to this one (override with `AMI_VARS=`) and
-  uses the AWS profile `analytiq-marketplace-admin` (override with `AMI_AWS_PROFILE=`).
-- The release `vX.Y.Z` has finished: images on GHCR (public) and the bundle on the GitHub release.
+Not every release becomes a Marketplace version: pick the releases worth it and build them by hand.
+
+### Prerequisites (once)
+
+- Packer: `brew tap hashicorp/tap && brew install hashicorp/tap/packer`, or the zip from
+  <https://releases.hashicorp.com/packer/> (check it against `SHA256SUMS`) into `~/.local/bin`.
+- `analytiq-terraform` checked out next to this repository. Its
+  `applications/docrouter-marketplace/marketplace/` holds the AMI ingestion role (already applied;
+  `terraform output ami_ingestion_role_arn`) and `ami.pkrvars.hcl` (region, subnet, the test account
+  the AMI is shared with). Override the path with `AMI_VARS=`.
+- AWS SSO access to the seller account (532494506947) through the profile `analytiq-marketplace-admin`
+  (override with `AMI_AWS_PROFILE=`), and to the test account (930338548263).
+
+### 1. Release
+
+Tag `vX.Y.Z` on `main` and wait for the Release workflow: `tests` → `build-push` (images on GHCR,
+which must stay public) → `ami-bundle` (bundle on the GitHub release).
+
+### 2. Build (seller account, ~15 min)
 
 ```bash
 aws sso login --profile analytiq-marketplace-admin
-make ami VERSION=v54.0.0                    # ~15 min, prints the AMI ID (profile analytiq-marketplace-admin)
-make ami VERSION=v54.0.0 AMI_BUNDLE=local   # files from this checkout (testing)
+make ami VERSION=vX.Y.Z
 ```
 
-The build writes `dist/packer-manifest.json` (AMI ID) and `dist/IMAGES-<version>.lock` (images by
-digest, Docker / Compose / tools versions). Then test the AMI (plan Phase 4) and submit it as a new
-version of the listing, titled with the release tag.
+`make ami` downloads the bundle from the GitHub release and checks its SHA-256, runs
+`packer validate`, then `packer build`: a temporary `t3.large` in `us-east-1` runs `install.sh` and
+`cleanup.sh`, and the result is registered as `docrouter-ce-vX.Y.Z-<timestamp>`, shared with the
+test account. Outputs in `deploy/ami/dist/`: `packer-manifest.json` (AMI ID) and
+`IMAGES-vX.Y.Z.lock` (images by digest; Docker, Compose and tools versions).
+
+`AMI_BUNDLE=local` builds the bundle from this checkout instead. Use it only to try out changes to
+`deploy/ami/` or for practice builds: the AMI then holds files that no release published, under that
+release's version. Never submit such an AMI as a public version.
+
+### 3. Test (test account)
+
+Launch the AMI from EC2 → AMIs → Private images in the test account: `t3.xlarge` or `m6i.xlarge`,
+a security group with 443 and 80 (and 22 from your IP), a key pair. Open `https://<public DNS>/`,
+accept the self-signed certificate, sign in as `admin` with the instance ID as the password and set
+a new one. Then work through the **Phase 4 checklist** in `docs/aws_marketplace_ami_plan.md` (image
+hygiene, first boot, ports, stop/start, security checks, backup/restore, upgrade from the previous
+version, load). Terminate the instances afterwards.
+
+### 4. Submit (AWS Marketplace Management Portal, seller account)
+
+Product **DocRouter Community Edition** → Versions → **Add new version** (for the first version, the
+AMI step of the product creation):
+
+| Field | Value |
+|---|---|
+| Version title | `vX.Y.Z` (permanent) |
+| AMI ID | from `dist/packer-manifest.json` |
+| IAM access role ARN | `arn:aws:iam::532494506947:role/DocRouterMarketplaceAmiIngestion` |
+| OS user name / scanning port | `ubuntu` / `22` |
+| Usage instructions | open `https://<public DNS>/`, sign in as `admin` with the instance ID, change the password |
+| Security group | 443, 80, 22 |
+
+Marketplace copies the AMI with the role, scans it (vulnerabilities, keys, password and root login,
+no encryption) and copies it to every listed region; the product code is attached there. A failed
+scan comes back with a report: fix, rebuild, resubmit. The first version goes **Limited** (seller
+and allow-listed accounts): subscribe from the test account and launch through the Marketplace page
+to check the buyer flow and billing, then request **Public** (AWS review, days to two weeks).
+
+### 5. After a version is live
+
+- New buyers get the new version; running instances do not change until their owner runs
+  `sudo docrouter-upgrade vX.Y.Z` (backup, pull, install, start; rollback with the previous version
+  and `docrouter-restore`). Upgrades work to any later release, with or without its own AMI, because
+  every release carries a bundle.
+- Restrict old versions in the portal so new buyers cannot pick them; running instances keep working.
+- Seller account, `us-east-1`: deregister AMIs that are no longer needed and delete their snapshots
+  (~$1.50 / month each). AMIs from practice builds can go right away.
 
 Pinned third-party images (bump deliberately, one release at a time): `nginx:1.30.8-alpine`
 (`files/docker-compose.ami.yml`); `mongodb/mongodb-community-server:8.3.17-ubi9-slim`,
