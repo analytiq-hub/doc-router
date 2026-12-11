@@ -90,19 +90,19 @@ async def test_post_flow_with_graph_roll_back_header_on_save_failure(test_db, mo
 
     fname = "Atomic create rollback"
     with patch.object(flows_routes, "save_revision", side_effect=RuntimeError("simulated infra failure")):
-        # TestClient surfaces unhandled ``RuntimeError`` via ``raise_server_exceptions=True`` default.
-        with pytest.raises(RuntimeError, match="simulated infra failure"):
-            client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/flows",
-                json={
-                    "name": fname,
-                    "nodes": [_std_manual_node()],
-                    "connections": {},
-                    "settings": {},
-                    "pin_data": None,
-                },
-                headers=get_auth_headers(),
-            )
+        # The app answers unhandled errors with a 500 (app.main.unhandled_errors_as_500).
+        r = client.post(
+            f"/v0/orgs/{TEST_ORG_ID}/flows",
+            json={
+                "name": fname,
+                "nodes": [_std_manual_node()],
+                "connections": {},
+                "settings": {},
+                "pin_data": None,
+            },
+            headers=get_auth_headers(),
+        )
+        assert r.status_code == 500, r.text
     assert await test_db.flows.count_documents({"organization_id": TEST_ORG_ID, "name": fname}) == 0
 
 

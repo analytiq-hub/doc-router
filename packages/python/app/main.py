@@ -18,7 +18,9 @@ cwd = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(f"{cwd}/..")
 
 # Third-party imports
+from bson.errors import InvalidId
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -157,6 +159,23 @@ security = HTTPBearer()
 
 cors_origins = frontend_origins()
 logger.info(f"CORS allowed origins: {cors_origins}")
+
+# An unhandled exception would make uvicorn send a 500 without "Connection: close" and then close
+# the socket, so a client reusing that keep-alive connection gets ECONNRESET on its next request.
+# Answer such errors here instead (innermost middleware: inside CORS, so the 500 keeps CORS headers).
+@app.exception_handler(InvalidId)
+async def invalid_object_id(request: Request, exc: InvalidId):
+    return JSONResponse(status_code=400, content={"detail": f"Invalid ID: {exc}"})
+
+
+@app.middleware("http")
+async def unhandled_errors_as_500(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception(f"Unhandled error in {request.method} {request.url.path}")
+        return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
 
 @app.middleware("http")
 async def forwarded_prefix_root_path(request: Request, call_next):
