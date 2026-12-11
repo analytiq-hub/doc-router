@@ -62,3 +62,28 @@ def get_auth_headers():
         "Authorization": "Bearer test_token",
         "Content-Type": "application/json"
     }
+
+def create_tagged_prompt(org_id: str, headers: dict | None = None, *, name: str = "Test Extraction Prompt") -> tuple[str, str]:
+    """Create a tag and a prompt bound to it (no schema) through the API.
+
+    Documents uploaded with the returned tag ID get this prompt (and OCR, which it needs) on
+    upload. Returns ``(tag_id, prompt_revid)``.
+    """
+    import uuid
+
+    headers = headers or get_auth_headers()
+    tag = client.post(
+        f"/v0/orgs/{org_id}/tags",
+        json={"name": f"test-tag-{uuid.uuid4().hex[:8]}", "color": "#3366FF"},
+        headers=headers,
+    )
+    assert tag.status_code == 200, tag.text
+    tag_id = tag.json()["id"]
+    prompt = client.post(
+        f"/v0/orgs/{org_id}/prompts",
+        json={"name": f"{name} {uuid.uuid4().hex[:8]}", "content": "Extract the key fields of this document as JSON.",
+              "model": "gpt-4o-mini", "tag_ids": [tag_id]},
+        headers=headers,
+    )
+    assert prompt.status_code == 200, prompt.text
+    return tag_id, prompt.json()["prompt_revid"]

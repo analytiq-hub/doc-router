@@ -8,7 +8,7 @@ import pytest
 from bson import ObjectId
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_ORG_ID, client, create_tagged_prompt, get_auth_headers
 
 _MINIMAL_PDF = (
     b"%PDF-1.4\n"
@@ -21,10 +21,6 @@ _MINIMAL_PDF = (
 
 @pytest.mark.asyncio
 async def test_upload_skips_ocr_when_not_needed(test_db, mock_auth, setup_test_models):
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": False}},
-    )
     content = base64.b64encode(_MINIMAL_PDF).decode("ascii")
     with patch.object(ad.queue, "send_msg", new_callable=AsyncMock) as mock_send:
         response = client.post(
@@ -45,11 +41,8 @@ async def test_upload_skips_ocr_when_not_needed(test_db, mock_auth, setup_test_m
 
 
 @pytest.mark.asyncio
-async def test_upload_enqueues_ocr_when_default_prompt(test_db, mock_auth, setup_test_models):
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": True}},
-    )
+async def test_upload_enqueues_ocr_for_tagged_prompt(test_db, mock_auth, setup_test_models):
+    tag_id, _ = create_tagged_prompt(TEST_ORG_ID)
     content = base64.b64encode(_MINIMAL_PDF).decode("ascii")
     with patch.object(ad.queue, "send_msg", new_callable=AsyncMock) as mock_send:
         response = client.post(
@@ -57,7 +50,7 @@ async def test_upload_enqueues_ocr_when_default_prompt(test_db, mock_auth, setup
             headers=get_auth_headers(),
             json={
                 "documents": [
-                    {"name": "classic.pdf", "content": content, "tag_ids": [], "metadata": {}},
+                    {"name": "classic.pdf", "content": content, "tag_ids": [tag_id], "metadata": {}},
                 ]
             },
         )
@@ -68,10 +61,7 @@ async def test_upload_enqueues_ocr_when_default_prompt(test_db, mock_auth, setup
 
 @pytest.mark.asyncio
 async def test_process_llm_msg_fails_when_ocr_required(test_db, mock_auth, setup_test_models):
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": True}},
-    )
+    tag_id, _ = create_tagged_prompt(TEST_ORG_ID)  # a prompt that needs the OCR text
     document_id = str(ObjectId())
     file_key = f"{document_id}.pdf"
     analytiq_client = ad.common.get_analytiq_client()
@@ -92,7 +82,7 @@ async def test_process_llm_msg_fails_when_ocr_required(test_db, mock_auth, setup
             "upload_date": datetime.now(UTC),
             "uploaded_by": "test@example.com",
             "state": ad.common.doc.DOCUMENT_STATE_UPLOADED,
-            "tag_ids": [],
+            "tag_ids": [tag_id],
             "metadata": {},
         }
     )

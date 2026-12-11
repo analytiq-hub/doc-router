@@ -20,13 +20,6 @@ class UploadPipelinePolicy:
     needs_kb: bool
 
 
-async def _org_default_prompt_enabled(db, org_id: str) -> bool:
-    org = await db.organizations.find_one({"_id": ObjectId(org_id)}, {"default_prompt_enabled": 1})
-    if org is None:
-        return True
-    return bool(org.get("default_prompt_enabled", True))
-
-
 async def _any_matching_kb(db, org_id: str, tag_ids: list[str]) -> bool:
     if not tag_ids:
         return False
@@ -100,30 +93,27 @@ async def resolve_upload_pipeline_policy(
         return store[key]
 
     db = ad.common.get_async_db(analytiq_client)
-    default_enabled = await _org_default_prompt_enabled(db, org_id)
     kb_match = await _any_matching_kb(db, org_id, tag_ids)
     tagged_prompts = await _any_tagged_prompt_exists(db, tag_ids)
 
     if not ocr_sup:
         policy = UploadPipelinePolicy(
             needs_ocr=False,
-            needs_llm=default_enabled or tagged_prompts,
+            needs_llm=tagged_prompts,
             needs_kb=kb_match,
         )
         store[key] = policy
         return policy
 
     needs_ocr = False
-    if default_enabled:
-        needs_ocr = True
-    elif kb_match:
+    if kb_match:
         needs_ocr = True
     elif await _any_tagged_prompt_needs_ocr_text(db, tag_ids):
         needs_ocr = True
 
     policy = UploadPipelinePolicy(
         needs_ocr=needs_ocr,
-        needs_llm=default_enabled or tagged_prompts,
+        needs_llm=tagged_prompts,
         needs_kb=kb_match,
     )
     store[key] = policy

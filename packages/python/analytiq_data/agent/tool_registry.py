@@ -107,7 +107,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_extraction_result",
-            "description": "Get the current extraction result for the document for a prompt (or default).",
+            "description": "Get the current extraction result for the document for a prompt (the last one run, or prompt_revid).",
             "parameters": {
                 "type": "object",
                 "properties": {"prompt_revid": {"type": "string", "description": "Prompt revision ID (optional)"}},

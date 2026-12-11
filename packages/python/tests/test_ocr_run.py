@@ -7,7 +7,7 @@ from datetime import datetime, UTC
 from unittest.mock import patch
 
 import analytiq_data as ad
-from tests.conftest_utils import client, get_auth_headers, TEST_ORG_ID
+from tests.conftest_utils import client, create_tagged_prompt, get_auth_headers, TEST_ORG_ID
 from tests.conftest_llm import (
     mock_run_textract,
     mock_litellm_acreate_file_with_retry,
@@ -19,10 +19,10 @@ _PDF_BYTES = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 _PDF_B64 = f"data:application/pdf;base64,{base64.b64encode(_PDF_BYTES).decode()}"
 
 
-def _upload_pdf(name="test.pdf"):
+def _upload_pdf(name="test.pdf", tag_ids=None):
     resp = client.post(
         f"/v0/orgs/{TEST_ORG_ID}/documents",
-        json={"documents": [{"name": name, "content": _PDF_B64, "tag_ids": []}]},
+        json={"documents": [{"name": name, "content": _PDF_B64, "tag_ids": tag_ids or []}]},
         headers=get_auth_headers(),
     )
     assert resp.status_code == 200, f"Upload failed: {resp.text}"
@@ -217,7 +217,8 @@ async def test_run_ocr_pipeline_no_llm_when_ocr_only(test_db, mock_auth, setup_t
 
 @pytest.mark.asyncio
 async def test_run_ocr_force_propagates_to_llm(test_db, mock_auth, setup_test_models):
-    doc_id = _upload_pdf()
+    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
+    doc_id = _upload_pdf(tag_ids=[tag_id])
 
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db()
@@ -239,7 +240,7 @@ async def test_run_ocr_force_propagates_to_llm(test_db, mock_auth, setup_test_mo
             await ad.msg_handlers.process_llm_msg(analytiq_client, m)
 
         # Verify cache is populated
-        cached = await ad.llm.get_llm_result(analytiq_client, doc_id, prompt_revid="default")
+        cached = await ad.llm.get_llm_result(analytiq_client, doc_id, prompt_revid=prompt_revid)
         assert cached is not None, "LLM cache should be populated after initial run"
 
         await db["queues.llm"].delete_many({})

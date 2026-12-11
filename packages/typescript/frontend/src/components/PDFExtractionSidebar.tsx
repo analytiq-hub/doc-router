@@ -21,7 +21,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api';
-import type { Organization } from '@docrouter/sdk';
 import type { Prompt } from '@docrouter/sdk';
 import { useOCRBlocks } from '@/hooks/useOCRBlocks';
 import type { GetLLMResultResponse } from '@docrouter/sdk';
@@ -64,7 +63,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
   const { loadOCRBlocks, findBlocksWithContext } = useOCRBlocks();
   const [matchingPrompts, setMatchingPrompts] = useState<Prompt[]>([]);
   const [runningPrompts, setRunningPrompts] = useState<Set<string>>(new Set());
-  const [expandedPrompt, setExpandedPrompt] = useState<string>('default');
+  const [expandedPrompt, setExpandedPrompt] = useState<string>('');
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [editMode, setEditMode] = useState<boolean>(false);
   const [resultNodeOverrides, setResultNodeOverrides] = useState<Map<string, boolean>>(new Map());
@@ -77,7 +76,6 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
   const extractionFindCycleRef = useRef<{ sig: string; index: number } | null>(null);
 
   const [documentName, setDocumentName] = useState<string | null>(null);
-  const [organization, setOrganization] = useState<Organization | null>(null);
 
   const [runInfoOpen, setRunInfoOpen] = useState(false);
   const [runInfoPromptId, setRunInfoPromptId] = useState<string | null>(null);
@@ -92,11 +90,8 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
   }, [id]);
 
   const promptResultIds = useMemo(
-    () => [
-      ...(organization?.default_prompt_enabled === false ? [] : ['default']),
-      ...matchingPrompts.map((prompt) => prompt.prompt_revid),
-    ],
-    [matchingPrompts, organization?.default_prompt_enabled],
+    () => matchingPrompts.map((prompt) => prompt.prompt_revid),
+    [matchingPrompts],
   );
   const isDocumentProcessing =
     documentState === 'ocr_processing' || documentState === 'llm_processing';
@@ -118,13 +113,6 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
       let fetchedName: string | null = null;
 
       try {
-        try {
-          const orgResponse = await docRouterAccountApi.getOrganization(organizationId);
-          setOrganization(orgResponse);
-        } catch (error) {
-          console.error('Error fetching organization metadata:', error);
-        }
-
         try {
           const docResponse = await docRouterOrgApi.getDocument({
             documentId: id,
@@ -150,8 +138,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
 
   // Poll document state when processing
   useEffect(() => {
-    const defaultPromptEnabled = organization ? organization.default_prompt_enabled !== false : true;
-    if (!defaultPromptEnabled || !documentState || (documentState !== 'ocr_processing' && documentState !== 'llm_processing')) {
+    if (!documentState || (documentState !== 'ocr_processing' && documentState !== 'llm_processing')) {
       return;
     }
     const pollInterval = setInterval(async () => {
@@ -163,7 +150,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
       }
     }, 2000);
     return () => clearInterval(pollInterval);
-  }, [documentState, id, docRouterOrgApi, organization]);
+  }, [documentState, id, docRouterOrgApi]);
 
   useEffect(() => {
     if (documentName) {
@@ -888,14 +875,9 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
 
       // Get prompt name for filename
       let promptName = 'unknown_prompt';
-      if (promptId === 'default') {
-        promptName = 'document_summary';
-      } else {
-        // Find the prompt in matchingPrompts
-        const prompt = matchingPrompts.find(p => p.prompt_revid === promptId);
-        if (prompt) {
-          promptName = prompt.name.toLowerCase().replace(/\s+/g, '_');
-        }
+      const prompt = matchingPrompts.find(p => p.prompt_revid === promptId);
+      if (prompt) {
+        promptName = prompt.name.toLowerCase().replace(/\s+/g, '_');
       }
 
       // Create the download data
@@ -933,14 +915,9 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
       if (localResult) {
         // Get prompt name for filename
         let promptName = 'unknown_prompt';
-        if (promptId === 'default') {
-          promptName = 'document_summary';
-        } else {
-          // Find the prompt in matchingPrompts
-          const prompt = matchingPrompts.find(p => p.prompt_revid === promptId);
-          if (prompt) {
-            promptName = prompt.name.toLowerCase().replace(/\s+/g, '_');
-          }
+        const prompt = matchingPrompts.find(p => p.prompt_revid === promptId);
+        if (prompt) {
+          promptName = prompt.name.toLowerCase().replace(/\s+/g, '_');
         }
 
         const downloadData = {
@@ -988,8 +965,6 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
     : null;
   const tableColumns = tableRows ? [...new Set(tableRows.flatMap((row) => Object.keys(row)))] : [];
 
-  const defaultPromptEnabledForRender = organization?.default_prompt_enabled !== false;
-
   return (
     <div className="flex h-full w-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border pb-2">
@@ -1014,32 +989,6 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
       </div>
 
       <div className="@container min-h-0 flex-1 overflow-auto overscroll-y-contain">
-        {defaultPromptEnabledForRender ? (
-          <ExtractionPromptRow
-            ariaLabel={llmResults.default?.prompt_display_name ?? 'Document Summary'}
-            title={llmResults.default?.prompt_display_name ?? 'Document Summary'}
-            versionLabel={
-              llmResults.default?.prompt_version !== undefined
-                ? `v${llmResults.default.prompt_version}`
-                : undefined
-            }
-            open={expandedPrompt === 'default'}
-            preview={collapsedPreview('default').text}
-            previewFailed={collapsedPreview('default').failed}
-            running={runningPrompts.has('default')}
-            loading={promptResultState.default?.pending}
-            failed={promptResultState.default?.failed}
-            isVerified={llmResults.default?.is_verified}
-            isEdited={llmResults.default?.is_edited}
-            bodyId={`${listBaseId}-default`}
-            onToggle={() => void handlePromptChange('default')}
-            actions={promptRowActions('default')}
-            headerActions={expandToggle('default')}
-          >
-            {renderPromptResults('default')}
-          </ExtractionPromptRow>
-        ) : null}
-
         {matchingPrompts.length === 0 ? (
           <p className="py-3 text-sm text-muted-foreground">
             No tagged prompts match this document. Add prompts whose tags overlap this document&apos;s tags
@@ -1198,19 +1147,8 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
                   ((runMeta.match_values && Object.keys(runMeta.match_values).length > 0) ||
                     (!!runMeta.match_document_ids && runMeta.match_document_ids.length > 0));
                 const promptUsedText = runMeta?.prompt?.trim();
-                // The backend prompt editor route expects `promptRevId` to be a Mongo ObjectId.
-                // Our "default" prompt is synthetic and uses `prompt_revid="default"`, so
-                // linking to `/prompts/default` would fail. Route to the prompts list instead.
-                const promptEditHref =
-                  runInfoResult.prompt_revid === 'default'
-                    ? `/orgs/${organizationId}/prompts`
-                    : `/orgs/${organizationId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`;
-                const promptLinkLabel =
-                  runInfoResult.prompt_revid === 'default'
-                    ? 'Document Summary'
-                    : runInfoResult.prompt_revid;
-                const showDisplayNamePrefix =
-                  !!runInfoResult.prompt_display_name && runInfoResult.prompt_revid !== 'default';
+                const promptEditHref = `/orgs/${organizationId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`;
+                const promptLinkLabel = runInfoResult.prompt_revid;
                 return (
                   <div className="flex min-h-0 flex-1 flex-col gap-4">
                     <div className="min-h-0 shrink overflow-y-auto [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-track]:bg-transparent">
@@ -1218,9 +1156,6 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
                     <div>
                       <label className="mb-1 block text-sm font-semibold text-gray-700">Prompt</label>
                       <div className="break-words rounded border bg-gray-50 p-2 text-sm text-gray-900">
-                        {showDisplayNamePrefix ? (
-                          <span className="text-gray-800">{runInfoResult.prompt_display_name} · </span>
-                        ) : null}
                         <a
                           href={promptEditHref}
                           target="_blank"

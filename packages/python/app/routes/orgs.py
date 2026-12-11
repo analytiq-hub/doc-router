@@ -70,7 +70,6 @@ class OrganizationCreate(BaseModel):
     name: str
     #: Omitted: ``individual``, or ``enterprise`` in AWS Marketplace mode (DEPLOYMENT_MODE).
     type: OrganizationType | None = None
-    default_prompt_enabled: bool = True
     #: When True, org users see ported / experimental flow credential kinds and related UI.
     experimental_features: bool = False
     flow_log_level: FlowLogLevel = "ERROR"
@@ -81,7 +80,6 @@ class OrganizationUpdate(BaseModel):
     #: Omitted: the type does not change.
     type: OrganizationType | None = None
     members: List[OrganizationMember] | None = None
-    default_prompt_enabled: Optional[bool] = None
     experimental_features: Optional[bool] = None
     flow_log_level: Optional[FlowLogLevel] = None
     ocr_config: Optional[dict[str, Any]] = None
@@ -100,7 +98,6 @@ class Organization(BaseModel):
     name: str
     members: List[OrganizationMember]
     type: OrganizationType = "individual"
-    default_prompt_enabled: bool = True
     experimental_features: bool = False
     flow_log_level: FlowLogLevel = "ERROR"
     ocr_config: OrgOcrConfig
@@ -131,7 +128,6 @@ def _organization_api_payload(org: dict[str, Any], ocr_catalog: OrganizationOcrC
         "name": org["name"],
         "members": members_for_api(org.get("members") or []),
         "type": org.get("type", "individual"),
-        "default_prompt_enabled": org.get("default_prompt_enabled", True),
         "experimental_features": org.get("experimental_features", False),
         "flow_log_level": ad.flows.normalize_flow_log_level(org.get("flow_log_level")),
         "ocr_config": merge_org_ocr_config(org.get("ocr_config")),
@@ -322,7 +318,6 @@ async def create_organization(
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(current_user.user_id, permission_group_ids=[BUILTIN_ADMIN])],
         "type": org_type,
-        "default_prompt_enabled": organization.default_prompt_enabled,
         "experimental_features": organization.experimental_features,
         "flow_log_level": organization.flow_log_level,
         "created_at": datetime.now(UTC),
@@ -405,8 +400,6 @@ async def update_organization(
             )
         update_data["members"] = member_docs
 
-    if organization_update.default_prompt_enabled is not None:
-        update_data["default_prompt_enabled"] = organization_update.default_prompt_enabled
 
     if organization_update.experimental_features is not None:
         update_data["experimental_features"] = organization_update.experimental_features

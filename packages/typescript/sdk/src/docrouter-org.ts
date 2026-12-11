@@ -432,12 +432,9 @@ export class DocRouterOrg {
   }
 
   async getLLMResult(params: GetLLMResultParams): Promise<GetLLMResultResponse> {
-    const { documentId, promptId, promptRevIdFallback, fallback } = params;
-    let { promptRevId } = params;
-    // Preserve historical behavior (and match the Python SDK): with no prompt selector,
-    // target the virtual default prompt so the server does not reject the request.
+    const { documentId, promptId, promptRevId, promptRevIdFallback, fallback } = params;
     if (promptId === undefined && promptRevId === undefined) {
-      promptRevId = 'default';
+      throw new Error('getLLMResult needs promptId or promptRevId');
     }
     return this.http.get<GetLLMResultResponse>(
       `/v0/orgs/${this.organizationId}/llm/result/${documentId}`,

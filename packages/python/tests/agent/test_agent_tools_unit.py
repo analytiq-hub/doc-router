@@ -230,7 +230,12 @@ async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
     ocr_res = await get_ocr_text(context, {})
     assert ocr_res["text"] == "OCR TEXT"
 
-    run_res = await run_extraction(context, {})
+    # No prompt selected yet: the tools ask for one (there is no default prompt).
+    assert "error" in await run_extraction(context, {})
+    assert "error" in await get_extraction_result(context, {})
+
+    prompt_revid = "507f1f77bcf86cd799439022"
+    run_res = await run_extraction(context, {"prompt_revid": prompt_revid})
     assert run_res["extraction"]["extracted"] is True
     assert context["working_state"]["extraction"] == {"extracted": True}
 
@@ -239,7 +244,8 @@ async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
 
     # update_extraction_field updates nested field and persists via update_llm_result.
     context2 = _ctx(organization_id=org_id, analytiq_client=analytiq_client, document_id=document_id)
-    # Ensure working_state.prompt_revid is unset so tool uses "default"
+    assert "error" in await update_extraction_field(context2, {"path": "a.b", "value": 2})
+    context2["working_state"]["prompt_revid"] = prompt_revid
     await update_extraction_field(context2, {"path": "a.b", "value": 2})
     assert context2["working_state"]["extraction"]["a"]["b"] == 2
 

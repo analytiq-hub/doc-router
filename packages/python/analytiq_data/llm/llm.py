@@ -969,7 +969,7 @@ async def notify_llm_completed_docrouter_event(
 async def run_llm(
     analytiq_client,
     document_id: str,
-    prompt_revid: str = "default",
+    prompt_revid: str,
     llm_model: str = None,
     force: bool = False,
     *,
@@ -996,10 +996,8 @@ async def run_llm(
     if is_case_run and not ordered_documents:
         raise ValueError("case_persist requires ordered_documents")
 
-    # Normalize invalid prompt_revid (e.g. non-ObjectId from agent) to avoid ObjectId errors downstream
-    if prompt_revid != "default" and not ad.common.is_valid_object_id(prompt_revid):
-        logger.info(f"prompt_revid {prompt_revid!r} is not a valid ObjectId, using default prompt")
-        prompt_revid = "default"
+    if not ad.common.is_valid_object_id(prompt_revid):
+        raise ValueError(f"Invalid prompt revision ID: {prompt_revid!r}")
 
     # Check for existing result unless force is True (document runs only)
     if not is_case_run:
@@ -1093,10 +1091,7 @@ async def run_llm(
     
     # Most but not all models support response_format
     # See https://platform.openai.com/docs/guides/structured-outputs?format=without-parse
-    if prompt_revid == "default":
-        # Use a default response format
-        response_format = {"type": "json_object"}
-    elif litellm.supports_response_schema(model=llm_model):
+    if litellm.supports_response_schema(model=llm_model):
         # Get the prompt response format, if any
         response_format = await ad.common.get_prompt_response_format(analytiq_client, prompt_revid)
         logger.info(f"{document_id}/{prompt_revid}: Response format: {response_format}")
@@ -1352,33 +1347,32 @@ async def run_llm(
             f"LLM response was not valid JSON (provider={llm_provider}, model={llm_model}): {e}"
         ) from e
 
-    # If this is not the default prompt, reorder the response to match schema
-    if prompt_revid != "default":
-        # Get the prompt response format
-        response_format = await ad.common.get_prompt_response_format(analytiq_client, prompt_revid)
-        if response_format and response_format.get("type") == "json_schema":
-            schema = response_format["json_schema"]["schema"]
-            # Get ordered properties from schema
-            ordered_properties = list(schema.get("properties", {}).keys())
-            
-            #logger.info(f"Ordered properties: {ordered_properties}")
+    # Reorder the response to match the schema
+    # Get the prompt response format
+    response_format = await ad.common.get_prompt_response_format(analytiq_client, prompt_revid)
+    if response_format and response_format.get("type") == "json_schema":
+        schema = response_format["json_schema"]["schema"]
+        # Get ordered properties from schema
+        ordered_properties = list(schema.get("properties", {}).keys())
+        
+        #logger.info(f"Ordered properties: {ordered_properties}")
 
-            # Create new ordered dictionary based on schema property order
-            ordered_resp = OrderedDict()
-            for key in ordered_properties:
-                if key in resp_dict:
-                    ordered_resp[key] = resp_dict[key]
+        # Create new ordered dictionary based on schema property order
+        ordered_resp = OrderedDict()
+        for key in ordered_properties:
+            if key in resp_dict:
+                ordered_resp[key] = resp_dict[key]
 
-            #logger.info(f"Ordered response: {ordered_resp}")
-            
-            # Add any remaining keys that might not be in schema
-            for key in resp_dict:
-                if key not in ordered_resp:
-                    ordered_resp[key] = resp_dict[key]
-                    
-            resp_dict = dict(ordered_resp)  # Convert back to regular dict
+        #logger.info(f"Ordered response: {ordered_resp}")
+        
+        # Add any remaining keys that might not be in schema
+        for key in resp_dict:
+            if key not in ordered_resp:
+                ordered_resp[key] = resp_dict[key]
+                
+        resp_dict = dict(ordered_resp)  # Convert back to regular dict
 
-            #logger.info(f"Reordered response: {resp_dict}")
+        #logger.info(f"Reordered response: {resp_dict}")
 
     # 10. Save the new result
     run_payload: dict[str, object] = {"prompt": prompt_used_text}
@@ -1416,8 +1410,8 @@ async def run_llm(
             run=run_payload,
         )
 
-    # Optional per-org webhook: per-prompt completion (non-default prompts only)
-    if not is_case_run and prompt_revid != "default":
+    # Optional per-org webhook: per-prompt completion
+    if not is_case_run:
         try:
             prompt_id, prompt_version = await get_prompt_info_from_rev_id(analytiq_client, prompt_revid)
             await ad.webhooks.enqueue_event(
@@ -1525,10 +1519,6 @@ async def get_prompt_info_from_rev_id(analytiq_client, prompt_revid: str) -> tup
     Returns:
         tuple[str, int]: (prompt_id, prompt_version)
     """
-    # Special case for the default prompt
-    if prompt_revid == "default":
-        return "default", 1
-    
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     

@@ -29,9 +29,6 @@ async def get_llm_model(analytiq_client, prompt_revid: str) -> dict:
 
     default_model = "gpt-4o-mini"
 
-    if prompt_revid == "default":
-        return default_model
-
     prompt = await collection.find_one({"_id": ObjectId(prompt_revid)})
     if prompt is None:
         logger.info(f"Prompt {prompt_revid} not found, falling back to default model {default_model}")

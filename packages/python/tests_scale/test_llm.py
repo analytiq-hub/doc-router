@@ -6,7 +6,7 @@ import base64
 import asyncio
 from datetime import datetime, UTC
 from bson import ObjectId
-from tests.conftest_utils import client, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
 from tests.conftest_llm import WorkerAppliance, MockLLMResponse
 import analytiq_data as ad
 import logging
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.mark.asyncio
-async def test_textract_and_llm_default_pipeline(test_db, mock_auth, setup_test_models):
+async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
     """Test the document Textract pipeline using WorkerAppliance"""
 
     # Create a test PDF document
@@ -25,13 +25,14 @@ async def test_textract_and_llm_default_pipeline(test_db, mock_auth, setup_test_
         "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}"
     }
 
-    # Upload document without tags, schema, or prompts
+    # Upload the document with the tag of a prompt (no schema)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
     upload_data = {
         "documents": [{
             "name": test_pdf["name"],
             "content": test_pdf["content"],
             "metadata": {"test_source": "textract_pipeline_test"},
-            "tag_ids": []  # No tags
+            "tag_ids": [tag_id]
         }]
     }
 
@@ -153,16 +154,16 @@ async def test_textract_and_llm_default_pipeline(test_db, mock_auth, setup_test_
 
         assert llm_completed, f"LLM processing did not complete within 30 seconds. Final state: {final_doc_data.get('state', 'unknown')}"
 
-        # Check if LLM default prompt has run and retrieve the result
+        # Check that the tagged prompt has run and retrieve the result
         try:
             llm_result_resp = client.get(
                 f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
-                params={"prompt_revid": "default"},
+                params={"prompt_revid": prompt_revid},
                 headers=get_auth_headers()
             )
 
             if llm_result_resp.status_code == 200:
-                logger.info("LLM default prompt has completed")
+                logger.info("LLM prompt has completed")
                 llm_result_data = llm_result_resp.json()
                 logger.info(f"LLM result: {llm_result_data}")
 
@@ -181,7 +182,7 @@ async def test_textract_and_llm_default_pipeline(test_db, mock_auth, setup_test_
                     logger.info(f"LLM extracted data: {extracted_data}")
 
             elif llm_result_resp.status_code == 404:
-                logger.info("LLM default prompt has not run yet or no result available")
+                logger.info("LLM prompt has not run yet or no result available")
             else:
                 logger.warning(f"Unexpected response getting LLM result: {llm_result_resp.status_code}: {llm_result_resp.text}")
 

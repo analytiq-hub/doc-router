@@ -145,10 +145,6 @@ async def test_bulk_analyze_ocr_api(test_db, mock_auth, setup_test_models):
 @pytest.mark.asyncio
 async def test_upload_policy_skips_ocr_for_flow_only(test_db, mock_auth, setup_test_models):
     analytiq_client = ad.common.get_analytiq_client()
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": False}},
-    )
     policy = await resolve_upload_pipeline_policy(
         analytiq_client,
         TEST_ORG_ID,
@@ -162,30 +158,9 @@ async def test_upload_policy_skips_ocr_for_flow_only(test_db, mock_auth, setup_t
 
 
 @pytest.mark.asyncio
-async def test_upload_policy_needs_ocr_for_default_prompt(test_db, mock_auth, setup_test_models):
-    analytiq_client = ad.common.get_analytiq_client()
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": True}},
-    )
-    policy = await resolve_upload_pipeline_policy(
-        analytiq_client,
-        TEST_ORG_ID,
-        [],
-        "doc.pdf",
-        cache={},
-    )
-    assert policy.needs_ocr is True
-
-
-@pytest.mark.asyncio
 async def test_upload_policy_needs_ocr_for_kb_tags(test_db, mock_auth, setup_test_models):
     analytiq_client = ad.common.get_analytiq_client()
     tag_id = str(ObjectId())
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": False}},
-    )
     await test_db.knowledge_bases.insert_one({
         "_id": ObjectId(),
         "organization_id": TEST_ORG_ID,

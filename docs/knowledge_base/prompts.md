@@ -639,8 +639,7 @@ The other lookup modes remain available:
 - `?prompt_revid=<revid>&prompt_revid_fallback=true` — latest result for the prompt
   behind that revision (equivalent to `prompt_id` but requires a valid revision ID as input).
 
-**Either `prompt_id` or `prompt_revid` is required** — there is no default. To
-retrieve the virtual default prompt result, pass `?prompt_revid=default`.
+**Either `prompt_id` or `prompt_revid` is required** — there is no default prompt.
 
 ---
 

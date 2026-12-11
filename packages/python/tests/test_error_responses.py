@@ -17,7 +17,11 @@ pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 async def test_malformed_id_is_400(test_db, mock_auth):
     c = TestClient(app)
     # What the SDK's llm.test.ts does: run an LLM on a document ID that is not an ObjectId.
-    r = c.post(f"/v0/orgs/{TEST_ORG_ID}/llm/run/nonexistent", headers=get_auth_headers())
+    r = c.post(
+        f"/v0/orgs/{TEST_ORG_ID}/llm/run/nonexistent",
+        params={"prompt_revid": "6579a94b1f1d8f5a8e9c0999"},
+        headers=get_auth_headers(),
+    )
     assert r.status_code == 400, r.text
     assert "Invalid ID" in r.json()["detail"]
 

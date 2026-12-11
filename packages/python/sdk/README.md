@@ -71,9 +71,9 @@ document_id = "document_id_here"
 ocr_text = client.ocr.get_text(organization_id, document_id)
 print(f"OCR Text: {ocr_text[:100]}...")
 
-# Run LLM analysis
-prompt_id = "default"
-result = client.llm.run(organization_id, document_id, prompt_id)
+# Run LLM analysis with one of your prompts (its revision ID, from client.prompts.list)
+prompt_revid = "prompt_revision_id_here"
+result = client.llm.run(organization_id, document_id, prompt_revid)
 print(f"LLM Analysis status: {result.status}")
 
 # Working with schemas
@@ -130,22 +130,22 @@ print(f"Number of pages: {metadata.n_pages}")
 models = client.llm.list_models()
 
 # Run LLM analysis
-result = client.llm.run(organization_id, document_id, prompt_id="default", force=False)
+result = client.llm.run(organization_id, document_id, prompt_revid=prompt_revid, force=False)
 
 # Get LLM result
-llm_result = client.llm.get_result(organization_id=organization_id, document_id=document_id, prompt_revid="default")
+llm_result = client.llm.get_result(organization_id=organization_id, document_id=document_id, prompt_revid=prompt_revid)
 
 # Update LLM result
 updated_result = client.llm.update_result(
     organization_id, 
     document_id,
     updated_llm_result={"key": "value"},
-    prompt_id="default",
+    prompt_revid=prompt_revid,
     is_verified=True
 )
 
 # Delete LLM result
-client.llm.delete_result(organization_id, document_id, prompt_id="default")
+client.llm.delete_result(organization_id, document_id, prompt_revid=prompt_revid)
 ```
 
 ### Schemas API

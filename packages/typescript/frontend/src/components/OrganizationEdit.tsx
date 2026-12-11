@@ -91,7 +91,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
   const [name, setName] = useState('')
   const [type, setType] = useState<OrganizationType>('individual')
   const [members, setMembers] = useState<OrganizationMember[]>([])
-  const [defaultPromptEnabled, setDefaultPromptEnabled] = useState<boolean>(true)
   const [experimentalFeatures, setExperimentalFeatures] = useState<boolean>(false)
   const [flowLogLevel, setFlowLogLevel] = useState<FlowLogLevel>('ERROR')
   const [allUsers, setAllUsers] = useState<User[]>([])
@@ -99,7 +98,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
   const [originalName, setOriginalName] = useState('')
   const [originalType, setOriginalType] = useState<OrganizationType>('individual')
   const [originalMembers, setOriginalMembers] = useState<OrganizationMember[]>([])
-  const [originalDefaultPromptEnabled, setOriginalDefaultPromptEnabled] = useState<boolean>(true)
   const [originalExperimentalFeatures, setOriginalExperimentalFeatures] = useState<boolean>(false)
   const [originalFlowLogLevel, setOriginalFlowLogLevel] = useState<FlowLogLevel>('ERROR')
   const [ocrConfig, setOcrConfig] = useState<OrgOcrConfig | null>(null)
@@ -139,22 +137,12 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
       setName(organization.name);
       setType(organization.type);
       setMembers(organization.members.map((m) => normalizeOrgMember(m)));
-      setDefaultPromptEnabled(
-        organization.default_prompt_enabled !== undefined
-          ? organization.default_prompt_enabled
-          : true
-      );
       setExperimentalFeatures(organization.experimental_features === true);
       setFlowLogLevel(organization.flow_log_level ?? 'ERROR');
       // Store original values
       setOriginalName(organization.name);
       setOriginalType(organization.type);
       setOriginalMembers(organization.members.map((m) => normalizeOrgMember(m)));
-      setOriginalDefaultPromptEnabled(
-        organization.default_prompt_enabled !== undefined
-          ? organization.default_prompt_enabled
-          : true
-      );
       setOriginalExperimentalFeatures(organization.experimental_features === true);
       setOriginalFlowLogLevel(organization.flow_log_level ?? 'ERROR');
 
@@ -273,7 +261,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
           : {
               name,
               type,
-              default_prompt_enabled: defaultPromptEnabled,
               experimental_features: experimentalFeatures,
               flow_log_level: flowLogLevel,
             };
@@ -290,7 +277,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
       } else {
         setOriginalName(name);
         setOriginalType(type);
-        setOriginalDefaultPromptEnabled(defaultPromptEnabled);
         setOriginalExperimentalFeatures(experimentalFeatures);
         setOriginalFlowLogLevel(flowLogLevel);
       }
@@ -584,7 +570,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
     if (section === 'general') {
       if (name !== originalName) return true;
       if (type !== originalType) return true;
-      if (defaultPromptEnabled !== originalDefaultPromptEnabled) return true;
       if (experimentalFeatures !== originalExperimentalFeatures) return true;
       if (flowLogLevel !== originalFlowLogLevel) return true;
       return false;
@@ -693,23 +678,6 @@ const OrganizationEdit: React.FC<OrganizationEditProps> = ({ organizationId, sec
                     </option>
                   )}
                 </select>
-              </div>
-
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="default-prompt-enabled"
-                  className="mt-0.5"
-                  checked={defaultPromptEnabled}
-                  onCheckedChange={(checked) => setDefaultPromptEnabled(checked === true)}
-                />
-                <div>
-                  <label htmlFor="default-prompt-enabled" className="block text-sm font-medium text-gray-700">
-                    Enable default prompt
-                  </label>
-                  <p className="text-sm text-gray-500">
-                    When enabled, the default prompt will run automatically for documents in this organization.
-                  </p>
-                </div>
               </div>
 
               <div className="flex items-start gap-2">

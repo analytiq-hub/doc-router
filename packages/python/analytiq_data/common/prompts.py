@@ -57,55 +57,6 @@ async def get_prompt_name(analytiq_client, prompt_id: str) -> str:
         raise ValueError(f"Prompt {prompt_id} not found")
     return elem["name"]
 
-async def get_default_prompt_content(analytiq_client) -> str:
-    """
-    Get the default prompt content
-
-    Args:
-        analytiq_client: AnalytiqClient
-            The analytiq client
-
-    Returns:
-        str
-            Prompt content
-    """
-    prompt = f"""Extract the document type, company name and address from the following text. 
-    Return the result in JSON format with the following fields:
-    - document_type: The type of document (e.g. "invoice", "purchase_order", "statement", "resume")
-    - document_date: The date of the document, if not present, return ""
-    - summary: A one line summary or description of the document.
-    
-    Examples:
-    Input: "INVOICE ABC Corp. 123 Business St, New York, NY 10001 Invoice #12345"
-    Output: {{
-        "document_type": "invoice",
-        "document_date": "",
-        "summary": "Invoice for ABC Corp."
-    }}
-    
-    Input: "Purchase Order XYZ Industries 456 Industrial Ave, Chicago, IL 60601, dated 2021-01-01"
-    Output: {{
-        "document_type": "purchase_order",
-        "document_date": "2021-01-01",
-        "summary": "Purchase Order for XYZ Industries"
-    }}
-    
-    Input: "Statement of Account Global Trading Co. 789 Commerce Rd, Los Angeles, CA 90001"
-    Output: {{
-        "document_type": "statement",
-        "document_date": "",
-        "summary": "Statement of Account for Global Trading Co."
-    }}
-
-    Input: "Resume of John Doe, 123 Main St, Anytown, USA, 12345"
-    Output: {{
-        "document_type": "resume",
-        "document_date": "",
-        "summary": "Resume of John Doe"
-    }}
-    """
-    return prompt
-
 async def get_prompt_content(analytiq_client, prompt_id: str) -> str:
     """
     Get raw prompt revision content by its ID.
@@ -113,10 +64,6 @@ async def get_prompt_content(analytiq_client, prompt_id: str) -> str:
     Does not include knowledge-base system_prompt text; use
     ``get_prompt_kb_system_prompt`` when callers need KB guidance.
     """
-    # Special case for the default prompt
-    if prompt_id == "default":
-        return await get_default_prompt_content(analytiq_client)
-
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     collection = db["prompt_revisions"]
@@ -146,8 +93,6 @@ async def get_prompt_kb_system_prompt(analytiq_client, prompt_id: str) -> str:
     Callers that want KB guidance in instructions should combine this with
     ``get_prompt_content`` explicitly (e.g. prepend with a blank line separator).
     """
-    if prompt_id == "default":
-        return ""
     kb_id = await get_prompt_kb_id(analytiq_client, prompt_id)
     if not kb_id:
         return ""
@@ -211,10 +156,6 @@ async def get_prompt_kb_id(analytiq_client, prompt_id: str) -> Optional[str]:
     Returns:
         Optional[str]: KB ID if prompt has one, None otherwise
     """
-    # Special case for default prompt
-    if prompt_id == "default":
-        return None
-    
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     collection = db["prompt_revisions"]
@@ -261,11 +202,6 @@ async def get_prompt_revision_ids_by_tag_ids(analytiq_client, tag_ids: list[str]
 
 async def get_prompt_group_config(analytiq_client, prompt_revid: str) -> Dict[str, Any]:
     """Get ``include`` settings for LLM context building for a prompt revision."""
-    if prompt_revid == "default":
-        return {
-            "include": {"ocr_text": True, "metadata_keys": [], "pdf": True},
-        }
-
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     collection = db["prompt_revisions"]

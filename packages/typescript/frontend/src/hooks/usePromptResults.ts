@@ -60,7 +60,7 @@ export function usePromptResults({
           return await api.getLLMResult({
             documentId,
             promptRevId,
-            promptRevIdFallback: promptRevId !== 'default',
+            promptRevIdFallback: true,
           });
         } catch (error) {
           if (isNotFound(error)) return null;
@@ -105,7 +105,7 @@ export function usePromptResults({
   );
 
   const fetchResult = useCallback(
-    (promptRevId: string, fallback = promptRevId !== 'default') =>
+    (promptRevId: string, fallback = true) =>
       queryClient.fetchQuery({
         queryKey: promptResultKey(organizationId, documentId, promptRevId),
         queryFn: async () => {

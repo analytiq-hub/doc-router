@@ -3812,6 +3812,35 @@ class RestrictAccountTokensToSysadminsMigration(Migration):
         return True
 
 
+
+class RemoveDefaultPrompt(Migration):
+    """The built-in default prompt (``prompt_revid="default"``, shown as "Document Summary") was
+    removed. Delete its stored results and the organizations' ``default_prompt_enabled`` flag.
+    Not reversible: the deleted results cannot be recreated."""
+
+    def __init__(self):
+        super().__init__(description="Remove the default prompt: its LLM results and default_prompt_enabled")
+
+    async def up(self, db) -> bool:
+        try:
+            runs = await db.llm_runs.delete_many({"prompt_revid": "default"})
+            orgs = await db.organizations.update_many(
+                {"default_prompt_enabled": {"$exists": True}},
+                {"$unset": {"default_prompt_enabled": ""}},
+            )
+            logger.info(
+                f"Removed the default prompt: {runs.deleted_count} LLM results deleted, "
+                f"default_prompt_enabled unset on {orgs.modified_count} organizations"
+            )
+            return True
+        except Exception as e:
+            logger.error(f"Migration failed: {e}")
+            return False
+
+    async def down(self, db) -> bool:
+        return True  # the deleted results cannot be restored
+
+
 MIGRATIONS = [
     OcrKeyMigration(),
     LlmResultFieldsMigration(),
@@ -3864,6 +3893,7 @@ MIGRATIONS = [
     UnsetLegacyMemberRoleMigration(),
     MigrateCaseServerIdsMigration(),
     RestrictAccountTokensToSysadminsMigration(),
+    RemoveDefaultPrompt(),
     # Add more migrations here
 ]
 

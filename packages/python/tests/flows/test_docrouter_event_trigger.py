@@ -614,7 +614,7 @@ async def test_run_llm_skips_dispatch_on_cache_hit(test_db, mock_auth, monkeypat
     result = await ad.llm.run_llm(
         aq_client,
         document_id=document_id,
-        prompt_revid="default",
+        prompt_revid=str(ObjectId()),
         force=False,
     )
     assert result == {"cached": True}

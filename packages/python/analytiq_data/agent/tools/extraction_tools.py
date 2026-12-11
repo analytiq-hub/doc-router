@@ -47,7 +47,7 @@ async def get_ocr_text(context: dict, params: dict) -> dict[str, Any]:
 async def run_extraction(context: dict, params: dict) -> dict[str, Any]:
     """
     Runs LLM extraction on the current document with the given prompt_revid.
-    If prompt_revid is omitted, uses the most recent prompt from working state (or default).
+    If prompt_revid is omitted, uses the most recent prompt from working state .
     Updates working_state.prompt_revid and working_state.extraction.
     """
     document_id = context.get("document_id")
@@ -56,7 +56,9 @@ async def run_extraction(context: dict, params: dict) -> dict[str, Any]:
     prompt_revid = params.get("prompt_revid")
     working_state = _get_working_state(context)
     if not prompt_revid:
-        prompt_revid = working_state.get("prompt_revid") or "default"
+        prompt_revid = working_state.get("prompt_revid")
+    if not prompt_revid:
+        return {"error": "No prompt selected: pass prompt_revid (see the prompts available for this document)"}
     try:
         result = await ad.llm.run_llm(
             context["analytiq_client"],
@@ -75,13 +77,15 @@ async def run_extraction(context: dict, params: dict) -> dict[str, Any]:
 async def get_extraction_result(context: dict, params: dict) -> dict[str, Any]:
     """
     Returns the current extraction result for the document.
-    Uses working_state.extraction if set, otherwise fetches from DB for prompt_revid (or default).
+    Uses working_state.extraction if set, otherwise fetches from DB for prompt_revid .
     """
     document_id = context.get("document_id")
     if not document_id:
         return {"error": "No document context"}
     working_state = _get_working_state(context)
-    prompt_revid = params.get("prompt_revid") or working_state.get("prompt_revid") or "default"
+    prompt_revid = params.get("prompt_revid") or working_state.get("prompt_revid")
+    if not prompt_revid:
+        return {"error": "No prompt selected: pass prompt_revid (see the prompts available for this document)"}
     if working_state.get("extraction") is not None and working_state.get("prompt_revid") == prompt_revid:
         return {"extraction": working_state["extraction"], "prompt_revid": prompt_revid}
     try:
@@ -142,7 +146,9 @@ async def update_extraction_field(context: dict, params: dict) -> dict[str, Any]
     if path is None:
         return {"error": "path is required"}
     working_state = _get_working_state(context)
-    prompt_revid = working_state.get("prompt_revid") or "default"
+    prompt_revid = working_state.get("prompt_revid")
+    if not prompt_revid:
+        return {"error": "No prompt selected: pass prompt_revid (see the prompts available for this document)"}
     # Get current full result
     row = await ad.llm.get_llm_result(
         context["analytiq_client"], document_id, prompt_revid=prompt_revid, prompt_revid_fallback=False

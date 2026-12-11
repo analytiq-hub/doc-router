@@ -25,7 +25,7 @@ class LLMAPI:
         )
         return ListLLMModelsResponse(**data)
     
-    def run(self, organization_id: str, document_id: str, prompt_revid: str = "default", force: bool = False) -> LLMRunResponse:
+    def run(self, organization_id: str, document_id: str, prompt_revid: str, force: bool = False) -> LLMRunResponse:
         """
         Run LLM analysis on a document
         
@@ -59,8 +59,7 @@ class LLMAPI:
         """
         Get LLM results for a document
 
-        Provide ``prompt_id`` or ``prompt_revid``; if neither is given, the virtual
-        default prompt ("default") is used.
+        Provide ``prompt_id`` or ``prompt_revid``.
 
         Args:
             organization_id: The organization ID
@@ -82,9 +81,8 @@ class LLMAPI:
         if fallback is not None:
             prompt_revid_fallback = fallback
 
-        # Preserve historical behavior: with no prompt selector, target the default prompt.
         if prompt_id is None and prompt_revid is None:
-            prompt_revid = "default"
+            raise ValueError("get_result needs prompt_id or prompt_revid")
 
         params = {"prompt_revid_fallback": prompt_revid_fallback}
         if prompt_id is not None:
@@ -99,7 +97,7 @@ class LLMAPI:
         )
         return LLMResult(**data)
     
-    def update_result(self, organization_id: str, document_id: str, updated_llm_result: Dict[str, Any], prompt_revid: str = "default", is_verified: bool = False) -> LLMResult:
+    def update_result(self, organization_id: str, document_id: str, updated_llm_result: Dict[str, Any], prompt_revid: str, is_verified: bool = False) -> LLMResult:
         """
         Update LLM results for a document
         

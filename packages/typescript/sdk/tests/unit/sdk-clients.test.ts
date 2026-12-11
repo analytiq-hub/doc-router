@@ -395,24 +395,7 @@ describe('SDK Client Unit Tests', () => {
   });
 
   describe('GetLLMResultResponse type', () => {
-    test('accepts prompt_display_name for default prompt', () => {
-      const response: GetLLMResultResponse = {
-        prompt_revid: 'default',
-        prompt_id: 'default',
-        prompt_version: 1,
-        document_id: 'doc-123',
-        llm_result: { summary: 'test' },
-        updated_llm_result: { summary: 'test' },
-        is_edited: false,
-        is_verified: false,
-        created_at: '2024-01-01T00:00:00Z',
-        updated_at: '2024-01-01T00:00:00Z',
-        prompt_display_name: 'Document Summary'
-      };
-      expect(response.prompt_display_name).toBe('Document Summary');
-    });
-
-    test('accepts response without prompt_display_name (non-default prompt)', () => {
+    test('accepts an LLM result response', () => {
       const response: GetLLMResultResponse = {
         prompt_revid: 'rev-456',
         prompt_id: 'prompt-id',
@@ -425,7 +408,7 @@ describe('SDK Client Unit Tests', () => {
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z'
       };
-      expect(response.prompt_display_name).toBeUndefined();
+      expect(response.prompt_revid).toBe('rev-456');
     });
   });
 });

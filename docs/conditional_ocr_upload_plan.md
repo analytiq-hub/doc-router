@@ -1,5 +1,10 @@
 # Conditional OCR on upload + bulk OCR actions
 
+> **Update (2026-12-11):** the default prompt and `default_prompt_enabled` were removed. OCR on
+> upload now runs only when a tag-linked prompt needs the OCR text or a knowledge base matches the
+> document's tags. The rules below that mention the default prompt are historical.
+
+
 Plan for skipping automatic whole-document OCR when it is not needed, and adding a **Bulk Run OCR** action so operators can run (or re-run) OCR on demand. LLM and KB indexing **do not** auto-trigger OCR; they fail with a clear error when OCR text is required but missing.
 
 **Implementation order:** Phase 1 (bulk OCR) first, then Phase 2 (skip on upload), then Phase 3 (errors).

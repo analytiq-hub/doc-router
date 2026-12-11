@@ -6,7 +6,7 @@ import asyncio
 from unittest.mock import patch
 from bson import ObjectId
 
-from tests.conftest_utils import client, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
 from tests.conftest_llm import (
     MockLLMResponse,
     mock_run_textract,
@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.mark.asyncio
-async def test_textract_and_llm_default_pipeline_inline(test_db, mock_auth, setup_test_models):
-    """Test Textract + default LLM pipeline inline without spawning a worker."""
+async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_models):
+    """Test Textract + LLM (a tagged prompt) inline without spawning a worker."""
 
     pdf_content = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
     test_pdf = {
@@ -30,12 +30,13 @@ async def test_textract_and_llm_default_pipeline_inline(test_db, mock_auth, setu
         "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}"
     }
 
+    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
     upload_data = {
         "documents": [{
             "name": test_pdf["name"],
             "content": test_pdf["content"],
             "metadata": {"test_source": "textract_pipeline_test"},
-            "tag_ids": []
+            "tag_ids": [tag_id]
         }]
     }
 
@@ -80,20 +81,17 @@ async def test_textract_and_llm_default_pipeline_inline(test_db, mock_auth, setu
         assert "Total: $1,234.56" in ocr_text
         assert "Vendor: Acme Corp" in ocr_text
 
-        # Run LLM inline via handler for default prompt
+        # Run LLM inline via handler for the tagged prompt
         llm_msg = {"_id": str(ObjectId()), "msg": {"document_id": document_id}}
         await ad.msg_handlers.process_llm_msg(analytiq_client, llm_msg)
 
-        # Verify default prompt result
         llm_result_resp = client.get(
             f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
-            params={"prompt_revid": "default"},
+            params={"prompt_revid": prompt_revid},
             headers=get_auth_headers()
         )
         assert llm_result_resp.status_code == 200, f"Failed to get LLM result: {llm_result_resp.text}"
-        llm_result_data = llm_result_resp.json()
-        assert "llm_result" in llm_result_data
-        assert llm_result_data.get("prompt_display_name") == "Document Summary"
+        assert "llm_result" in llm_result_resp.json()
 
 
 @pytest.mark.asyncio
@@ -187,20 +185,10 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
         analytiq_client = ad.common.get_analytiq_client()
         await ad.msg_handlers.process_ocr_msg(analytiq_client, {"_id": str(ObjectId()), "msg": {"document_id": document_id}})
 
-        # Process LLM inline (default + tag prompt)
+        # Process LLM inline (the tagged prompt)
         await ad.msg_handlers.process_llm_msg(analytiq_client, {"_id": str(ObjectId()), "msg": {"document_id": document_id}})
 
-        # Verify default prompt result includes prompt_display_name
-        default_result_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
-            params={"prompt_revid": "default"},
-            headers=get_token_headers(admin["token"]),
-        )
-        assert default_result_resp.status_code == 200, f"Default LLM result not found: {default_result_resp.text}"
-        default_llm_result = default_result_resp.json()
-        assert default_llm_result.get("prompt_display_name") == "Document Summary"
-
-        # Verify result for the tagged prompt (no display name for non-default)
+        # Verify result for the tagged prompt
         result_resp = client.get(
             f"/v0/orgs/{org_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
@@ -209,7 +197,6 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
         assert result_resp.status_code == 200, f"LLM result not found: {result_resp.text}"
         llm_result = result_resp.json()
         assert "llm_result" in llm_result
-        assert llm_result.get("prompt_display_name") is None
         extracted = llm_result["llm_result"]
         if isinstance(extracted, str):
             extracted = json.loads(extracted)
@@ -226,7 +213,6 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
         assert by_prompt_id_resp.status_code == 200, f"prompt_id lookup failed: {by_prompt_id_resp.text}"
         by_prompt_id_result = by_prompt_id_resp.json()
         assert by_prompt_id_result["prompt_revid"] == prompt_revid
-        assert by_prompt_id_result.get("prompt_display_name") is None
 
         # prompt_revid_fallback=true resolves via the revision's prompt_id
         fallback_resp = client.get(
@@ -353,31 +339,6 @@ async def test_get_llm_result_by_prompt_id(test_db):
     assert await ad.llm.get_llm_result(analytiq_client, document_id, prompt_id=str(ObjectId())) is None
 
 
-def test_llm_result_prompt_display_name():
-    """Unit test: GET llm/result sets prompt_display_name for default prompt only."""
-    from app.routes.llm import _llm_result_response, LLMResult
-    from datetime import datetime, UTC
-
-    raw_default = {
-        "prompt_revid": "default",
-        "prompt_id": "default",
-        "prompt_version": 1,
-        "document_id": "doc123",
-        "llm_result": {"summary": "test"},
-        "updated_llm_result": {"summary": "test"},
-        "is_edited": False,
-        "is_verified": False,
-        "created_at": datetime.now(UTC),
-        "updated_at": datetime.now(UTC),
-    }
-    resp_default = _llm_result_response(raw_default)
-    assert resp_default.prompt_display_name == "Document Summary"
-
-    raw_other = {**raw_default, "prompt_revid": "abc123", "prompt_id": "pid"}
-    resp_other = _llm_result_response(raw_other)
-    assert resp_other.prompt_display_name is None
-
-
 def test_apply_prompt_caching_converts_system_string_when_supported():
     """Prompt caching: system message string is converted to block with cache_control when model supports it."""
     from analytiq_data.llm.llm import _apply_prompt_caching
@@ -456,151 +417,6 @@ def test_apply_prompt_caching_applied_for_claude_when_tools_passed():
     assert out[0]["content"][0]["cache_control"] == {"type": "ephemeral"}
 
 
-@pytest.mark.asyncio
-async def test_default_prompt_runs_when_enabled(test_db, mock_auth, setup_test_models):
-    """
-    Verify that when an organization has default prompts enabled (the default),
-    uploading a document and running the LLM pipeline produces a default prompt result.
-    """
-    # Organization created by fixtures; ensure flag is effectively enabled
-    org = await test_db.organizations.find_one({"_id": ObjectId(TEST_ORG_ID)})
-    assert org is not None
-    assert org.get("default_prompt_enabled", True) is True
-
-    pdf_content = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
-    test_pdf = {
-        "name": "test_default_enabled.pdf",
-        "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}",
-    }
-    upload_data = {
-        "documents": [
-            {
-                "name": test_pdf["name"],
-                "content": test_pdf["content"],
-                "metadata": {"test_source": "default_prompt_enabled_test"},
-                "tag_ids": [],
-            }
-        ]
-    }
-
-    with (
-        patch("analytiq_data.aws.textract.run_textract", new=mock_run_textract),
-        patch(
-            "analytiq_data.llm.llm._litellm_acompletion_with_retry",
-            new=mock_litellm_acompletion_with_retry,
-        ),
-        patch(
-            "analytiq_data.llm.llm._litellm_acreate_file_with_retry",
-            new=mock_litellm_acreate_file_with_retry,
-        ),
-        patch("litellm.completion_cost", return_value=0.001),
-        patch("litellm.supports_response_schema", return_value=True),
-        patch("litellm.utils.supports_pdf_input", return_value=True),
-    ):
-        # Upload the document into the test organization
-        upload_resp = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
-            json=upload_data,
-            headers=get_auth_headers(),
-        )
-        assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
-        document_id = upload_resp.json()["documents"][0]["document_id"]
-
-        # Run OCR + LLM inline via handlers
-        analytiq_client = ad.common.get_analytiq_client()
-        await ad.msg_handlers.process_ocr_msg(
-            analytiq_client,
-            {"_id": str(ObjectId()), "msg": {"document_id": document_id}},
-        )
-        await ad.msg_handlers.process_llm_msg(
-            analytiq_client,
-            {"_id": str(ObjectId()), "msg": {"document_id": document_id}},
-        )
-
-        # Default prompt result should exist
-        llm_result_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
-            params={"prompt_revid": "default"},
-            headers=get_auth_headers(),
-        )
-        assert llm_result_resp.status_code == 200, llm_result_resp.text
-        data = llm_result_resp.json()
-        assert "llm_result" in data
-        assert data.get("prompt_display_name") == "Document Summary"
-
-
-@pytest.mark.asyncio
-async def test_default_prompt_does_not_run_when_disabled(test_db, mock_auth, setup_test_models):
-    """
-    Verify that when default_prompt_enabled is False for an organization,
-    the LLM pipeline does not create a default prompt result.
-    """
-    # Explicitly disable default prompts for the test organization
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
-        {"$set": {"default_prompt_enabled": False}},
-    )
-    org = await test_db.organizations.find_one({"_id": ObjectId(TEST_ORG_ID)})
-    assert org is not None
-    assert org.get("default_prompt_enabled") is False
-
-    pdf_content = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
-    test_pdf = {
-        "name": "test_default_disabled.pdf",
-        "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}",
-    }
-    upload_data = {
-        "documents": [
-            {
-                "name": test_pdf["name"],
-                "content": test_pdf["content"],
-                "metadata": {"test_source": "default_prompt_disabled_test"},
-                "tag_ids": [],
-            }
-        ]
-    }
-
-    with (
-        patch("analytiq_data.aws.textract.run_textract", new=mock_run_textract),
-        patch(
-            "analytiq_data.llm.llm._litellm_acompletion_with_retry",
-            new=mock_litellm_acompletion_with_retry,
-        ),
-        patch(
-            "analytiq_data.llm.llm._litellm_acreate_file_with_retry",
-            new=mock_litellm_acreate_file_with_retry,
-        ),
-        patch("litellm.completion_cost", return_value=0.001),
-        patch("litellm.supports_response_schema", return_value=True),
-        patch("litellm.utils.supports_pdf_input", return_value=True),
-    ):
-        # Upload the document into the test organization
-        upload_resp = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
-            json=upload_data,
-            headers=get_auth_headers(),
-        )
-        assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
-        document_id = upload_resp.json()["documents"][0]["document_id"]
-
-        # Run OCR + LLM inline via handlers
-        analytiq_client = ad.common.get_analytiq_client()
-        await ad.msg_handlers.process_ocr_msg(
-            analytiq_client,
-            {"_id": str(ObjectId()), "msg": {"document_id": document_id}},
-        )
-        await ad.msg_handlers.process_llm_msg(
-            analytiq_client,
-            {"_id": str(ObjectId()), "msg": {"document_id": document_id}},
-        )
-
-        # Default prompt result should NOT exist
-        llm_result_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
-            params={"prompt_revid": "default"},
-            headers=get_auth_headers(),
-        )
-        assert llm_result_resp.status_code == 404
 
 
 @pytest.mark.asyncio

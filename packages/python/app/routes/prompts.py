@@ -332,30 +332,12 @@ async def list_prompts(
         if not document:
             raise HTTPException(status_code=404, detail="Document not found")
 
-        default_prompt_enabled = True
-        try:
-            org = await db.organizations.find_one({"_id": ObjectId(organization_id)})
-            if org is not None:
-                default_prompt_enabled = org.get("default_prompt_enabled", True)
-        except Exception as e:
-            logger.warning(
-                f"Could not load organization {organization_id} for default_prompt_enabled while listing prompts; "
-                f"falling back to enabled. Error: {e}"
-            )
-
         document_tag_ids = document.get("tag_ids", [])
         if document_tag_ids:
             pre_grid_stages.append({"$match": {"tag_ids": {"$in": document_tag_ids}}})
         else:
-            pre_grid_stages.append(
-                {
-                    "$match": (
-                        {"name": "Default Prompt"}
-                        if default_prompt_enabled
-                        else {"_id": {"$exists": False}}
-                    )
-                }
-            )
+            # No tags: no prompt applies to this document.
+            pre_grid_stages.append({"$match": {"_id": {"$exists": False}}})
 
     prompts, total_count = await list_prompts_for_org(
         db,

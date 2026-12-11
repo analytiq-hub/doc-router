@@ -120,7 +120,6 @@ export interface Organization {
   name: string;
   type: OrganizationType;
   members: OrganizationMember[];
-  default_prompt_enabled?: boolean;
   /** When true, ported/experimental flow credential kinds are listed and can be created. */
   experimental_features?: boolean;
   /** Flow execution trace verbosity (``run_data[].trace`` in the logs panel). */
@@ -134,7 +133,6 @@ export interface Organization {
 export interface CreateOrganizationRequest {
   name: string;
   type?: OrganizationType;
-  default_prompt_enabled?: boolean;
   experimental_features?: boolean;
   flow_log_level?: FlowLogLevel;
   /** Partial OCR config merged with defaults (same shape as OrgOcrConfig, nested partials allowed). */
@@ -145,7 +143,6 @@ export interface UpdateOrganizationRequest {
   name?: string;
   type?: OrganizationType;
   members?: OrganizationMember[];
-  default_prompt_enabled?: boolean;
   experimental_features?: boolean;
   flow_log_level?: FlowLogLevel;
   ocr_config?: Record<string, unknown>;
@@ -639,8 +636,6 @@ export interface GetLLMResultResponse {
   is_verified: boolean;
   created_at: string;
   updated_at: string;
-  /** Display name for the prompt (e.g. "Document Summary" for default prompt). From API. */
-  prompt_display_name?: string;
   /** Sanitized prompt and optional grouped-peer match metadata for this run. */
   run?: {
     prompt?: string;

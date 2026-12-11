@@ -11,14 +11,6 @@ assert os.environ["ENV"] == "pytest"
 
 
 @pytest.mark.asyncio
-async def test_get_prompt_content_default_prompt_unchanged(test_db, mock_auth):
-    analytiq_client = ad.common.get_analytiq_client()
-    content = await ad.common.get_prompt_content(analytiq_client, "default")
-    assert "document_type" in content
-    assert "invoice" in content.lower() or "document" in content.lower()
-
-
-@pytest.mark.asyncio
 async def test_get_prompt_content_no_kb_id_returns_raw_content(test_db, mock_auth):
     analytiq_client = ad.common.get_analytiq_client()
     db = analytiq_client.mongodb_async[analytiq_client.env]
@@ -107,13 +99,6 @@ async def test_get_prompt_kb_system_prompt_no_kb_id_returns_empty(test_db, mock_
         }
     )
     out = await ad.common.get_prompt_kb_system_prompt(analytiq_client, str(rev_id))
-    assert out == ""
-
-
-@pytest.mark.asyncio
-async def test_get_prompt_kb_system_prompt_default_prompt_returns_empty(test_db, mock_auth):
-    analytiq_client = ad.common.get_analytiq_client()
-    out = await ad.common.get_prompt_kb_system_prompt(analytiq_client, "default")
     assert out == ""
 
 

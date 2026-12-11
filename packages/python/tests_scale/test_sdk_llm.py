@@ -7,7 +7,7 @@ import asyncio
 from datetime import datetime, UTC
 from bson import ObjectId
 from typing import Any
-from tests.conftest_utils import client, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
 from tests.conftest_llm import WorkerAppliance, MockLLMResponse
 from tests.docrouter_sdk.test_sdk_client import mock_docrouter_client
 import analytiq_data as ad
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 @pytest.mark.asyncio
-async def test_textract_and_llm_default_pipeline_sdk(test_db, mock_auth, setup_test_models, mock_docrouter_client):
+async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_models, mock_docrouter_client):
     """Test the document Textract pipeline using WorkerAppliance and SDK"""
 
     # Create a test PDF document
@@ -27,12 +27,13 @@ async def test_textract_and_llm_default_pipeline_sdk(test_db, mock_auth, setup_t
         "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}"
     }
 
-    # Upload document without tags, schema, or prompts
+    # Upload the document with the tag of a prompt (no schema)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
     upload_data = [{
         "name": test_pdf["name"],
         "content": test_pdf["content"],
         "metadata": {"test_source": "textract_pipeline_test"},
-        "tag_ids": []  # No tags
+        "tag_ids": [tag_id]
     }]
 
     # Start the worker appliance with mocked functions
@@ -131,12 +132,12 @@ async def test_textract_and_llm_default_pipeline_sdk(test_db, mock_auth, setup_t
 
         assert llm_completed, f"LLM processing did not complete within 30 seconds. Final state: {final_doc_data.state}"
 
-        # Check if LLM default prompt has run and retrieve the result using SDK
+        # Check that the tagged prompt has run and retrieve the result using SDK
         try:
-            llm_result_data = mock_docrouter_client.llm.get_result(organization_id=TEST_ORG_ID, document_id=document_id, prompt_revid="default")
+            llm_result_data = mock_docrouter_client.llm.get_result(organization_id=TEST_ORG_ID, document_id=document_id, prompt_revid=prompt_revid)
 
             if llm_result_data:
-                logger.info("LLM default prompt has completed")
+                logger.info("LLM prompt has completed")
                 logger.info(f"LLM result: {llm_result_data}")
 
                 # Verify the LLM result structure

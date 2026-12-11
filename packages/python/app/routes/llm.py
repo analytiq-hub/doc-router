@@ -27,20 +27,9 @@ logger = logging.getLogger(__name__)
 # Initialize FastAPI router
 llm_router = APIRouter(tags=["llm"])
 
-# Display name for the virtual default prompt (prompt_revid="default")
-DEFAULT_PROMPT_DISPLAY_NAME = "Document Summary"
-
-
 def _llm_result_response(raw: dict) -> "LLMResult":
-    """Build LLMResult from DB document, excluding _id and setting prompt_display_name for default.
-
-    The prompt revision is read from the stored result itself, so the default-prompt
-    display name is applied consistently regardless of how the result was looked up.
-    """
-    response_data = {k: raw[k] for k in LLMResult.model_fields if k in raw}
-    if raw.get("prompt_revid") == "default":
-        response_data["prompt_display_name"] = DEFAULT_PROMPT_DISPLAY_NAME
-    return LLMResult(**response_data)
+    """Build LLMResult from a DB document (without ``_id``)."""
+    return LLMResult(**{k: raw[k] for k in LLMResult.model_fields if k in raw})
 
 # LLM models
 class LLMChatModel(BaseModel):
@@ -121,7 +110,6 @@ class LLMResult(BaseModel):
     is_verified: bool
     created_at: datetime
     updated_at: datetime
-    prompt_display_name: Optional[str] = None
     run: Optional[LLMResultRun] = None
 
 class UpdateLLMResultRequest(BaseModel):
@@ -199,7 +187,7 @@ class LLMEmbeddingTestResponse(BaseModel):
 async def run_llm_analysis(
     organization_id: str,
     document_id: str,
-    prompt_revid: str = Query(default="default", description="The prompt revision ID to use"),
+    prompt_revid: str = Query(..., description="The prompt revision ID to use"),
     force: bool = Query(default=False, description="Force new run even if result exists"),
     current_user: User = Depends(require_org_runs_execute)
 ):
@@ -522,14 +510,7 @@ async def download_all_llm_results(
     
     # Get prompts information for context
     prompt_ids = list(set(result["prompt_revid"] for result in llm_results))
-    # Filter out non-ObjectId prompt IDs (like "default")
-    valid_prompt_ids = []
-    for pid in prompt_ids:
-        try:
-            valid_prompt_ids.append(ObjectId(pid))
-        except:
-            # Skip invalid ObjectIds like "default"
-            continue
+    valid_prompt_ids = [ObjectId(pid) for pid in prompt_ids if ad.common.is_valid_object_id(pid)]
     
     prompts = await db.prompt_revisions.find({
         "_id": {"$in": valid_prompt_ids}
@@ -548,11 +529,7 @@ async def download_all_llm_results(
     
     for result in llm_results:
         prompt_info = prompt_map.get(result["prompt_revid"], {})
-        # Handle special case for "default" prompt
-        if result["prompt_revid"] == "default":
-            prompt_name = "Default Prompt"
-        else:
-            prompt_name = prompt_info.get("content", "Unknown")[:100] + "..." if len(prompt_info.get("content", "")) > 100 else prompt_info.get("content", "Unknown")
+        prompt_name = prompt_info.get("content", "Unknown")[:100] + "..." if len(prompt_info.get("content", "")) > 100 else prompt_info.get("content", "Unknown")
         
         download_data["results"].append({
             "prompt_revid": result["prompt_revid"],
