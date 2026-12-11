@@ -12,6 +12,7 @@ from botocore.exceptions import ClientError
 import logging
 import os
 import asyncio
+import time
 from contextlib import asynccontextmanager
 
 import analytiq_data as ad
@@ -23,6 +24,12 @@ logger = logging.getLogger(__name__)
 # Init locks are retained for the process lifetime (few distinct env/region keys).
 _async_aws_clients: dict[tuple[str, str], "AsyncAWSClient"] = {}
 _async_aws_client_init_locks: dict[tuple[str, str], asyncio.Lock] = {}
+# The stored AWS configuration each cached client was built from, and when it was last checked.
+# A client is rebuilt when the configuration changes (System > AWS), so new keys, a new bucket or a
+# switch to the instance role apply without restarting the backend or the worker.
+_async_aws_client_fingerprints: dict[tuple[str, str], tuple] = {}
+_async_aws_client_checked_at: dict[tuple[str, str], float] = {}
+AWS_CONFIG_RECHECK_SECS = 30.0
 
 class ServiceSession:
     """Opens async AWS service clients: ``client(name, **kwargs)`` returns an async context
@@ -412,9 +419,27 @@ class AsyncAWSClient:
         else:
             await cm.__aexit__(None, None, None)
 
+async def _aws_config_fingerprint(analytiq_client) -> tuple:
+    """What identifies the stored AWS configuration: ciphertexts, bucket and save time.
+
+    Reads ``cloud_config`` (type aws), else the legacy ``aws_config``; no decryption.
+    """
+    db = analytiq_client.mongodb_async[analytiq_client.env]
+    projection = {"access_key_id": 1, "secret_access_key": 1, "s3_bucket_name": 1, "created_at": 1, "updated_at": 1}
+    doc = await db.cloud_config.find_one({"type": "aws"}, projection)
+    if not doc:
+        doc = await db.aws_config.find_one({}, projection)
+    if not doc:
+        return ()
+    return tuple(doc.get(k) for k in ("access_key_id", "secret_access_key", "s3_bucket_name", "created_at", "updated_at"))
+
+
 async def get_aws_client_async(analytiq_client, region_name: str = "us-east-1") -> AsyncAWSClient:
     """
     Get a shared AsyncAWSClient for this process (keyed by env and region).
+
+    The stored AWS configuration is re-checked at most every ``AWS_CONFIG_RECHECK_SECS``; when it
+    changed, a new client is built (callers holding the old one finish with it).
 
     Args:
         analytiq_client: The AnalytiqClient.
@@ -425,7 +450,7 @@ async def get_aws_client_async(analytiq_client, region_name: str = "us-east-1") 
     """
     key = (analytiq_client.env, region_name)
     cached = _async_aws_clients.get(key)
-    if cached is not None:
+    if cached is not None and time.monotonic() - _async_aws_client_checked_at.get(key, 0.0) < AWS_CONFIG_RECHECK_SECS:
         return cached
 
     if key not in _async_aws_client_init_locks:
@@ -433,9 +458,28 @@ async def get_aws_client_async(analytiq_client, region_name: str = "us-east-1") 
 
     async with _async_aws_client_init_locks[key]:
         cached = _async_aws_clients.get(key)
-        if cached is not None:
+        now = time.monotonic()
+        if cached is not None and now - _async_aws_client_checked_at.get(key, 0.0) < AWS_CONFIG_RECHECK_SECS:
             return cached
+
+        try:
+            fingerprint = await _aws_config_fingerprint(analytiq_client)
+        except Exception as e:
+            if cached is not None:
+                logger.warning(f"Could not re-check the AWS configuration, keeping the current client: {e}")
+                _async_aws_client_checked_at[key] = now
+                return cached
+            fingerprint = None  # build anyway; init() reads the configuration itself
+
+        if cached is not None and fingerprint == _async_aws_client_fingerprints.get(key):
+            _async_aws_client_checked_at[key] = now
+            return cached
+        if cached is not None:
+            logger.info(f"AWS configuration changed: rebuilding the AWS client (env={key[0]}, region={key[1]})")
+
         aws_client = AsyncAWSClient(analytiq_client, region_name)
         await aws_client.init()
         _async_aws_clients[key] = aws_client
+        _async_aws_client_fingerprints[key] = fingerprint
+        _async_aws_client_checked_at[key] = time.monotonic()
         return aws_client
