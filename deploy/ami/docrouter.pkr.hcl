@@ -61,6 +61,8 @@ source "amazon-ebs" "docrouter" {
   instance_type               = var.instance_type
   ssh_username                = "ubuntu"
   temporary_key_pair_type     = "ed25519"
+  # The temporary security group allows SSH only from the public IP running Packer.
+  temporary_security_group_source_public_ip = true
 
   ami_name        = "${local.name}-{{timestamp}}"
   ami_description = "DocRouter Community Edition ${var.version}"
@@ -119,7 +121,8 @@ build {
   provisioner "shell" {
     script           = "${path.root}/install.sh"
     environment_vars = ["VERSION=${var.version}"]
-    execute_command  = "sudo -E bash '{{ .Path }}'"
+    # {{ .Vars }} carries environment_vars; sudo VAR=value passes them through to the script.
+    execute_command = "sudo {{ .Vars }} bash '{{ .Path }}'"
   }
 
   # Readable record of what is in the AMI (images by digest, package versions), next to the build.
