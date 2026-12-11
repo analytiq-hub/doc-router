@@ -26,6 +26,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    ignore:
+      # Test-only (fixtures in the local test DB; not in the published SDK). Driver 7.8+ cannot connect
+      # from inside Jest ("Missing required sub-document 'driver' in the client metadata document");
+      # pinned at 7.0.0. Remove this when a driver release connects under Jest.
+      - dependency-name: mongodb
     groups:
       sdk-minor-and-patch:
         update-types: [minor, patch]
