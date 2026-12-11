@@ -158,7 +158,7 @@ const LLMProviderConfig: React.FC<LLMProviderConfigProps> = ({ providerName }) =
 
   // Chat models columns (with test button and chat agent toggle)
   const chatModelColumns: DataTableColumn<LLMChatModel>[] = [
-    { field: 'litellm_model', headerName: 'Model Name', flex: 1, minWidth: 150 },
+    { field: 'litellm_model', headerName: 'Model Name', flex: 1, minWidth: 320 },
     {
       field: 'enabled',
       headerName: 'Enabled',
@@ -213,7 +213,7 @@ const LLMProviderConfig: React.FC<LLMProviderConfigProps> = ({ providerName }) =
 
   // Embedding models columns (with test button)
   const embeddingModelColumns: DataTableColumn<LLMEmbeddingModel>[] = [
-    { field: 'litellm_model', headerName: 'Model Name', flex: 1, minWidth: 150 },
+    { field: 'litellm_model', headerName: 'Model Name', flex: 1, minWidth: 320 },
     {
       field: 'enabled',
       headerName: 'Enabled',

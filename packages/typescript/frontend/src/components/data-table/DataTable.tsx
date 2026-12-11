@@ -199,7 +199,9 @@ export function DataTable<Row>({
     cell: ({ getValue, row }) => {
       const value = getValue()
       if (column.renderCell) return column.renderCell({ row: row.original, value })
-      return column.valueFormatter ? column.valueFormatter(value as never) : cellText(value)
+      const text = column.valueFormatter ? column.valueFormatter(value as never) : cellText(value)
+      // Plain text ends in an ellipsis when the column is too narrow; the full text is the tooltip.
+      return text ? <span className="block min-w-0 truncate" title={text}>{text}</span> : text
     },
     meta: column,
   }))
