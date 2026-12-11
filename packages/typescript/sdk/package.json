@@ -54,7 +54,7 @@
     "@typescript-eslint/parser": "^8.53.1",
     "bson": "^7.1.1",
     "eslint": "^9.39.2",
-    "globals": "^14.0.0",
+    "globals": "^17.15.0",
     "jest": "30.5.2",
     "mongodb": "7.0.0",
     "ts-jest": "29.4.14",
