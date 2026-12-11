@@ -41,7 +41,7 @@
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.503.0",
     "monaco-editor": "^0.55",
-    "mongodb": "^6.9.0",
+    "mongodb": "^7.9.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19",
     "react-data-grid": "^7.0.0-beta.47",
