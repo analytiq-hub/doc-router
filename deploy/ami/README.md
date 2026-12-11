@@ -60,13 +60,14 @@ Prerequisites (once):
 - `brew tap hashicorp/tap && brew install hashicorp/tap/packer`
 - The AMI ingestion role from `analytiq-terraform/applications/docrouter-marketplace/marketplace/`
   (`terraform apply`); its `ami.pkrvars.hcl` holds the region, subnet and the accounts the AMI is
-  shared with. `make ami` expects that repository next to this one (override with `AMI_VARS=`).
+  shared with. `make ami` expects that repository next to this one (override with `AMI_VARS=`) and
+  uses the AWS profile `analytiq-marketplace-admin` (override with `AMI_AWS_PROFILE=`).
 - The release `vX.Y.Z` has finished: images on GHCR (public) and the bundle on the GitHub release.
 
 ```bash
 aws sso login --profile analytiq-marketplace-admin
-AWS_PROFILE=analytiq-marketplace-admin make ami VERSION=v54.0.0                    # ~15 min, prints the AMI ID
-AWS_PROFILE=analytiq-marketplace-admin make ami VERSION=v54.0.0 AMI_BUNDLE=local   # files from this checkout (testing)
+make ami VERSION=v54.0.0                    # ~15 min, prints the AMI ID (profile analytiq-marketplace-admin)
+make ami VERSION=v54.0.0 AMI_BUNDLE=local   # files from this checkout (testing)
 ```
 
 The build writes `dist/packer-manifest.json` (AMI ID) and `dist/IMAGES-<version>.lock` (images by

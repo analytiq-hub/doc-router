@@ -328,12 +328,14 @@ vitest:
 build-vite:
 	cd packages/typescript/frontend && npm run typecheck && npm run build
 
-# AWS Marketplace AMI (deploy/ami/README.md). Needs packer and AWS credentials for the seller account.
+# AWS Marketplace AMI (deploy/ami/README.md). Needs packer and `aws sso login --profile $(AMI_AWS_PROFILE)`.
 #   make ami VERSION=v54.0.0                       # bundle from the GitHub release (the normal case)
 #   make ami VERSION=v54.0.0 AMI_BUNDLE=local      # bundle from this checkout (testing; images must exist)
 AMI_DIR := deploy/ami
 AMI_VARS ?= $(abspath ../analytiq-terraform/applications/docrouter-marketplace/marketplace/ami.pkrvars.hcl)
 AMI_BUNDLE ?= release
+# AWS CLI profile for the seller account (override: make ami AMI_AWS_PROFILE=...)
+AMI_AWS_PROFILE ?= analytiq-marketplace-admin
 AMI_BUNDLE_FILE = $(abspath $(AMI_DIR)/dist/docrouter-ami-bundle-$(VERSION).tar.gz)
 AMI_RELEASES := https://github.com/analytiq-hub/doc-router/releases/download
 
@@ -352,7 +354,7 @@ ami-validate: ami-bundle
 	cd $(AMI_DIR) && packer init . && packer validate -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
 
 ami: ami-validate
-	cd $(AMI_DIR) && packer build -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
+	cd $(AMI_DIR) && AWS_PROFILE=$(AMI_AWS_PROFILE) packer build -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
 
 # Local checks of the AMI scripts on Docker, no AWS: first boot + stack, then the Packer provisioners.
 tests-ami:
