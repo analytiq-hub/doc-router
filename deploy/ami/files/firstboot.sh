@@ -4,7 +4,8 @@
 # - Once per instance: /etc/docrouter/secrets.env (ENV, APP_SECRET, admin bootstrap password = EC2
 #   instance ID, MongoDB passwords) and a self-signed TLS certificate.
 # - Every boot: rebuild /opt/docrouter/.env from secrets.env, the image tag, the public address
-#   (PUBLIC_URL, unless the buyer set it) and the buyer's /etc/docrouter/override.env.
+#   (PUBLIC_URL, unless the buyer set it), the instance's own addresses as allowed browser origins
+#   (CORS_ORIGINS_EXTRA, added to the buyer's) and the buyer's /etc/docrouter/override.env.
 #
 # Idempotent. Fails (and so fails the unit) instead of writing bad state when instance metadata is
 # unavailable. Paths and the metadata endpoint can be overridden for local testing
@@ -75,14 +76,30 @@ for key in MONGODB_ROOT_PASSWORD MONGODB_APP_PASSWORD MONGOT_PASSWORD; do
 done
 
 # 2. Public address, with fallbacks (VPCs without DNS hostnames have no public-hostname).
-HOST=$(md public-hostname 2>/dev/null || true)
-[ -n "$HOST" ] || HOST=$(md public-ipv4 2>/dev/null || true)
+PUBLIC_DNS=$(md public-hostname 2>/dev/null || true)
+PUBLIC_IP=$(md public-ipv4 2>/dev/null || true)
+HOST=$PUBLIC_DNS
+[ -n "$HOST" ] || HOST=$PUBLIC_IP
 [ -n "$HOST" ] || HOST=$(md local-ipv4)
+
+# The site is reached by public DNS name or by IP (the EC2 console shows the IP first): both are
+# allowed browser origins, besides PUBLIC_URL (which stays the address for links and OAuth).
+OWN_ORIGINS=""
+for a in "$PUBLIC_DNS" "$PUBLIC_IP"; do
+  [ -n "$a" ] && OWN_ORIGINS="${OWN_ORIGINS:+$OWN_ORIGINS,}https://$a"
+done
+BUYER_ORIGINS=$(sed -n 's/^CORS_ORIGINS_EXTRA=//p' "$OVERRIDE" 2>/dev/null | tail -1 || true)
 
 # 3. Self-signed TLS certificate, once (the buyer may replace the files).
 if [ ! -s "$TLS/cert.pem" ] || [ ! -s "$TLS/key.pem" ]; then
   install -d -m 700 "$TLS"
-  if [[ "$HOST" =~ ^[0-9.]+$ ]]; then SAN="IP:$HOST"; else SAN="DNS:$HOST"; fi
+  # Valid for the public DNS name and the IP addresses, so only the issuer is "unknown".
+  SAN=""
+  for a in "$HOST" "$PUBLIC_DNS" "$PUBLIC_IP"; do
+    [ -n "$a" ] || continue
+    if [[ "$a" =~ ^[0-9.]+$ ]]; then e="IP:$a"; else e="DNS:$a"; fi
+    case ",$SAN," in *",$e,"*) ;; *) SAN="${SAN:+$SAN,}$e" ;; esac
+  done
   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$HOST" \
     -addext "subjectAltName=$SAN" -keyout "$TLS/key.pem.tmp" -out "$TLS/cert.pem.tmp" 2>/dev/null
   mv "$TLS/key.pem.tmp" "$TLS/key.pem"
@@ -99,8 +116,9 @@ tmp=$(mktemp "$APP/.env.XXXXXX")
   if ! grep -q '^PUBLIC_URL=' "$OVERRIDE" 2>/dev/null; then
     echo "PUBLIC_URL=https://$HOST"
   fi
+  echo "CORS_ORIGINS_EXTRA=${BUYER_ORIGINS:+$BUYER_ORIGINS,}$OWN_ORIGINS"
   if [ -f "$OVERRIDE" ]; then
-    grep -vE "^($PROTECTED)=" "$OVERRIDE" || true
+    grep -vE "^($PROTECTED|CORS_ORIGINS_EXTRA)=" "$OVERRIDE" || true
   fi
 } > "$tmp"
 mv "$tmp" "$ENV_FILE"

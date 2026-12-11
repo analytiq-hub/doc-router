@@ -129,6 +129,10 @@ cmd_check() {
     check "password change required" bash -c "curl -sk -m 10 -b '$JAR' https://$H/fastapi/v0/account/auth/session | grep -q '\"passwordChangeRequired\":true'"
   fi
   check "wrong password refused" bash -c "[ \$(curl -sk -m 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Origin: https://$H' -H 'X-Requested-With: XMLHttpRequest' -d '{\"email\":\"admin\",\"password\":\"wrong\"}' https://$H/fastapi/v0/account/auth/login) = 401 ]"
+  IP=$(aws ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+  # Sent to the DNS name (where the session cookie belongs) with the Origin a browser on the IP sends.
+  check "same site opened by IP: changes accepted (origin https://$IP)" bash -c "! curl -sk -m 15 -b '$JAR' -H 'Content-Type: application/json' -H 'Origin: https://$IP' -H 'X-Requested-With: XMLHttpRequest' -d '{}' https://$H/fastapi/v0/account/auth/email-change | grep -q 'Cross-origin request rejected'"
+  rcheck "certificate covers the DNS name and the IP" "sudo openssl x509 -in /etc/docrouter/tls/cert.pem -noout -ext subjectAltName | grep -q 'DNS:$H' && sudo openssl x509 -in /etc/docrouter/tls/cert.pem -noout -ext subjectAltName | grep -q 'IP Address:$IP'"
   check "cross-origin POST with the session cookie refused" bash -c "curl -sk -m 15 -b '$JAR' -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -H 'X-Requested-With: XMLHttpRequest' -d '{}' https://$H/fastapi/v0/account/auth/email-change | grep -q 'Cross-origin request rejected'"
 
   echo "== ports and host"

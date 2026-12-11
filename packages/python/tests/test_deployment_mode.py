@@ -127,3 +127,20 @@ async def test_enterprise_org_type_is_unlimited(test_db):
 
     await test_db.organizations.update_one({"_id": ObjectId(org_id)}, {"$set": {"type": "enterprise"}})
     assert await check_payment_limits(org_id, over) is True
+
+
+@pytest.mark.asyncio
+async def test_initial_admin_sign_in_hint(test_db, monkeypatch):
+    """The sign-in page hint shows only on the AMI, while the bootstrap admin has its initial password."""
+    monkeypatch.setenv("ADMIN_EMAIL", "admin")
+    await test_db.users.delete_many({"email": "admin"})
+    await test_db.users.insert_one({"email": "admin", "password_change_required": True})
+
+    monkeypatch.delenv("DEPLOYMENT_MODE", raising=False)
+    assert client.get("/v0/account/auth/capabilities").json()["initial_admin_sign_in"] is False
+
+    monkeypatch.setenv("DEPLOYMENT_MODE", MARKETPLACE)
+    assert client.get("/v0/account/auth/capabilities").json()["initial_admin_sign_in"] is True
+
+    await test_db.users.update_one({"email": "admin"}, {"$set": {"password_change_required": False}})
+    assert client.get("/v0/account/auth/capabilities").json()["initial_admin_sign_in"] is False

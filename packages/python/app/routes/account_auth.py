@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 import analytiq_data as ad
 from app.password_policy import validate_password
-from app.deployment import deployment_mode
+from app.deployment import deployment_mode, is_aws_marketplace
 from app.account.oauth_provision import provision_oauth_signin
 from app.account.oauth_models import OAuthAccountData, OAuthSignInRequest
 from app import email_transport, email_utils, login_throttle
@@ -240,6 +240,24 @@ class AuthCapabilities(BaseModel):
     github: bool
     #: DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans).
     deployment_mode: str = "default"
+    #: AWS Marketplace only: the bootstrap admin still has its initial password (the EC2 instance
+    #: ID), so the sign-in page explains how to sign in the first time.
+    initial_admin_sign_in: bool = False
+
+
+async def _initial_admin_sign_in_pending() -> bool:
+    """The AMI's bootstrap admin exists and has not changed its initial password yet."""
+    if not is_aws_marketplace():
+        return False
+    admin_email = os.getenv("ADMIN_EMAIL") or "admin"
+    try:
+        admin = await ad.common.get_async_db().users.find_one(
+            {"email": admin_email}, {"password_change_required": 1}
+        )
+    except Exception as e:
+        logger.warning(f"Could not check the bootstrap admin for the sign-in hint: {e}")
+        return False
+    return bool(admin and admin.get("password_change_required"))
 
 
 @account_auth_router.get("/v0/account/auth/capabilities", response_model=AuthCapabilities, tags=["account/auth"])
@@ -252,6 +270,7 @@ async def get_auth_capabilities():
         google=bool(_auth_google_id() and _auth_google_secret()),
         github=bool(_auth_github_id() and _auth_github_secret()),
         deployment_mode=deployment_mode(),
+        initial_admin_sign_in=await _initial_admin_sign_in_pending(),
     )
 
 

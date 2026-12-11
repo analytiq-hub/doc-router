@@ -1186,6 +1186,8 @@ export interface AuthCapabilities {
   github: boolean;
   /** DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans). */
   deployment_mode?: string;
+  /** AWS Marketplace: the bootstrap admin still has its initial password (the EC2 instance ID). */
+  initial_admin_sign_in?: boolean;
 }
 
 /** POST /v0/account/auth/email-change and /confirm. */

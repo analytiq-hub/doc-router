@@ -85,6 +85,22 @@ describe('sign-in page and capabilities', () => {
     expect(screen.getByText('Sign in with Google')).toBeTruthy()
     expect(screen.getByText('Sign in with GitHub')).toBeTruthy()
   })
+
+  it('explains the first sign-in on the AMI and pre-fills admin', async () => {
+    api.getAuthCapabilities.mockResolvedValue({ ...ALL_OFF, deployment_mode: 'aws-marketplace', initial_admin_sign_in: true })
+    renderSignin()
+    expect(await screen.findByTestId('initial-admin-sign-in')).toBeTruthy()
+    expect(screen.getByText(/EC2 instance ID/)).toBeTruthy()
+    await waitFor(() => expect((document.getElementById('email') as HTMLInputElement).value).toBe('admin'))
+  })
+
+  it('shows no first sign-in hint once the admin password was changed', async () => {
+    api.getAuthCapabilities.mockResolvedValue({ ...ALL_OFF, deployment_mode: 'aws-marketplace', initial_admin_sign_in: false })
+    renderSignin()
+    await waitFor(() => expect(api.getAuthCapabilities).toHaveBeenCalled())
+    expect(screen.queryByTestId('initial-admin-sign-in')).toBeNull()
+    expect((document.getElementById('email') as HTMLInputElement).value).toBe('')
+  })
 })
 
 describe('invitation without email', () => {

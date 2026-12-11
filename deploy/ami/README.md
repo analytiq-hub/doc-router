@@ -21,7 +21,7 @@ On the instance:
 | File | Role |
 |---|---|
 | `docrouter.service` | systemd unit: `firstboot.sh`, then `docker compose ... up -d --pull never`, then `post-start.sh` |
-| `firstboot.sh` | Every boot. Once per instance: `/etc/docrouter/secrets.env` (ENV, APP_SECRET, admin bootstrap password = instance ID, MongoDB passwords) and a self-signed certificate. Every boot: rebuilds `.env` (PUBLIC_URL from the public address unless the buyer set it in `override.env`) |
+| `firstboot.sh` | Every boot. Once per instance: `/etc/docrouter/secrets.env` (ENV, APP_SECRET, admin bootstrap password = instance ID, MongoDB passwords) and a self-signed certificate. Every boot: rebuilds `.env` (PUBLIC_URL from the public address unless the buyer set it in `override.env`); the public DNS name and IP are also allowed browser origins (`CORS_ORIGINS_EXTRA`, added to the buyer's) and are both in the self-signed certificate |
 | `post-start.sh` | Once the admin user exists, drops ADMIN_PASSWORD from `.env` and the containers |
 | `docker-compose.ami.yml` | Overlay: nginx on 80/443 with TLS, no published backend port, no fallback to development defaults, admin must change the password at first sign-in, no build sections |
 | `nginx.ami.conf` | 80 → 443; the location blocks of `deploy/compose/nginx.conf` with `X-Forwarded-Proto https` |

@@ -52,6 +52,14 @@ export default function SigninPage() {
   const { refreshSession } = useAppSession();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // AWS Marketplace AMI, before the admin's first password change: explain how to sign in.
+  const initialAdminSignIn = isLoginMode && Boolean(capabilities?.initial_admin_sign_in);
+  useEffect(() => {
+    if (capabilities?.initial_admin_sign_in) {
+      setFormData((prev) => (prev.email ? prev : { ...prev, email: 'admin' }));
+    }
+  }, [capabilities?.initial_admin_sign_in]);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
       ...formData,
@@ -116,10 +124,24 @@ export default function SigninPage() {
           <CardHeader>
             <CardTitle>{isLoginMode ? 'Sign in' : 'Register'}</CardTitle>
             <CardDescription>
-              {isLoginMode ? 'Use your email and password, or a connected account.' : 'Create an account to get started.'}
+              {isLoginMode
+                ? showGoogle || showGithub
+                  ? 'Use your email and password, or a connected account.'
+                  : 'Use your email or username and password.'
+                : 'Create an account to get started.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {initialAdminSignIn ? (
+              <Alert data-testid="initial-admin-sign-in">
+                <AlertDescription>
+                  <span className="font-medium text-foreground">First sign-in:</span> username{' '}
+                  <code className="font-mono">admin</code>, password: this server&apos;s{' '}
+                  <b>EC2 instance ID</b> (EC2 console → Instances, for example{' '}
+                  <code className="font-mono">i-0123456789abcdef0</code>). You&apos;ll set a new password next.
+                </AlertDescription>
+              </Alert>
+            ) : null}
             {error ? (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
