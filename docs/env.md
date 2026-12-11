@@ -66,8 +66,12 @@ The DocRouter project uses a single `.env` file at the project root that is shar
 
 ## Authentication & browser app URL
 
-### `NEXTAUTH_URL`
-- **Purpose**: Public URL of the Vite SPA as seen by browsers (OAuth `return_to`, login links, CORS). Legacy name from the pre–FastAPI-auth era; not NextAuth.js.
+### `PUBLIC_URL`
+- **Purpose**: Public URL of the Vite SPA as seen by browsers (OAuth `return_to`, login links, CORS).
+- **Renamed** from `NEXTAUTH_URL` (a name left over from NextAuth.js). Setting only `NEXTAUTH_URL` is an
+  error: the API server and worker refuse to start and print the `PUBLIC_URL=…` line to use instead.
+- **Required in production.** Without it, `ENV` `dev`, `test` and `pytest*` default to
+  `http://localhost:5173`; any other `ENV` refuses to start.
 - **Usage**:
   - Used in FastAPI backend for CORS configuration
   - Used in payments module for webhook URLs
@@ -412,9 +416,9 @@ The following variables need to be configured differently when running in Docker
   - Default: `/fastapi`
   - Often set to `/fastapi` for reverse proxy configurations
 
-### `NEXTAUTH_URL`
+### `PUBLIC_URL`
 - **Host-side Development**: 
-  - Default: `http://localhost:3000`
+  - Default: `http://localhost:5173` (only for `ENV` dev / test / pytest*)
 - **Docker Setup**:
   - Should match the external URL where the frontend is accessible
   - May need to be set to the host's public IP or domain
@@ -446,7 +450,7 @@ ENV=dev
 MONGODB_URI=mongodb://localhost:27017
 PUBLIC_API_URL=http://localhost:8000
 FASTAPI_ROOT_PATH=/
-NEXTAUTH_URL=http://localhost:3000
+PUBLIC_URL=http://localhost:3000
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
@@ -456,7 +460,7 @@ ENV=dev
 MONGODB_URI=mongodb://admin:admin@mongodb:27017?authSource=admin
 PUBLIC_API_URL=http://localhost:8000
 FASTAPI_ROOT_PATH=/fastapi
-NEXTAUTH_URL=http://localhost:3000
+PUBLIC_URL=http://localhost:3000
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://host.docker.internal:3000
 ```
 
@@ -466,7 +470,7 @@ ENV=dev
 MONGODB_URI=mongodb://YOUR_HOST_IP:27017
 PUBLIC_API_URL=http://localhost:8000
 FASTAPI_ROOT_PATH=/fastapi
-NEXTAUTH_URL=http://localhost:3000
+PUBLIC_URL=http://localhost:3000
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://host.docker.internal:3000
 ```
 
@@ -495,7 +499,7 @@ MONGODB_URI=mongodb://localhost:27017
 FASTAPI_ROOT_PATH=/
 
 # Authentication
-NEXTAUTH_URL=http://localhost:3000
+PUBLIC_URL=http://localhost:3000
 APP_SECRET=your-app-secret-here
 AUTH_GITHUB_ID=your-github-client-id
 AUTH_GITHUB_SECRET=your-github-client-secret

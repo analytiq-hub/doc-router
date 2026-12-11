@@ -12,7 +12,7 @@ services:
         - NODE_MAX_OLD_SPACE_MB=${NODE_MAX_OLD_SPACE_MB:-2560}
         - APP_NAME=${APP_NAME:-Smart Document Router}
         - APP_FAVICON=${APP_FAVICON:-}
-    # Vite SPA (nginx); session/OAuth env lives on backend/worker — public app URL is NEXTAUTH_URL on those services.
+    # Vite SPA (nginx); session/OAuth env lives on backend/worker — public app URL is PUBLIC_URL on those services.
     restart: unless-stopped
     networks:
       - doc-router-network
@@ -56,7 +56,7 @@ services:
       # Runtime environment
       - ENV=${ENV:-dev}
       - MONGODB_URI=${MONGODB_URI:-mongodb://YOUR_HOST_IP:27017}
-      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
+      - PUBLIC_URL=${PUBLIC_URL:-http://localhost:3000}
       - APP_SECRET=${APP_SECRET:-default_secret_for_development}
       - AUTH_GITHUB_ID=${AUTH_GITHUB_ID}
       - AUTH_GITHUB_SECRET=${AUTH_GITHUB_SECRET}
@@ -116,7 +116,7 @@ services:
     environment:
       - ENV=${ENV:-dev}
       - MONGODB_URI=${MONGODB_URI:-mongodb://YOUR_HOST_IP:27017}
-      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
+      - PUBLIC_URL=${PUBLIC_URL:-http://localhost:3000}
       - APP_SECRET=${APP_SECRET:-default_secret_for_development}
       - FASTAPI_SECRET=${FASTAPI_SECRET:-${APP_SECRET}} # Obsolete, will be removed
       - FASTAPI_ROOT_PATH=${FASTAPI_ROOT_PATH:-/fastapi}

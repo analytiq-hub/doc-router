@@ -34,7 +34,6 @@ ad.common.setup()
 
 # Environment variables
 ENV = os.getenv("ENV", "dev")
-NEXTAUTH_URL = os.getenv("NEXTAUTH_URL")
 FASTAPI_ROOT_PATH = os.getenv("FASTAPI_ROOT_PATH", "/")
 MONGODB_URI = os.getenv("MONGODB_URI")
 
@@ -100,13 +99,13 @@ def check_csrf(request: Optional[Request]) -> None:
         return
     origin = (request.headers.get("origin") or "").rstrip("/")
     if origin and origin not in frontend_origins():
-        allowed = (os.getenv("NEXTAUTH_URL") or "").rstrip("/")
+        allowed = ad.common.configured_public_url() or ""
         logger.warning(f"Cross-origin request rejected: Origin {origin}, site URL {allowed}")
         raise HTTPException(
             status_code=403,
             detail=(
                 f"Cross-origin request rejected: this page is at {origin}, but the server accepts "
-                f"changes only from {allowed or 'the configured site URL'} (NEXTAUTH_URL)."
+                f"changes only from {allowed or 'the configured site URL'} (PUBLIC_URL)."
             ),
         )
     if (request.headers.get("x-requested-with") or "").lower() != "xmlhttprequest":

@@ -6,7 +6,7 @@ Sign-in and OAuth are implemented in **FastAPI**, not in the frontend framework.
 
 - Valid domain name (for production)
 - `APP_SECRET` set on FastAPI backend and workers (see [`env.md`](./env.md))
-- `NEXTAUTH_URL` set to the **public URL of the SPA** (legacy variable name; see [`env.md`](./env.md))
+- `PUBLIC_URL` set to the **public URL of the SPA** (formerly `NEXTAUTH_URL`; see [`env.md`](./env.md))
 
 ## Google OAuth setup
 
@@ -51,13 +51,13 @@ AUTH_GITHUB_ID=your_github_client_id
 AUTH_GITHUB_SECRET=your_github_client_secret
 
 # Public SPA URL (OAuth return_to, CORS) — required on backend/worker
-NEXTAUTH_URL=http://localhost:5173   # or http://localhost:3000 for compose edge
+PUBLIC_URL=http://localhost:5173   # or http://localhost:3000 for compose edge
 
 # Session JWT signing (required; do not use NEXTAUTH_SECRET — use APP_SECRET)
 APP_SECRET=your_random_secret_key
 ```
 
-For local Vite dev, register **5173** callback URLs even if `NEXTAUTH_URL` is still `http://localhost:3000` for compose; the SPA sends `app_origin` on OAuth start. See [`vite_smoke_test_5173.md`](./vite_smoke_test_5173.md).
+For local Vite dev, register **5173** callback URLs even if `PUBLIC_URL` is still `http://localhost:3000` for compose; the SPA sends `app_origin` on OAuth start. See [`vite_smoke_test_5173.md`](./vite_smoke_test_5173.md).
 
 ## Security notes
 
@@ -69,7 +69,7 @@ For local Vite dev, register **5173** callback URLs even if `NEXTAUTH_URL` is st
 ## Troubleshooting
 
 1. **Callback URL mismatch** — IdP redirect URIs must match FastAPI paths under `/fastapi/v0/account/auth/.../callback`.
-2. **CORS errors** — Include the SPA origin in `CORS_ORIGINS` / `NEXTAUTH_URL` and any `CORS_ORIGINS_EXTRA` (e.g. `http://localhost:5173`).
+2. **CORS errors** — Include the SPA origin in `CORS_ORIGINS` / `PUBLIC_URL` and any `CORS_ORIGINS_EXTRA` (e.g. `http://localhost:5173`).
 3. **Session issues** — Confirm `APP_SECRET` is identical on API and workers; confirm cookies work (same-site `/fastapi` proxy in dev).
 
 ## Additional resources

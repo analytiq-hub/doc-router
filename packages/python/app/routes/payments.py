@@ -218,12 +218,10 @@ def stripe_enabled() -> bool:
 # Modify the init_payments_env function
 async def init_payments_env(database):
     global MONGO_URI, ENV, STRIPE_PRODUCT_TAG
-    global NEXTAUTH_URL
     global stripe_webhook_secret
 
     MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
     ENV = os.getenv("ENV", "dev")
-    NEXTAUTH_URL = os.getenv("NEXTAUTH_URL", "http://localhost:3000")
     STRIPE_PRODUCT_TAG = os.getenv("STRIPE_PRODUCT_TAG", "doc_router")
 
     # Database connection is now passed as parameter to functions that need it
@@ -1551,7 +1549,7 @@ async def customer_portal(
         logger.info(f"Stripe customer found for org_id: {organization_id}: {customer['stripe_customer_id']}")
         session = await StripeAsync.billing_portal_session_create(
             customer=customer["stripe_customer_id"],
-            return_url=f"{NEXTAUTH_URL}/settings/organizations/{organization_id}/subscription?tab=plans",
+            return_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?tab=plans",
         )
         logger.info(f"Stripe customer portal URL: {session.url}")
         return PortalSessionResponse(payment_portal_url=session.url, stripe_enabled=stripe_enabled())
@@ -1635,7 +1633,7 @@ async def create_checkout_session(
             logger.info(f"Updated organization {organization_id} to enterprise plan")
             
             # Return success URL to redirect back to subscription page
-            success_url = f"{NEXTAUTH_URL}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
+            success_url = f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
             return PortalSessionResponse(payment_portal_url=success_url, stripe_enabled=stripe_enabled())
             
         except Exception as e:
@@ -1659,7 +1657,7 @@ async def create_checkout_session(
                 success = await set_subscription_type(db, organization_id, stripe_customer_id, plan_id)
                 if success:
                     # Return success URL directly since we modified the subscription
-                    success_url = f"{NEXTAUTH_URL}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
+                    success_url = f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
                     return PortalSessionResponse(payment_portal_url=success_url, stripe_enabled=stripe_enabled())
                 else:
                     raise HTTPException(status_code=500, detail="Failed to update subscription")
@@ -1698,8 +1696,8 @@ async def create_checkout_session(
                 }
             ],
             mode='subscription',
-            success_url=f"{NEXTAUTH_URL}/settings/organizations/{organization_id}/subscription?success=true&tab=plans",
-            cancel_url=f"{NEXTAUTH_URL}/settings/organizations/{organization_id}/subscription?canceled=true&tab=plans",
+            success_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans",
+            cancel_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?canceled=true&tab=plans",
             metadata={
                 'org_id': organization_id,
                 'plan_id': plan_id,

@@ -66,7 +66,6 @@ ad.common.setup()
 
 # Environment variables
 ENV = os.getenv("ENV", "dev")
-NEXTAUTH_URL = os.getenv("NEXTAUTH_URL")
 FASTAPI_ROOT_PATH = os.getenv("FASTAPI_ROOT_PATH", "/")
 MONGODB_URI = os.getenv("MONGODB_URI")
 SES_FROM_EMAIL = os.getenv("SES_FROM_EMAIL")
@@ -74,7 +73,6 @@ SES_FROM_EMAIL = os.getenv("SES_FROM_EMAIL")
 logger = logging.getLogger(__name__)
 
 logger.info(f"ENV: {ENV}")
-logger.info(f"NEXTAUTH_URL: {NEXTAUTH_URL}")
 logger.info(f"FASTAPI_ROOT_PATH: {FASTAPI_ROOT_PATH}")
 logger.info(f"MONGODB_URI: {MONGODB_URI}")
 logger.info(f"SES_FROM_EMAIL: {SES_FROM_EMAIL}")
@@ -96,6 +94,8 @@ UPLOAD_DIR = "data"
 
 @asynccontextmanager
 async def lifespan(app):
+    # PUBLIC_URL (formerly NEXTAUTH_URL) must be set in production; refuse to start otherwise.
+    ad.common.check_public_url()
     # Check MongoDB connectivity first
     await check_mongodb_connection(MONGODB_URI)
 

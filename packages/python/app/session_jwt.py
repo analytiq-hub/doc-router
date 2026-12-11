@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
+
+import analytiq_data as ad
 from fastapi import Request, Response
 
 ALGORITHM = "HS256"
@@ -39,10 +41,10 @@ def require_app_secret() -> str:
 def _request_is_https(request: Request) -> bool:
     """Whether the session cookie gets ``Secure``.
 
-    Decided by the configured site URL (``NEXTAUTH_URL``), not by request headers a client could
+    Decided by the configured site URL (``PUBLIC_URL``), not by request headers a client could
     set (``X-Forwarded-Proto``). Without a site URL, the request's own scheme is used.
     """
-    site_url = (os.getenv("NEXTAUTH_URL") or "").strip().lower()
+    site_url = (ad.common.configured_public_url() or "").lower()
     if site_url:
         return site_url.startswith("https://")
     return request.url.scheme == "https"

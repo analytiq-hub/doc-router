@@ -21,7 +21,7 @@ On the instance:
 | File | Role |
 |---|---|
 | `docrouter.service` | systemd unit: `firstboot.sh`, then `docker compose ... up -d --pull never`, then `post-start.sh` |
-| `firstboot.sh` | Every boot. Once per instance: `/etc/docrouter/secrets.env` (ENV, APP_SECRET, admin bootstrap password = instance ID, MongoDB passwords) and a self-signed certificate. Every boot: rebuilds `.env` (NEXTAUTH_URL from the public address unless the buyer set it in `override.env`) |
+| `firstboot.sh` | Every boot. Once per instance: `/etc/docrouter/secrets.env` (ENV, APP_SECRET, admin bootstrap password = instance ID, MongoDB passwords) and a self-signed certificate. Every boot: rebuilds `.env` (PUBLIC_URL from the public address unless the buyer set it in `override.env`) |
 | `post-start.sh` | Once the admin user exists, drops ADMIN_PASSWORD from `.env` and the containers |
 | `docker-compose.ami.yml` | Overlay: nginx on 80/443 with TLS, no published backend port, no fallback to development defaults, admin must change the password at first sign-in, no build sections |
 | `nginx.ami.conf` | 80 → 443; the location blocks of `deploy/compose/nginx.conf` with `X-Forwarded-Proto https` |
@@ -43,7 +43,7 @@ it); no keys are stored. The role needs `AmazonTextractFullAccess`, `bedrock:Inv
 `AmazonSESFullAccess` only when email goes through SES, and `s3:GetObject` / `PutObject` /
 `DeleteObject` / `ListBucket` on the bucket. IAM user access keys still work as an alternative.
 
-The buyer's settings go in `/etc/docrouter/override.env` (for example `NEXTAUTH_URL=https://docs.example.com`
+The buyer's settings go in `/etc/docrouter/override.env` (for example `PUBLIC_URL=https://docs.example.com`
 or LLM keys); it can never change ENV, APP_SECRET, the admin bootstrap values or the MongoDB passwords.
 A real certificate replaces `/etc/docrouter/tls/{cert,key}.pem`.
 

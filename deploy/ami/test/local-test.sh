@@ -77,7 +77,7 @@ services:
       - "127.0.0.1:27038:27017"
 EOF
 # The buyer sets a URL with the test port, and tries to change ENV (must be ignored).
-printf 'NEXTAUTH_URL=https://localhost:8443\nENV=hacked\n' > "$CONF/override.env"
+printf 'PUBLIC_URL=https://localhost:8443\nENV=hacked\n' > "$CONF/override.env"
 trap cleanup EXIT
 
 echo "== first boot + start + post-start"
@@ -94,7 +94,7 @@ done
 echo "== checks"
 check "secrets.env written, mode 600" bash -c "[ \"\$(stat -f %Lp '$CONF/secrets.env' 2>/dev/null || stat -c %a '$CONF/secrets.env')\" = 600 ]"
 check "ENV=prod (override.env cannot change it)" grep -qx 'ENV=prod' "$APP/.env"
-check "NEXTAUTH_URL from override.env" grep -qx 'NEXTAUTH_URL=https://localhost:8443' "$APP/.env"
+check "PUBLIC_URL from override.env" grep -qx 'PUBLIC_URL=https://localhost:8443' "$APP/.env"
 check "MongoDB passwords generated" bash -c "[ \$(grep -cE '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD)=[0-9a-f]{40}$' '$CONF/secrets.env') = 3 ]"
 check "self-signed certificate" test -s "$CONF/tls/cert.pem"
 check "HTTP redirects to HTTPS" bash -c "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:8080/ | grep -q '^301 https://'"

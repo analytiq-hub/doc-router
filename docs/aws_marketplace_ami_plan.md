@@ -130,8 +130,8 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
 
 **S7 — `Secure` cookie from configuration**
 
-- Set `Secure` when the site URL (`NEXTAUTH_URL`) starts with `https://`, instead of reading
-  `X-Forwarded-Proto` from the request. (On the AMI, `NEXTAUTH_URL` is `https://…`.)
+- Set `Secure` when the site URL (`PUBLIC_URL`) starts with `https://`, instead of reading
+  `X-Forwarded-Proto` from the request. (On the AMI, `PUBLIC_URL` is `https://…`.)
 
 **S8 — login throttling**
 
@@ -576,7 +576,7 @@ upgrade work with authentication on.
 **Status (2026-12-07): files in `deploy/ami/` (branch `marketplace/ami`), tested locally.**
 `deploy/ami/test/local-test.sh` runs first boot, the stack and post-start on Docker (an Alpine
 "host" container with bash / GNU tools / docker CLI, and a fake IMDS) and checks 18 things, all
-passing: secrets.env mode 600; ENV=prod even when `override.env` sets ENV; NEXTAUTH_URL from
+passing: secrets.env mode 600; ENV=prod even when `override.env` sets ENV; PUBLIC_URL from
 `override.env`; three generated MongoDB passwords; self-signed certificate; 80 → 443 redirect;
 app and API over HTTPS; backend port not published; sign-in as `admin` with the instance ID;
 `Secure` session cookie; forced password change; ADMIN_PASSWORD dropped from `.env` and the backend
@@ -595,7 +595,7 @@ Changes from the design below (Phase 1c came later):
 - `docrouter-restore` takes ENV / APP_SECRET / ADMIN_EMAIL from the backup but keeps this instance's
   MongoDB passwords (its database users were created with them); restoring excludes `admin.*`,
   `config.*`, `local.*` and `__mdb_internal_search.*` (migrate recreates the search indexes).
-- The overlay also requires NEXTAUTH_URL and removes the `build:` sections; nginx is pinned to
+- The overlay also requires PUBLIC_URL and removes the `build:` sections; nginx is pinned to
   `nginx:1.30.8-alpine` (stable line).
 - `deploy/ami/build-bundle.sh <version>` builds the release bundle (the exact `/opt/docrouter` tree,
   including the base compose file and `mongodb/` config); `test/check-nginx-sync.sh` is the drift
@@ -613,13 +613,13 @@ start**, on every boot, from these sources:
 |---|---|---|---|
 | `/etc/docrouter/secrets.env` | **Once per instance**, atomically | firstboot | `ENV=prod`, `APP_SECRET` (random), `ADMIN_EMAIL=admin`, `ADMIN_PASSWORD` = EC2 instance ID |
 | `/etc/docrouter/tls/{cert,key}.pem` | Once, if missing | firstboot (buyer may replace) | Self-signed certificate |
-| `/etc/docrouter/override.env` | Never by us | **Buyer** | Optional: `NEXTAUTH_URL=https://docs.example.com`, extra env (e.g. LLM keys) |
+| `/etc/docrouter/override.env` | Never by us | **Buyer** | Optional: `PUBLIC_URL=https://docs.example.com`, extra env (e.g. LLM keys) |
 | `/etc/docrouter/admin-initialized` | Once, after the admin user exists | post-start | Marker: stop passing `ADMIN_PASSWORD` |
-| `/opt/docrouter/.env` | **Every boot** | firstboot | secrets + `IMAGE_TAG` + `COMPOSE_PROJECT_NAME` + `NEXTAUTH_URL` + override |
+| `/opt/docrouter/.env` | **Every boot** | firstboot | secrets + `IMAGE_TAG` + `COMPOSE_PROJECT_NAME` + `PUBLIC_URL` + override |
 
 - `ENV` picks the DB name and `APP_SECRET` is the key `ad.crypto.encrypt_secret` uses for stored
   LLM/cloud/SMTP secrets — neither may ever change. `override.env` may not set them (filtered out).
-- `NEXTAUTH_URL` is recomputed every boot (the public IP changes on stop/start unless an Elastic IP
+- `PUBLIC_URL` is recomputed every boot (the public IP changes on stop/start unless an Elastic IP
   is attached) **unless `override.env` sets it** — a buyer's domain / ALB setup survives reboots.
   Fallback order: `public-hostname` → `public-ipv4` → `local-ipv4` (VPCs without DNS hostnames have
   no `public-hostname`).
@@ -634,8 +634,8 @@ password." Phase 1b asks for the change on every route until it is made.
 
 **HTTPS:** nginx serves 443 with the certificate in `/etc/docrouter/tls/` and redirects 80 → 443.
 Self-signed by default (browser warning, but credentials are never sent in cleartext). For a real
-certificate, the buyer either replaces `cert.pem`/`key.pem` (and sets `NEXTAUTH_URL` in
-`override.env`), or puts an ALB + ACM in front and sets `NEXTAUTH_URL` to the ALB's domain. Let's
+certificate, the buyer either replaces `cert.pem`/`key.pem` (and sets `PUBLIC_URL` in
+`override.env`), or puts an ALB + ACM in front and sets `PUBLIC_URL` to the ALB's domain. Let's
 Encrypt automation is a later improvement.
 
 ### Files (`deploy/ami/files/` → `/opt/docrouter/` on the instance)
@@ -707,8 +707,8 @@ tmp=$(mktemp "$APP/.env.XXXXXX")
   if [ -f "$ADMIN_DONE" ]; then grep -v '^ADMIN_PASSWORD=' "$SECRETS"; else cat "$SECRETS"; fi
   echo "IMAGE_TAG=$(cat "$APP/IMAGE_TAG")"
   echo "COMPOSE_PROJECT_NAME=docrouter"
-  if ! grep -q '^NEXTAUTH_URL=' "$OVERRIDE" 2>/dev/null; then
-    echo "NEXTAUTH_URL=https://$HOST"
+  if ! grep -q '^PUBLIC_URL=' "$OVERRIDE" 2>/dev/null; then
+    echo "PUBLIC_URL=https://$HOST"
   fi
   if [ -f "$OVERRIDE" ]; then
     grep -vE '^(ENV|APP_SECRET|ADMIN_EMAIL|ADMIN_PASSWORD|IMAGE_TAG|COMPOSE_PROJECT_NAME)=' "$OVERRIDE" || true
@@ -877,7 +877,7 @@ release.
 2. Add `deploy/ami/files/{docrouter-backup,docrouter-upgrade,docrouter-restore}` and
    `docrouter-backup.{service,timer}`.
 3. Release workflow step: build and attach `docrouter-ami-bundle-<version>.tar.gz` + `.sha256`.
-4. Confirm `NEXTAUTH_URL=https://<host>` (no port) is correct for cookies, CORS and invitation links.
+4. Confirm `PUBLIC_URL=https://<host>` (no port) is correct for cookies, CORS and invitation links.
 5. Confirm vector search indexes are recreated after `mongorestore` (Atlas search indexes may not be
    in `mongodump`; the `migrate` index reconcile should cover it).
 
@@ -1189,9 +1189,9 @@ instance is temporary.
 **Networking and URLs**
 
 - [ ] Ports 8000 and 27017/27018 not reachable from outside (and not bound on the host)
-- [ ] Stop/start: still works, `NEXTAUTH_URL` updated, data intact, password unchanged
-- [ ] VPC without DNS hostnames: `NEXTAUTH_URL` uses the public IP
-- [ ] `override.env` with `NEXTAUTH_URL=https://docs.example.com` survives reboot; `ENV` /
+- [ ] Stop/start: still works, `PUBLIC_URL` updated, data intact, password unchanged
+- [ ] VPC without DNS hostnames: `PUBLIC_URL` uses the public IP
+- [ ] `override.env` with `PUBLIC_URL=https://docs.example.com` survives reboot; `ENV` /
       `APP_SECRET` lines in `override.env` are ignored
 - [ ] Replacing `tls/cert.pem` + `key.pem` with a real certificate works after restart
 - [ ] `nginx.ami.conf` location blocks match `deploy/compose/nginx.conf` (scripted diff)

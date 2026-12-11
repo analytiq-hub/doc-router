@@ -19,7 +19,7 @@ x-app-env: &app-env
   ADMIN_EMAIL: ${ADMIN_EMAIL:-admin}
   ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}          # empty after first start; never "admin"
   ADMIN_PASSWORD_CHANGE_REQUIRED: "true"       # the admin sets a new password at first sign-in
-  NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL missing - run firstboot.sh}
+  PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing - run firstboot.sh}
   DEPLOYMENT_MODE: aws-marketplace             # enterprise-only orgs; no credits or plans (billed by AWS)
 
 services:

@@ -401,7 +401,7 @@ async def test_cookie_change_from_foreign_origin_rejected(test_db):
 
 @pytest.mark.asyncio
 async def test_cookie_change_from_site_origin_with_header_allowed(test_db, monkeypatch):
-    monkeypatch.setenv("NEXTAUTH_URL", "https://docs.example.com")
+    monkeypatch.setenv("PUBLIC_URL", "https://docs.example.com")
     uid = await _make_user(test_db, email="csrf3@example.com")
     client = _cookie_client(_token(uid, "csrf3@example.com"))
     response = _change_password(client, uid, {"name": "Changed"}, headers={"Origin": "https://docs.example.com/"})
@@ -435,9 +435,9 @@ def _secure_flag(monkeypatch, site_url: str | None, *, scheme: str = "http", for
     from app.session_jwt import set_session_cookie
 
     if site_url is None:
-        monkeypatch.delenv("NEXTAUTH_URL", raising=False)
+        monkeypatch.delenv("PUBLIC_URL", raising=False)
     else:
-        monkeypatch.setenv("NEXTAUTH_URL", site_url)
+        monkeypatch.setenv("PUBLIC_URL", site_url)
     headers = [(b"x-forwarded-proto", forwarded_proto.encode())] if forwarded_proto else []
     request = Request({"type": "http", "scheme": scheme, "path": "/", "headers": headers, "server": ("t", 80)})
     response = Response()

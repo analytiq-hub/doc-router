@@ -43,7 +43,7 @@ flowchart LR
 
 - **Per-environment smoke** after deploy: login, PDF, flows, flow OAuth popup — [`vite_smoke_test_5173.md`](./vite_smoke_test_5173.md).
 - **IdP redirect URIs** must match each deployment’s public origin (and **5173** for local Vite dev).
-- Optional naming cleanup: `NEXTAUTH_URL` → `APP_URL` in ops docs only (behavior unchanged).
+- Naming cleanup: done 2026-12-11 as `NEXTAUTH_URL` → `PUBLIC_URL` (see `docs/env.md`).
 
 ---
 

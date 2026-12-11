@@ -114,7 +114,7 @@ Add the build arg (currently missing — the Dockerfile default `/fastapi` is ba
 
 ### 8. `deploy/scripts/k8s-deploy.sh`
 
-Add alongside the existing `--set config.nextauthUrl`:
+Add alongside the existing `--set config.publicUrl`:
 
 ```bash
 --set config.publicApiUrl="https://$APP_HOST${FASTAPI_ROOT_PATH:-/fastapi}" \
@@ -141,7 +141,7 @@ Add `publicApiUrl` under `config`:
 ```yaml
 config:
   environment: dev
-  nextauthUrl: "http://localhost"
+  publicUrl: "http://localhost"
   publicApiUrl: "http://localhost/fastapi"
 ```
 

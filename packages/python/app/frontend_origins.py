@@ -1,8 +1,10 @@
-"""Browser app origins (Next, Vite dev, production NEXTAUTH_URL)."""
+"""Browser app origins (Vite dev and the site's PUBLIC_URL)."""
 
 from __future__ import annotations
 
 import os
+
+import analytiq_data as ad
 
 
 def frontend_origins() -> list[str]:
@@ -13,9 +15,10 @@ def frontend_origins() -> list[str]:
         "http://127.0.0.1:5173",
         "http://host.docker.internal:3000",
     ]
-    nextauth = os.getenv("NEXTAUTH_URL")
-    if nextauth:
-        origins.append(nextauth.rstrip("/"))
+    try:
+        origins.append(ad.common.public_url())
+    except ad.common.PublicUrlError:
+        pass  # startup refuses to run without it (check_public_url)
     origins.extend(o.strip() for o in os.getenv("CORS_ORIGINS_EXTRA", "").split(",") if o.strip())
     seen: set[str] = set()
     unique: list[str] = []

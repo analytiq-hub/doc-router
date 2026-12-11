@@ -40,7 +40,7 @@ Create a `.env` file in `deploy/compose/` or set environment variables:
 MONGODB_URI=mongodb://admin:admin@mongodb:27017?authSource=admin
 
 # NextAuth
-NEXTAUTH_URL=http://localhost:3000
+PUBLIC_URL=http://localhost:3000
 NEXTAUTH_SECRET=your-secret-here
 
 # API Keys (optional)

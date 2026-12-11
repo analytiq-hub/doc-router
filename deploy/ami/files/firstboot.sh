@@ -4,7 +4,7 @@
 # - Once per instance: /etc/docrouter/secrets.env (ENV, APP_SECRET, admin bootstrap password = EC2
 #   instance ID, MongoDB passwords) and a self-signed TLS certificate.
 # - Every boot: rebuild /opt/docrouter/.env from secrets.env, the image tag, the public address
-#   (NEXTAUTH_URL, unless the buyer set it) and the buyer's /etc/docrouter/override.env.
+#   (PUBLIC_URL, unless the buyer set it) and the buyer's /etc/docrouter/override.env.
 #
 # Idempotent. Fails (and so fails the unit) instead of writing bad state when instance metadata is
 # unavailable. Paths and the metadata endpoint can be overridden for local testing
@@ -96,8 +96,8 @@ tmp=$(mktemp "$APP/.env.XXXXXX")
   if [ -f "$ADMIN_DONE" ]; then grep -v '^ADMIN_PASSWORD=' "$SECRETS"; else cat "$SECRETS"; fi
   echo "IMAGE_TAG=$(cat "$APP/IMAGE_TAG")"
   echo "COMPOSE_PROJECT_NAME=docrouter"
-  if ! grep -q '^NEXTAUTH_URL=' "$OVERRIDE" 2>/dev/null; then
-    echo "NEXTAUTH_URL=https://$HOST"
+  if ! grep -q '^PUBLIC_URL=' "$OVERRIDE" 2>/dev/null; then
+    echo "PUBLIC_URL=https://$HOST"
   fi
   if [ -f "$OVERRIDE" ]; then
     grep -vE "^($PROTECTED)=" "$OVERRIDE" || true

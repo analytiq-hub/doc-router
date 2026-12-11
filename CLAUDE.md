@@ -99,7 +99,7 @@ The Smart Document Router is a full-stack document processing platform with huma
 - MongoDB Compass recommended for database management
 
 ### Environment Configuration
-- Single `.env` file at project root (MongoDB, AWS, LLM API keys, `NEXTAUTH_URL`, API URLs)
+- Single `.env` file at project root (MongoDB, AWS, LLM API keys, `PUBLIC_URL`, API URLs)
 - Vite reads `VITE_*` from repo root via `vite.config.ts` `loadEnv`
 - Log level controlled via `LOG_LEVEL` environment variable
 

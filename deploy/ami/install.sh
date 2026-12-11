@@ -66,7 +66,7 @@ echo "== pre-pull images (the instance runs them with --pull never)"
 cd "$APP"
 F=(-f docker-compose.embedded.yml -f docker-compose.ami.yml)
 # Placeholder values only so Compose can interpolate the files; nothing is started and no .env is written.
-dummy=(env ENV=build APP_SECRET=build NEXTAUTH_URL=https://build.invalid IMAGE_TAG="$VERSION"
+dummy=(env ENV=build APP_SECRET=build PUBLIC_URL=https://build.invalid IMAGE_TAG="$VERSION"
        MONGODB_ROOT_PASSWORD=build MONGODB_APP_PASSWORD=build MONGOT_PASSWORD=build)
 images=$("${dummy[@]}" docker compose "${F[@]}" --env-file /dev/null config --images 2>/dev/null | sort -u)
 [ -n "$images" ] || { echo "no images in the compose files" >&2; exit 1; }

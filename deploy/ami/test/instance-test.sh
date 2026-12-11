@@ -101,7 +101,7 @@ cmd_check() {
   rcheck "docrouter.service active" "systemctl is-active docrouter.service"
   rcheck "secrets.env root:root 600" "[ \"\$(sudo stat -c '%U:%G %a' /etc/docrouter/secrets.env)\" = 'root:root 600' ]"
   rcheck "ENV=prod" "sudo grep -qx ENV=prod /opt/docrouter/.env"
-  rcheck "NEXTAUTH_URL is https://<public DNS>" "sudo grep -qx 'NEXTAUTH_URL=https://$H' /opt/docrouter/.env"
+  rcheck "PUBLIC_URL is https://<public DNS>" "sudo grep -qx 'PUBLIC_URL=https://$H' /opt/docrouter/.env"
   rcheck "TLS certificate for this host" "sudo openssl x509 -in /etc/docrouter/tls/cert.pem -noout -subject | grep -q '$H'"
   rcheck "admin-initialized marker" "sudo test -f /etc/docrouter/admin-initialized"
   rcheck "ADMIN_PASSWORD not in .env" "! sudo grep -q '^ADMIN_PASSWORD=' /opt/docrouter/.env"
@@ -142,7 +142,7 @@ cmd_check() {
   echo "  address: $OLD -> $H"
   if wait_api; then ok "DocRouter back after stop/start"; else bad "DocRouter back after stop/start"; fi
   wait_ssh || true
-  rcheck "NEXTAUTH_URL follows the new address" "sudo grep -qx 'NEXTAUTH_URL=https://$H' /opt/docrouter/.env"
+  rcheck "PUBLIC_URL follows the new address" "sudo grep -qx 'PUBLIC_URL=https://$H' /opt/docrouter/.env"
   check "admin still signs in (data kept)" admin_ok
   rcheck "ADMIN_PASSWORD still absent" "! sudo grep -q '^ADMIN_PASSWORD=' /opt/docrouter/.env"
 

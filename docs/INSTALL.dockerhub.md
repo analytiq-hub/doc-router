@@ -42,7 +42,7 @@ This will:
 ### Required
 
 - `MONGODB_URI` - MongoDB connection string
-- `NEXTAUTH_URL` - Public URL of your application (e.g., `http://localhost:3000`)
+- `PUBLIC_URL` - Public URL of your application (e.g., `http://localhost:3000`)
 - `NEXTAUTH_SECRET` - Secret key for NextAuth (generate with: `openssl rand -base64 32`)
 
 ### Optional
@@ -128,7 +128,7 @@ Common issues:
 
 ### Frontend shows errors
 
-- Check that `NEXTAUTH_URL` matches your actual URL
+- Check that `PUBLIC_URL` matches your actual URL
 - Verify `NEXTAUTH_SECRET` is set in your `.env` file
 - Check browser console for specific errors
 
@@ -139,7 +139,7 @@ For production, consider:
 1. **Use a managed MongoDB service** (MongoDB Atlas, AWS DocumentDB, etc.)
 2. **Set strong secrets**: Generate secure `NEXTAUTH_SECRET` and `ADMIN_PASSWORD`
 3. **Use HTTPS**: Set up reverse proxy (nginx, Traefik) with SSL certificates
-4. **Configure proper domain**: Update `NEXTAUTH_URL` to your production domain
+4. **Configure proper domain**: Update `PUBLIC_URL` to your production domain
 5. **Set resource limits**: Use `--memory` and `--cpus` flags
 6. **Enable health checks**: The image includes a health check on port 3000
 7. **Use Docker secrets**: For sensitive environment variables

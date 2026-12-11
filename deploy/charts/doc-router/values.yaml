@@ -32,7 +32,7 @@ resources:
 # Kubernetes Secret created by deploy-kind.sh (Kind) or k8s-install.sh (EKS).
 config:
   environment: prod
-  nextauthUrl: ""                       # e.g. https://app.example.com
+  publicUrl: ""                       # e.g. https://app.example.com
   publicApiUrl: ""                      # required: set by k8s-deploy.sh or override in values overlay
   fastapiRootPath: "/fastapi"           # must match the ingress path prefix
   docrouterWorkersEnabled: "1"          # API process runs queue workers (set 0 when using a dedicated worker pod)

@@ -60,8 +60,8 @@ def _auth_github_secret() -> str:
     return os.getenv("AUTH_GITHUB_SECRET", "")
 
 
-def _nextauth_url() -> str:
-    return (os.getenv("NEXTAUTH_URL") or "http://localhost:3000").rstrip("/")
+def _public_url() -> str:
+    return ad.common.public_url()
 
 
 class LoginRequest(BaseModel):
@@ -117,7 +117,7 @@ class RegisterResponse(BaseModel):
 
 def _oauth_api_base_url(app_origin: str | None = None) -> str:
     """Public URL prefix that reaches FastAPI (``/fastapi`` proxy on the SPA origin)."""
-    base = (app_origin or _nextauth_url()).rstrip("/")
+    base = (app_origin or _public_url()).rstrip("/")
     return f"{base}/fastapi"
 
 
@@ -188,7 +188,7 @@ def _complete_redirect(
 ) -> RedirectResponse:
     """OAuth success: set httpOnly session cookie and send the browser to the app."""
     target = return_to if return_to.startswith("/") else "/dashboard"
-    base = (app_origin or _nextauth_url()).rstrip("/")
+    base = (app_origin or _public_url()).rstrip("/")
     url = f"{base}{target}"
     response = RedirectResponse(url=url, status_code=302)
     set_session_cookie(response, request, token)
@@ -314,7 +314,7 @@ async def request_email_change(body: EmailChangeRequest, current_user: CurrentUs
                   "created_at": datetime.now(UTC), "expires_at": expires}},
         upsert=True,
     )
-    confirm_url = f"{_nextauth_url()}/auth/confirm-email-change?token={token}"
+    confirm_url = f"{_public_url()}/auth/confirm-email-change?token={token}"
     try:
         await email_utils.send_email(
             analytiq_client,

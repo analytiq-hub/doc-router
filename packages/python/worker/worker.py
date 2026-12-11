@@ -616,6 +616,8 @@ def start_workers(n_docrouter_workers: int) -> list[asyncio.Task]:
 
 
 async def main():
+    # PUBLIC_URL (formerly NEXTAUTH_URL) is needed for links the worker builds; refuse to start without it.
+    ad.common.check_public_url()
     # Run startup recovery once with a dedicated client before starting workers
     ENV = os.getenv("ENV", "dev")
     recovery_client = ad.common.get_analytiq_client(env=ENV, name="startup_recovery")

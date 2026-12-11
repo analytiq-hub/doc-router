@@ -20,5 +20,5 @@ replicaCount:
 
 config:
   environment: dev
-  nextauthUrl: "http://localhost"
+  publicUrl: "http://localhost"
   publicApiUrl: "http://localhost/fastapi"

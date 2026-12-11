@@ -428,7 +428,7 @@ Use this ordered checklist for a typical on-prem deployment.
 
 - [ ] Provision server or containers
 - [ ] Install MongoDB and set `MONGODB_URI`
-- [ ] Set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`
+- [ ] Set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `NEXTAUTH_SECRET`, `PUBLIC_URL`
 - [ ] Deploy frontend, backend, worker, and reverse proxy (nginx)
 - [ ] Confirm migrations ran and admin can log in
 

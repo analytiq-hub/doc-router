@@ -41,7 +41,6 @@ def _app_secret() -> str:
     return secret
 _ALGORITHM = "HS256"
 _PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://127.0.0.1:8000")
-_NEXTAUTH_URL = os.getenv("NEXTAUTH_URL", "http://localhost:3000")
 
 # Entra ID loopback redirect URIs must use localhost, not 127.0.0.1 (AADSTS50011).
 _MICROSOFT_ENTRA_AUTH_HOSTS = frozenset(
@@ -670,7 +669,7 @@ async def exchange_authorization_code(
 def oauth_callback_redirect_success(organization_id: str, credential_id: str) -> str:
     from urllib.parse import quote
 
-    base = _NEXTAUTH_URL.rstrip("/")
+    base = ad.common.public_url()
     cid = quote(str(credential_id), safe="")
     return (
         f"{base}/orgs/{organization_id}/flows?tab=credentials&flow_oauth=success"
@@ -683,7 +682,7 @@ def oauth_callback_redirect_error(
 ) -> str:
     from urllib.parse import quote
 
-    base = _NEXTAUTH_URL.rstrip("/")
+    base = ad.common.public_url()
     qs = (
         f"tab=credentials&flow_oauth=error&flow_oauth_detail={quote(message[:300])}"
     )
@@ -697,7 +696,7 @@ def oauth_callback_redirect_error_generic(message: str) -> str:
 
     from urllib.parse import quote
 
-    base = _NEXTAUTH_URL.rstrip("/")
+    base = ad.common.public_url()
     return f"{base}/?flow_oauth=error&flow_oauth_detail={quote(message[:300])}"
 
 
@@ -706,7 +705,7 @@ def oauth_callback_popup_redirect(*, success: bool) -> str:
 
     from urllib.parse import urlencode
 
-    base = _NEXTAUTH_URL.rstrip("/")
+    base = ad.common.public_url()
     status = "success" if success else "error"
     return f"{base}/oauth/flow-callback?{urlencode({'status': status})}"
 

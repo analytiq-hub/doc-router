@@ -33,7 +33,6 @@ logger = logging.getLogger(__name__)
 emails_router = APIRouter()
 
 # Environment variables
-NEXTAUTH_URL = os.getenv("NEXTAUTH_URL")
 
 # Email and Invitation models
 class InvitationStatus(str, Enum):
@@ -96,11 +95,11 @@ async def send_registration_verification_email_for_user(user_id: str) -> None:
         upsert=True,
     )
 
-    verification_url = f"{NEXTAUTH_URL}/auth/verify-email?token={token}"
+    verification_url = f"{ad.common.public_url()}/auth/verify-email?token={token}"
 
     html_content = email_utils.get_verification_email_content(
         verification_url=verification_url,
-        site_url=NEXTAUTH_URL,
+        site_url=ad.common.public_url(),
         user_name=user.get("name"),
     )
 
@@ -162,12 +161,12 @@ async def send_verification_email(
         upsert=True
     )
         
-    verification_url = f"{NEXTAUTH_URL}/auth/verify-email?token={token}"
+    verification_url = f"{ad.common.public_url()}/auth/verify-email?token={token}"
     
     # Get email content from template
     html_content = email_utils.get_verification_email_content(
         verification_url=verification_url,
-        site_url=NEXTAUTH_URL,
+        site_url=ad.common.public_url(),
         user_name=user.get("name")
     )
         
@@ -342,10 +341,10 @@ async def create_invitation(
     invitation_doc["id"] = str(result.inserted_id)
     
     # Send invitation email
-    invitation_url = f"{NEXTAUTH_URL}/auth/accept-invitation?token={token}"
+    invitation_url = f"{ad.common.public_url()}/auth/accept-invitation?token={token}"
     html_content = email_utils.get_invitation_email_content(
         invitation_url=invitation_url,
-        site_url=NEXTAUTH_URL,
+        site_url=ad.common.public_url(),
         expires=expires,
         organization_name=organization_name
     )
