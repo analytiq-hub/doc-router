@@ -38,8 +38,8 @@ import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
 import { useOrgCapability } from '@/hooks/useOrgPermissions'
 import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
-
-const DEFAULT_LLM_MODEL = 'gemini-2.0-flash'
+import PromptModelLabel from '@/components/PromptModelLabel'
+import { useOrgLlmModels, type OrgLlmModels } from '@/hooks/useOrgLlmModels'
 
 const jsonStringifyForQuery = (value: unknown): string =>
   JSON.stringify(value, (_key, v) => (v instanceof Date ? v.toISOString() : v))
@@ -99,7 +99,15 @@ function PromptNameDialog({
   )
 }
 
-function PromptPropertiesPanel({ prompt, onClose }: { prompt: PromptRow; onClose: () => void }) {
+function PromptPropertiesPanel({
+  prompt,
+  onClose,
+  llm,
+}: {
+  prompt: PromptRow
+  onClose: () => void
+  llm: OrgLlmModels
+}) {
   const [createdByName, setCreatedByName] = useState<string | null>(null)
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
 
@@ -131,7 +139,10 @@ function PromptPropertiesPanel({ prompt, onClose }: { prompt: PromptRow; onClose
       properties={[
         { label: 'Name', value: prompt.name },
         { label: 'Version', value: `v${prompt.prompt_version}` },
-        { label: 'Model', value: prompt.model || DEFAULT_LLM_MODEL },
+        {
+          label: 'Model',
+          value: <PromptModelLabel model={prompt.model} enabledModels={llm.enabledModels} defaultModel={llm.defaultModel} />,
+        },
         { label: 'Saved', value: prompt.created_at ? formatLocalDate(String(prompt.created_at)) : '—' },
         { label: 'Created by', value: prompt.created_by ? (createdByName ?? '…') : '—' },
         { label: 'Prompt ID', value: <span className="font-mono text-xs">{prompt.prompt_id}</span> },
@@ -151,6 +162,7 @@ function PromptPropertiesPanel({ prompt, onClose }: { prompt: PromptRow; onClose
 const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
   const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const llm = useOrgLlmModels(organizationId)
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'name', sort: 'asc' }])
@@ -216,7 +228,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
       }
       const promptExport = {
         name: prompt.name,
-        model: prompt.model || DEFAULT_LLM_MODEL,
+        model: prompt.model || null,
         tags:
           prompt.tag_ids?.map((id) => tagsById.get(id)?.name ?? null).filter(Boolean) ?? [],
         content: prompt.content,
@@ -327,7 +339,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
       flex: 1,
       minWidth: 120,
       renderCell: ({ row }) => (
-        <span className="truncate text-sm text-muted-foreground">{row.model || DEFAULT_LLM_MODEL}</span>
+        <PromptModelLabel compact model={row.model} enabledModels={llm.enabledModels} defaultModel={llm.defaultModel} />
       ),
     },
     {
@@ -425,7 +437,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
         </div>
       </div>
 
-      {viewing ? <PromptPropertiesPanel prompt={viewing} onClose={() => setViewing(null)} /> : null}
+      {viewing ? <PromptPropertiesPanel prompt={viewing} onClose={() => setViewing(null)} llm={llm} /> : null}
       {nameEdit ? (
         <PromptNameDialog
           initialName={nameEdit.cloning ? `${nameEdit.prompt.name} (Copy)` : nameEdit.prompt.name}

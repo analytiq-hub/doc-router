@@ -180,3 +180,17 @@ async def test_prompt_without_model_gets_default(test_db, mock_auth):
         headers=get_auth_headers(),
     )
     assert r.status_code == 400 and "No LLM model is enabled" in r.text
+
+
+@pytest.mark.asyncio
+async def test_org_models_endpoint_returns_default_model(test_db, mock_auth):
+    await _providers(test_db, ("openai", True, ["gpt-4o", "gpt-4o-mini"]))
+    await ad.system.settings.update_system_settings(default_llm_model="gpt-4o-mini")
+    r = client.get(f"/v0/orgs/{TEST_ORG_ID}/llm/models", headers=get_auth_headers())
+    assert r.status_code == 200, r.text
+    assert r.json()["default_model"] == "gpt-4o-mini"
+    assert set(r.json()["models"]) == {"gpt-4o", "gpt-4o-mini"}
+
+    await _providers(test_db, ("openai", False, ["gpt-4o"]))
+    r = client.get(f"/v0/orgs/{TEST_ORG_ID}/llm/models", headers=get_auth_headers())
+    assert r.status_code == 200 and r.json()["default_model"] is None

@@ -62,6 +62,7 @@ vi.mock('@/utils/api', () => ({
     deletePrompt = vi.fn()
     deleteForm = vi.fn()
     uploadDocument = vi.fn()
+    listLLMModels = vi.fn().mockResolvedValue({ models: [], providers: [], default_model: null })
     getCase = vi.fn().mockResolvedValue({
       case_id: 'case-claim-1',
       name: 'Claim Alpha',

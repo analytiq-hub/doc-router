@@ -987,8 +987,9 @@ async def run_llm(
     except Exception as e:
         if not ad.llm.is_model_gone_error(e):
             raise
-        failed_model = llm_model or await ad.llm.get_llm_model(analytiq_client, prompt_revid)
-        default = await ad.llm.default_model()
+        org_id = await _document_org_id(analytiq_client, document_id)
+        failed_model = llm_model or await ad.llm.get_llm_model(analytiq_client, prompt_revid, org_id)
+        default = await ad.llm.default_model(org_id)
         if default == failed_model:
             raise
         logger.warning(
@@ -996,6 +997,15 @@ async def run_llm(
             f"retrying once with default model {default}"
         )
         return await _run_llm_once(analytiq_client, document_id, prompt_revid, default, True, **kwargs)
+
+
+async def _document_org_id(analytiq_client, document_id: str) -> str | None:
+    """The document's organization, or None if it cannot be read (only used to pick the default model)."""
+    try:
+        doc = await ad.common.doc.get_doc(analytiq_client, document_id)
+    except Exception:
+        return None
+    return (doc or {}).get("organization_id")
 
 
 async def _run_llm_once(
@@ -1055,7 +1065,7 @@ async def _run_llm_once(
 
     # 2. Determine LLM model
     if llm_model is None:
-        llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid)
+        llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid, org_id)
 
     # 3. Determine number of pages and page-based SPU floor for pre-check
     from analytiq_data.payments.spu import spu_llm_min_for_page_count
@@ -1070,14 +1080,14 @@ async def _run_llm_once(
     await ad.payments.check_spu_limits(org_id, page_floor_spus)
 
     if not ad.llm.is_chat_model(llm_model) and not ad.llm.is_supported_model(llm_model):
-        default = await ad.llm.default_model()
+        default = await ad.llm.default_model(org_id)
         logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} is not a chat model; using default model {default}")
         llm_model = default
 
     # Get the provider for the given LLM model
     llm_provider = ad.llm.get_llm_model_provider(llm_model)
     if llm_provider is None:
-        default = await ad.llm.default_model()
+        default = await ad.llm.default_model(org_id)
         logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} not supported; using default model {default}")
         llm_model = default
         llm_provider = ad.llm.get_llm_model_provider(llm_model)

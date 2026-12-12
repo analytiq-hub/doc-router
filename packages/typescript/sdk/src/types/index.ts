@@ -569,6 +569,8 @@ export interface ListLLMModelsResponse {
 
 export interface ListOrgLLMModelsResponse {
   models: string[];
+  /** Model used instead of a prompt's model that is not enabled, and for prompts without a model. */
+  default_model?: string | null;
 }
 
 export interface ListOrgLLMModelsParams {

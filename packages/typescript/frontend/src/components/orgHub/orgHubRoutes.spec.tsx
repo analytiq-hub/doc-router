@@ -69,6 +69,7 @@ vi.mock('@/utils/api', () => ({
     getKnowledgeBase = vi.fn().mockResolvedValue(hubKnowledgeBase)
     listKbChatThreads = vi.fn().mockResolvedValue([])
     listTags = vi.fn().mockResolvedValue({ tags: [hubTag], total_count: 1 })
+    listLLMModels = vi.fn().mockResolvedValue({ models: [], providers: [], default_model: null })
     listSchemaVersions = vi.fn().mockResolvedValue({ schemas: [hubSchema] })
     listPromptVersions = vi.fn().mockResolvedValue({ prompts: [hubPrompt] })
     listFormVersions = vi.fn().mockResolvedValue({

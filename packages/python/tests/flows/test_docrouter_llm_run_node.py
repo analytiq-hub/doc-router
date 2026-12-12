@@ -231,7 +231,7 @@ async def test_run_flow_llm_run_builds_messages_and_records_spu(monkeypatch) -> 
         assert revid == prompt_revid
         return "Extract the answer."
 
-    async def fake_get_model(_client, revid: str) -> str:
+    async def fake_get_model(_client, revid: str, _org_id=None) -> str:
         return "gpt-4o-mini"
 
     async def fake_get_key(_client, provider: str) -> str:
@@ -308,7 +308,7 @@ async def test_run_flow_llm_run_retries_once_on_default_model(monkeypatch) -> No
     async def fake_model(*_args, **_kwargs):
         return "gpt-4o-mini"
 
-    async def fake_default():
+    async def fake_default(_org_id=None):
         return "gpt-4o"
 
     monkeypatch.setattr(flow_services, "_resolve_latest_prompt_revision", fake_resolve)

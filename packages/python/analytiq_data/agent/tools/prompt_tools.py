@@ -51,7 +51,7 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
     model = params.get("model")
     if not model:
         try:
-            model = await ad.llm.default_model()
+            model = await ad.llm.default_model(org_id)
         except ad.llm.NoLLMModelError as e:
             return {"error": str(e)}
     tag_ids = params.get("tag_ids") or []
@@ -229,7 +229,7 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
     new_model = model if model is not None else latest.get("model")
     if not new_model:
         try:
-            new_model = await ad.llm.default_model()
+            new_model = await ad.llm.default_model(org_id)
         except ad.llm.NoLLMModelError as e:
             return {"error": str(e)}
     if new_tag_ids:

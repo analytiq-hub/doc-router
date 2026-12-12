@@ -57,6 +57,8 @@ class ListLLMModelsResponse(BaseModel):
 
 class ListOrgLLMModelsResponse(BaseModel):
     models: List[str]
+    #: The model used instead of a prompt's model that is not enabled (and for prompts without a model).
+    default_model: Optional[str] = None
 
 class LLMToken(BaseModel):
     id: str
@@ -669,7 +671,11 @@ async def list_org_llm_models(
     elif chat_only:
         model_names = [m for m in model_names if ad.llm.is_chat_model(m)]
 
-    return ListOrgLLMModelsResponse(models=model_names)
+    try:
+        default = await ad.llm.default_model(organization_id)
+    except ad.llm.NoLLMModelError:
+        default = None
+    return ListOrgLLMModelsResponse(models=model_names, default_model=default)
 
 @llm_router.get("/v0/account/llm/models", response_model=ListLLMModelsResponse)
 async def list_llm_models(

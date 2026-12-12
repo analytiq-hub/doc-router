@@ -194,7 +194,7 @@ async def create_prompt(
     # No model given: the deployment's default model.
     if not prompt.model:
         try:
-            prompt.model = await ad.llm.default_model()
+            prompt.model = await ad.llm.default_model(organization_id)
         except ad.llm.NoLLMModelError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
@@ -420,7 +420,7 @@ async def update_prompt(
     # No model given: the deployment's default model.
     if not prompt.model:
         try:
-            prompt.model = await ad.llm.default_model()
+            prompt.model = await ad.llm.default_model(organization_id)
         except ad.llm.NoLLMModelError as e:
             raise HTTPException(status_code=400, detail=str(e))
 

@@ -29,14 +29,13 @@ import { ArrowLeftRight } from 'lucide-react';
 import PromptVersionSelector from './PromptVersionSelector';
 import PromptVersionCompareModal from './PromptVersionCompareModal';
 import PromptDiffView from './PromptDiffView';
-
-// Define default model constant
-const DEFAULT_LLM_MODEL = 'gemini-2.0-flash';
+import { isPromptModelUsable, useOrgLlmModels } from '@/hooks/useOrgLlmModels';
 
 const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> = ({ organizationId, promptRevId }) => {
   const router = useRouter();
   const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
+  const orgLlm = useOrgLlmModels(organizationId);
   const [currentPromptId, setCurrentPromptId] = useState<string | null>(null);
   const [currentPromptFull, setCurrentPromptFull] = useState<Prompt | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
@@ -574,17 +573,29 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                   Model
                 </label>
                 <select
-                  value={currentPrompt.model || DEFAULT_LLM_MODEL}
+                  value={currentPrompt.model || orgLlm.defaultModel || ''}
                   onChange={(e) => setCurrentPrompt(prev => ({ ...prev, model: e.target.value }))}
                   disabled={isLoading || isReadOnly}
                   className="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                 >
+                  {currentPrompt.model && !llmModels.some((m) => m.litellm_model === currentPrompt.model) ? (
+                    // The stored model is no longer enabled: keep it visible (and selected) until changed.
+                    <option value={currentPrompt.model} disabled>
+                      {currentPrompt.model} (not enabled)
+                    </option>
+                  ) : null}
                   {llmModels.map((model) => (
                     <option key={model.litellm_model} value={model.litellm_model}>
                       {model.litellm_model} ({model.litellm_provider})
                     </option>
                   ))}
                 </select>
+                {currentPrompt.model && !isPromptModelUsable(currentPrompt.model, orgLlm.enabledModels) ? (
+                  <p className="mt-1 text-xs text-amber-700" data-testid="prompt-model-not-enabled">
+                    {currentPrompt.model} is not enabled; runs use the default model
+                    {orgLlm.defaultModel ? ` (${orgLlm.defaultModel})` : ''}. Choose another model to change it.
+                  </p>
+                ) : null}
               </div>
 
               <div>

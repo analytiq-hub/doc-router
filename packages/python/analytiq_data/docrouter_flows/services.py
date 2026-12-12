@@ -212,11 +212,11 @@ async def run_flow_llm_run(
     ocr_text = "\n".join(ocr_pages) if ocr_pages else None
     messages = _build_flow_llm_messages(instruction, item_json, ocr_text)
 
-    llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid)
+    llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid, org_id)
     if not ad.llm.is_chat_model(llm_model) and not ad.llm.is_supported_model(llm_model):
-        llm_model = await ad.llm.default_model()
+        llm_model = await ad.llm.default_model(org_id)
     if ad.llm.get_llm_model_provider(llm_model) is None:
-        llm_model = await ad.llm.default_model()
+        llm_model = await ad.llm.default_model(org_id)
 
     num_pages = len(ocr_pages) if ocr_pages else 1
     llm_min_spus = ad.payments.spu_llm_min_for_page_count(num_pages)
@@ -240,7 +240,7 @@ async def run_flow_llm_run(
         llm_provider, response_format, response = await _complete(llm_model)
     except Exception as e:
         # The vendor says the model is gone (retired, invalid identifier): retry once on the default model.
-        default = await ad.llm.default_model() if ad.llm.is_model_gone_error(e) else None
+        default = await ad.llm.default_model(org_id) if ad.llm.is_model_gone_error(e) else None
         if default is None or default == llm_model:
             raise
         logger.warning(f"flow prompt {prompt_revid}: model {llm_model} is no longer available ({e}); "
