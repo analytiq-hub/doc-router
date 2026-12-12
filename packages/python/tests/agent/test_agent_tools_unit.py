@@ -119,7 +119,7 @@ async def test_schema_tools_lifecycle_and_validation(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_prompt_tools_lifecycle(org_and_users, test_db):
+async def test_prompt_tools_lifecycle(org_and_users, test_db, setup_test_models):
     analytiq_client = ad.common.get_analytiq_client()
     org_id = org_and_users["org_id"]
     context = _ctx(organization_id=org_id, analytiq_client=analytiq_client)

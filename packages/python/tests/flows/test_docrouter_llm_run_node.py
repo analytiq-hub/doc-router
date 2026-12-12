@@ -281,6 +281,59 @@ async def test_run_flow_llm_run_builds_messages_and_records_spu(monkeypatch) -> 
 
 
 @pytest.mark.asyncio
+async def test_run_flow_llm_run_retries_once_on_default_model(monkeypatch) -> None:
+    """A "model gone" error from the vendor: the flow step retries once on the default model."""
+    from analytiq_data.docrouter_flows import services as flow_services
+
+    class _FakeResponse:
+        class usage:  # noqa: N801
+            prompt_tokens = 1
+            completion_tokens = 1
+
+        class _Choice:
+            class message:  # noqa: N801
+                content = '{"answer": "ok"}'
+
+        choices = [_Choice()]
+
+    async def fake_resolve(_client, prompt_id):
+        return {"_id": "665544332211aabbccddeeff", "prompt_id": prompt_id}
+
+    async def fake_async(*_args, **_kwargs):
+        return None
+
+    async def fake_text(*_args, **_kwargs):
+        return "Extract the answer."
+
+    async def fake_model(*_args, **_kwargs):
+        return "gpt-4o-mini"
+
+    async def fake_default():
+        return "gpt-4o"
+
+    monkeypatch.setattr(flow_services, "_resolve_latest_prompt_revision", fake_resolve)
+    monkeypatch.setattr(ad.common, "get_prompt_content", fake_text)
+    monkeypatch.setattr(ad.llm, "get_llm_model", fake_model)
+    monkeypatch.setattr(ad.llm, "default_model", fake_default)
+    monkeypatch.setattr(ad.llm, "get_llm_key", fake_text)
+    monkeypatch.setattr(ad.payments, "check_spu_limits", fake_async)
+    monkeypatch.setattr(ad.payments, "record_spu_usage", fake_async)
+    monkeypatch.setattr(ad.payments, "compute_spu_to_charge", lambda cost, min_spu: min_spu)
+    monkeypatch.setattr("analytiq_data.docrouter_flows.services.litellm.supports_response_schema", lambda **k: False)
+    monkeypatch.setattr("analytiq_data.docrouter_flows.services.litellm.completion_cost", lambda **k: 0.0)
+
+    gone = Exception("litellm.NotFoundError: The model `gpt-4o-mini` does not exist")
+    with patch(
+        "analytiq_data.docrouter_flows.services.ad.llm.agent_completion",
+        new=AsyncMock(side_effect=[gone, _FakeResponse()]),
+    ) as mock_llm:
+        result = await flow_services.run_flow_llm_run(object(), "org1", prompt_id="p", item_json={})
+
+    assert result == {"answer": "ok"}
+    assert [c.kwargs["model"] for c in mock_llm.await_args_list] == ["gpt-4o-mini", "gpt-4o"]
+
+
+@pytest.mark.asyncio
 async def test_execute_runs_items_with_batch_size() -> None:
     active = 0
     max_active = 0

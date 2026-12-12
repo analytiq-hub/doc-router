@@ -27,19 +27,10 @@ async def get_llm_model(analytiq_client, prompt_revid: str) -> dict:
     db = mongo[db_name]
     collection = db["prompt_revisions"]
 
-    default_model = "gpt-4o-mini"
-
     prompt = await collection.find_one({"_id": ObjectId(prompt_revid)})
-    if prompt is None:
-        logger.info(f"Prompt {prompt_revid} not found, falling back to default model {default_model}")
-        return default_model
-    
-    litellm_model = prompt.get("model", default_model)
-    if is_chat_model(litellm_model):
-        return litellm_model
-    else:
-        logger.info(f"Model {litellm_model} is not a chat model, falling back to default model {default_model}")
-        return default_model
+    prompt_model = prompt.get("model") if prompt else None
+    # The prompt's model if it is an enabled model, otherwise the default model (logged).
+    return await ad.llm.resolve_model(prompt_model, context=f"prompt {prompt_revid}")
 
 def is_chat_model(llm_model: str) -> bool:  
     """

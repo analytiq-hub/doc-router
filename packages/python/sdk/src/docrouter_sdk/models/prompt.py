@@ -25,12 +25,13 @@ class PromptConfig(BaseModel):
     schema_id: Optional[str] = None
     schema_version: Optional[int] = None
     tag_ids: List[str] = []
-    model: str = "gpt-4o-mini"
+    model: Optional[str] = None  # omitted: the server's default model
     kb_id: Optional[str] = None  # Optional knowledge base ID for RAG
     include: IncludeConfig = IncludeConfig()
 
 
 class Prompt(PromptConfig):
+    model: str
     prompt_revid: str
     prompt_id: str
     prompt_version: int

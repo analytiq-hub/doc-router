@@ -214,30 +214,39 @@ async def run_flow_llm_run(
 
     llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid)
     if not ad.llm.is_chat_model(llm_model) and not ad.llm.is_supported_model(llm_model):
-        llm_model = "gpt-4o-mini"
-
-    llm_provider = ad.llm.get_llm_model_provider(llm_model)
-    if llm_provider is None:
-        llm_model = "gpt-4o-mini"
-        llm_provider = "openai"
-
-    api_key = await ad.llm.get_llm_key(analytiq_client, llm_provider)
+        llm_model = await ad.llm.default_model()
+    if ad.llm.get_llm_model_provider(llm_model) is None:
+        llm_model = await ad.llm.default_model()
 
     num_pages = len(ocr_pages) if ocr_pages else 1
     llm_min_spus = ad.payments.spu_llm_min_for_page_count(num_pages)
     await ad.payments.check_spu_limits(org_id, llm_min_spus)
 
-    response_format: dict[str, Any] | None = None
-    if litellm.supports_response_schema(model=llm_model):
-        response_format = await ad.common.get_prompt_response_format(analytiq_client, prompt_revid)
+    async def _complete(model: str):
+        provider = ad.llm.get_llm_model_provider(model)
+        api_key = await ad.llm.get_llm_key(analytiq_client, provider)
+        response_format: dict[str, Any] | None = None
+        if litellm.supports_response_schema(model=model):
+            response_format = await ad.common.get_prompt_response_format(analytiq_client, prompt_revid)
+        return provider, response_format, await ad.llm.agent_completion(
+            analytiq_client,
+            model=model,
+            messages=messages,
+            api_key=api_key,
+            response_format=response_format,
+        )
 
-    response = await ad.llm.agent_completion(
-        analytiq_client,
-        model=llm_model,
-        messages=messages,
-        api_key=api_key,
-        response_format=response_format,
-    )
+    try:
+        llm_provider, response_format, response = await _complete(llm_model)
+    except Exception as e:
+        # The vendor says the model is gone (retired, invalid identifier): retry once on the default model.
+        default = await ad.llm.default_model() if ad.llm.is_model_gone_error(e) else None
+        if default is None or default == llm_model:
+            raise
+        logger.warning(f"flow prompt {prompt_revid}: model {llm_model} is no longer available ({e}); "
+                       f"retrying once with default model {default}")
+        llm_model = default
+        llm_provider, response_format, response = await _complete(llm_model)
 
     total_prompt_tokens = 0
     total_completion_tokens = 0

@@ -976,6 +976,38 @@ async def run_llm(
     ordered_documents: List[dict] | None = None,
     case_persist: dict | None = None,
 ) -> dict:
+    """Run the LLM for the given document and prompt (see ``_run_llm_once``).
+
+    When the vendor reports that the model no longer exists (retired, invalid identifier), the run is
+    retried once on the default model (logged). Other errors are raised as they are.
+    """
+    kwargs = {"ordered_documents": ordered_documents, "case_persist": case_persist}
+    try:
+        return await _run_llm_once(analytiq_client, document_id, prompt_revid, llm_model, force, **kwargs)
+    except Exception as e:
+        if not ad.llm.is_model_gone_error(e):
+            raise
+        failed_model = llm_model or await ad.llm.get_llm_model(analytiq_client, prompt_revid)
+        default = await ad.llm.default_model()
+        if default == failed_model:
+            raise
+        logger.warning(
+            f"{document_id}/{prompt_revid}: model {failed_model} is no longer available ({e}); "
+            f"retrying once with default model {default}"
+        )
+        return await _run_llm_once(analytiq_client, document_id, prompt_revid, default, True, **kwargs)
+
+
+async def _run_llm_once(
+    analytiq_client,
+    document_id: str,
+    prompt_revid: str,
+    llm_model: str = None,
+    force: bool = False,
+    *,
+    ordered_documents: List[dict] | None = None,
+    case_persist: dict | None = None,
+) -> dict:
     """
     Run the LLM for the given document and prompt.
     
@@ -1038,15 +1070,17 @@ async def run_llm(
     await ad.payments.check_spu_limits(org_id, page_floor_spus)
 
     if not ad.llm.is_chat_model(llm_model) and not ad.llm.is_supported_model(llm_model):
-        logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} is not a chat model, falling back to default llm_model")
-        llm_model = "gpt-4o-mini"
+        default = await ad.llm.default_model()
+        logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} is not a chat model; using default model {default}")
+        llm_model = default
 
     # Get the provider for the given LLM model
     llm_provider = ad.llm.get_llm_model_provider(llm_model)
     if llm_provider is None:
-        logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} not supported, falling back to default llm_model")
-        llm_model = "gpt-4o-mini"
-        llm_provider = "openai"
+        default = await ad.llm.default_model()
+        logger.info(f"{document_id}/{prompt_revid}: LLM model {llm_model} not supported; using default model {default}")
+        llm_model = default
+        llm_provider = ad.llm.get_llm_model_provider(llm_model)
     
     logger.info(f"{document_id}/{prompt_revid}: LLM model: {llm_model}, provider: {llm_provider}")
         

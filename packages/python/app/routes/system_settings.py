@@ -6,6 +6,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+import litellm
+
 import analytiq_data as ad
 from app.auth import get_admin_user
 from app.models import User
@@ -26,6 +28,12 @@ class SystemSettingsResponse(BaseModel):
         le=ad.system.settings.TEXTRACT_MAX_CONCURRENT_MAX,
     )
     llm_max_concurrent_by_model: dict[str, int] = Field(default_factory=dict)
+    #: "Default model" setting (None: the first enabled chat model is used).
+    default_llm_model: Optional[str] = None
+    #: The model actually used as default now (the setting, or the first enabled chat model; None if none).
+    effective_default_llm_model: Optional[str] = None
+    #: Models that can be the default: enabled chat models that support structured output.
+    default_llm_model_choices: list[str] = Field(default_factory=list)
     n_ocr_workers: int = _worker_count_field()
     n_llm_workers: int = _worker_count_field()
     n_kb_index_workers: int = _worker_count_field()
@@ -41,6 +49,8 @@ class SystemSettingsUpdate(BaseModel):
         le=ad.system.settings.TEXTRACT_MAX_CONCURRENT_MAX,
     )
     llm_max_concurrent_by_model: Optional[dict[str, int]] = None
+    #: An enabled chat model that supports structured output; null or "" clears the setting.
+    default_llm_model: Optional[str] = None
     n_ocr_workers: Optional[int] = _worker_count_field(default=None)
     n_llm_workers: Optional[int] = _worker_count_field(default=None)
     n_kb_index_workers: Optional[int] = _worker_count_field(default=None)
@@ -48,10 +58,18 @@ class SystemSettingsUpdate(BaseModel):
     n_flow_run_workers: Optional[int] = _worker_count_field(default=None)
 
 
-def _response_from_doc(doc: dict) -> SystemSettingsResponse:
+async def _response_from_doc(doc: dict) -> SystemSettingsResponse:
+    try:
+        effective = await ad.llm.default_model()
+    except ad.llm.NoLLMModelError:
+        effective = None
+    choices = [m for m in await ad.llm.enabled_chat_models() if litellm.supports_response_schema(model=m)]
     return SystemSettingsResponse(
         textract_max_concurrent=int(doc["textract_max_concurrent"]),
         llm_max_concurrent_by_model=dict(doc.get("llm_max_concurrent_by_model") or {}),
+        default_llm_model=doc.get("default_llm_model"),
+        effective_default_llm_model=effective,
+        default_llm_model_choices=choices,
         n_ocr_workers=int(doc["n_ocr_workers"]),
         n_llm_workers=int(doc["n_llm_workers"]),
         n_kb_index_workers=int(doc["n_kb_index_workers"]),
@@ -68,7 +86,7 @@ def _response_from_doc(doc: dict) -> SystemSettingsResponse:
 async def get_system_settings(current_user: User = Depends(get_admin_user)):
     """Return deployment-wide worker settings (admin only)."""
     doc = await ad.system.settings.get_system_settings_document()
-    return _response_from_doc(doc)
+    return await _response_from_doc(doc)
 
 
 @system_settings_router.patch(
@@ -83,5 +101,14 @@ async def update_system_settings(
     payload = body.model_dump(exclude_unset=True)
     if not payload:
         raise HTTPException(status_code=400, detail="No settings provided")
+    model = (payload.get("default_llm_model") or "").strip()
+    if model:
+        if model not in await ad.llm.enabled_chat_models():
+            raise HTTPException(status_code=400, detail=f"Default model {model} is not an enabled chat model")
+        if not litellm.supports_response_schema(model=model):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Default model {model} does not support structured output, which prompts with a schema need",
+            )
     doc = await ad.system.settings.update_system_settings(**payload)
-    return _response_from_doc(doc)
+    return await _response_from_doc(doc)

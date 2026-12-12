@@ -4,6 +4,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { List } from 'lucide-react';
 
+import DefaultModelSettings from '@/components/DefaultModelSettings';
 import LLMManager from '@/components/LLMManager';
 import { SettingsPageHeader } from '@/components/SettingsPageHeader';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ const LLMManagerPage: React.FC = () => {
           </Button>
         }
       />
+      <DefaultModelSettings />
       <LLMManager />
     </div>
   );

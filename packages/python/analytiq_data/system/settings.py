@@ -36,6 +36,15 @@ _worker_counts_requests_since_refresh = 0
 WORKER_COUNTS_REFRESH_EVERY = 25
 
 
+_UNSET: Any = object()  # update_system_settings: "argument not given" (None means "clear")
+
+
+async def get_default_llm_model() -> str | None:
+    """The "Default model" setting (System > LLM), or None when not set."""
+    doc = await _load_settings_document()
+    return doc.get("default_llm_model") or None
+
+
 def _read_env_textract_max_concurrent() -> int | None:
     raw = os.getenv("TEXTRACT_MAX_CONCURRENT")
     if raw is None or not str(raw).strip():
@@ -94,6 +103,7 @@ def default_system_settings() -> dict[str, Any]:
         "_id": SYSTEM_SETTINGS_ID,
         "textract_max_concurrent": default_textract_max_concurrent(),
         "llm_max_concurrent_by_model": {},
+        "default_llm_model": None,
         **counts.as_dict(),
         "created_at": None,
         "updated_at": None,
@@ -245,6 +255,7 @@ async def get_system_settings_document() -> dict[str, Any]:
         "llm_max_concurrent_by_model": normalize_llm_max_concurrent_by_model(
             doc.get("llm_max_concurrent_by_model")
         ),
+        "default_llm_model": doc.get("default_llm_model") or None,
         **counts.as_dict(),
         "created_at": doc.get("created_at"),
         "updated_at": doc.get("updated_at"),
@@ -255,6 +266,7 @@ async def update_system_settings(
     *,
     textract_max_concurrent: int | None = None,
     llm_max_concurrent_by_model: dict[str, int] | None = None,
+    default_llm_model: str | None = _UNSET,
     n_ocr_workers: int | None = None,
     n_llm_workers: int | None = None,
     n_kb_index_workers: int | None = None,
@@ -270,6 +282,9 @@ async def update_system_settings(
         update["llm_max_concurrent_by_model"] = normalize_llm_max_concurrent_by_model(
             llm_max_concurrent_by_model
         )
+    if default_llm_model is not _UNSET:
+        # None or "" clears it (the first enabled chat model is then the default).
+        update["default_llm_model"] = (default_llm_model or "").strip() or None
     if n_ocr_workers is not None:
         update["n_ocr_workers"] = clamp_worker_count(n_ocr_workers)
     if n_llm_workers is not None:

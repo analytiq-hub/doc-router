@@ -4,6 +4,7 @@ from .llm import agent_completion, agent_completion_stream, _extract_thinking_fr
 from .bulk_analyze import *
 from .llm_output_utils import *
 from .models import *
+from .default_model import *
 from .providers import *
 from .tokens import *
 from .embedding import *

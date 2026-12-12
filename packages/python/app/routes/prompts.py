@@ -43,7 +43,8 @@ class PromptConfig(BaseModel):
     schema_id: Optional[str] = None
     schema_version: Optional[int] = None
     tag_ids: List[str] = []
-    model: str = "gpt-4o-mini"
+    #: Omitted: the deployment's default model (System > LLM).
+    model: Optional[str] = None
     kb_id: Optional[str] = None  # Optional knowledge base ID for RAG
     include: IncludeConfig = IncludeConfig()
 
@@ -57,6 +58,8 @@ DEFAULT_INCLUDE_DUMP: Dict[str, object] = IncludeConfig().model_dump()
 
 class Prompt(PromptConfig):
     model_config = ConfigDict(extra="ignore")
+
+    model: str  # always set on stored revisions
 
     prompt_revid: str           # MongoDB's _id
     prompt_id: str    # Stable identifier
@@ -187,6 +190,13 @@ async def create_prompt(
 
     # Verify schema if specified
     schema = await validate_and_resolve_schema(prompt)
+
+    # No model given: the deployment's default model.
+    if not prompt.model:
+        try:
+            prompt.model = await ad.llm.default_model()
+        except ad.llm.NoLLMModelError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     # Validate model exists
     found = False
@@ -406,6 +416,13 @@ async def update_prompt(
     
     # Only verify schema if one is specified
     schema = await validate_and_resolve_schema(prompt)
+
+    # No model given: the deployment's default model.
+    if not prompt.model:
+        try:
+            prompt.model = await ad.llm.default_model()
+        except ad.llm.NoLLMModelError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     # Validate model exists
     found = False

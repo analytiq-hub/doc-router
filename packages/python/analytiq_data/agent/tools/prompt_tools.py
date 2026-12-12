@@ -48,7 +48,12 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
         return {"error": "content is required"}
     schema_id = params.get("schema_id")
     schema_version = params.get("schema_version")
-    model = params.get("model", "gpt-4o-mini")
+    model = params.get("model")
+    if not model:
+        try:
+            model = await ad.llm.default_model()
+        except ad.llm.NoLLMModelError as e:
+            return {"error": str(e)}
     tag_ids = params.get("tag_ids") or []
     kb_id = params.get("kb_id")
     db = _db(context)
@@ -221,7 +226,12 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
         if schema:
             new_schema_version = schema["schema_version"]
     new_tag_ids = tag_ids if tag_ids is not None else latest.get("tag_ids") or []
-    new_model = model if model is not None else latest.get("model", "gpt-4o-mini")
+    new_model = model if model is not None else latest.get("model")
+    if not new_model:
+        try:
+            new_model = await ad.llm.default_model()
+        except ad.llm.NoLLMModelError as e:
+            return {"error": str(e)}
     if new_tag_ids:
         existing_tags = await db.tags.find(
             {"_id": {"$in": [ObjectId(t) for t in new_tag_ids]}, "organization_id": org_id}

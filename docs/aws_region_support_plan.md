@@ -1,6 +1,9 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
-Status (2026-12-12): **plan, not started.** Until phase 4 the AWS Marketplace listing is restricted to
+Status (2026-12-12): **phase 0 done** (default model and silent fallback, branch `aws-regions`); phases 1–4
+not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
+chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
+default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
 `us-east-1` (see `docs/aws_marketplace_ami_plan.md`).
 
 ## Problem

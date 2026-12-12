@@ -1352,6 +1352,12 @@ export interface AzureServicePrincipalConfig {
 export interface SystemSettings {
   textract_max_concurrent: number;
   llm_max_concurrent_by_model: Record<string, number>;
+  /** "Default model" setting; null: the first enabled chat model is used. */
+  default_llm_model?: string | null;
+  /** The model used as default now (the setting, or the first enabled chat model); null if none. */
+  effective_default_llm_model?: string | null;
+  /** Enabled chat models that support structured output (valid values for default_llm_model). */
+  default_llm_model_choices?: string[];
   n_ocr_workers: number;
   n_llm_workers: number;
   n_kb_index_workers: number;
@@ -1363,6 +1369,8 @@ export interface SystemSettings {
 export interface SystemSettingsUpdate {
   textract_max_concurrent?: number;
   llm_max_concurrent_by_model?: Record<string, number>;
+  /** An enabled chat model with structured output; null clears the setting. */
+  default_llm_model?: string | null;
   n_ocr_workers?: number;
   n_llm_workers?: number;
   n_kb_index_workers?: number;
