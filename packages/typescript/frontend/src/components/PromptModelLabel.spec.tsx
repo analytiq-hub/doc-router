@@ -33,6 +33,18 @@ describe('PromptModelLabel', () => {
     expect(screen.getByText('Default: gpt-4o')).toBeTruthy()
   })
 
+  it('an old Bedrock name with a region prefix counts as its catalog name', () => {
+    render(
+      <PromptModelLabel
+        model="us.anthropic.claude-sonnet-4-6"
+        enabledModels={['anthropic.claude-sonnet-4-6']}
+        defaultModel="anthropic.claude-sonnet-4-6"
+      />,
+    )
+    expect(screen.queryByTestId('prompt-model-default-badge')).toBeNull()
+    expect(screen.getByText('anthropic.claude-sonnet-4-6')).toBeTruthy()
+  })
+
   it('shows no badge while the model list is not loaded', () => {
     render(<PromptModelLabel model="gpt-4o-mini" enabledModels={null} defaultModel={null} />)
     expect(screen.queryByTestId('prompt-model-default-badge')).toBeNull()

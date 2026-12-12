@@ -384,6 +384,15 @@ async def setup_llm_providers(analytiq_client):
                 provider_config["litellm_models_enabled"] = models_ordered
                 update = True
 
+            # Bedrock names stored with a region prefix (before computed IDs) map to the catalog names.
+            for key in ("litellm_models_enabled", "litellm_models_chat_agent"):
+                stored = provider_config.get(key)
+                if stored:
+                    mapped = list(dict.fromkeys(ad.llm.canonical_model(m) for m in stored))
+                    if mapped != stored:
+                        provider_config[key] = mapped
+                        update = True
+
             # litellm_models_chat_agent: subset of litellm_models_available for agent chat
             # Ensure the key exists in provider_config (may be missing in older DB documents)
             if "litellm_models_chat_agent" not in provider_config:
@@ -505,35 +514,48 @@ def get_llm_providers() -> dict:
         "bedrock": {
             "display_name": "AWS Bedrock",
             "litellm_provider": "bedrock",
+            # Catalog names without a region prefix: the ID called (global./us./eu./apac. profile or the
+            # base model) is computed from the Bedrock region and scope (analytiq_data/llm/bedrock.py).
             "litellm_models_available": [
-                "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-                "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
-                "us.anthropic.claude-opus-4-5-20251101-v1:0",
-                "us.anthropic.claude-sonnet-4-6",
-                "us.anthropic.claude-opus-4-6-v1",
-                "us.anthropic.claude-haiku-5-5",
-                "us.anthropic.claude-sonnet-5-5",
-                "us.anthropic.claude-opus-5-5",
-                "us.anthropic.claude-fable-5-2",
+                "anthropic.claude-haiku-4-5-20251001-v1:0",
+                "anthropic.claude-sonnet-4-5-20250929-v1:0",
+                "anthropic.claude-opus-4-5-20251101-v1:0",
+                "anthropic.claude-sonnet-4-6",
+                "anthropic.claude-opus-4-6-v1",
+                "anthropic.claude-haiku-5-5",
+                "anthropic.claude-sonnet-5-5",
+                "anthropic.claude-opus-5-5",
+                "anthropic.claude-fable-5-2",
+                # Available, not enabled by default until a schema extraction test passes (make tests-aws-live).
+                "openai.gpt-oss-120b-1:0",
+                "openai.gpt-oss-20b-1:0",
+                "openai.gpt-6.3-astra",
+                "openai.gpt-6.2-sol",
+                "openai.gpt-6.1-terra",
+                "openai.gpt-6-luna",
+                "mistral.mistral-large-3-675b-instruct",
+                "mistral.magistral-small-2509",
+                "mistral.ministral-3-14b-instruct",
+                "mistral.pixtral-large-2502-v1:0",
                 "cohere.embed-v4:0",
                 "amazon.titan-embed-text-v2:0"
             ],
             "litellm_models_enabled": [
-                "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-                "us.anthropic.claude-sonnet-4-6",
-                "us.anthropic.claude-opus-4-6-v1",
-                "us.anthropic.claude-haiku-5-5",
-                "us.anthropic.claude-sonnet-5-5",
-                "us.anthropic.claude-opus-5-5",
-                "us.anthropic.claude-fable-5-2",
+                "anthropic.claude-haiku-4-5-20251001-v1:0",
+                "anthropic.claude-sonnet-4-6",
+                "anthropic.claude-opus-4-6-v1",
+                "anthropic.claude-haiku-5-5",
+                "anthropic.claude-sonnet-5-5",
+                "anthropic.claude-opus-5-5",
+                "anthropic.claude-fable-5-2",
                 "cohere.embed-v4:0",
                 "amazon.titan-embed-text-v2:0"
             ],
             "litellm_models_chat_agent": [
-                "us.anthropic.claude-sonnet-4-6",
-                "us.anthropic.claude-opus-4-6-v1",
-                "us.anthropic.claude-sonnet-5-5",
-                "us.anthropic.claude-opus-5-5",
+                "anthropic.claude-sonnet-4-6",
+                "anthropic.claude-opus-4-6-v1",
+                "anthropic.claude-sonnet-5-5",
+                "anthropic.claude-opus-5-5",
             ],
             "litellm_models_ocr": [],
             "enabled": False,

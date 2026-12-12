@@ -29,13 +29,15 @@ import { ArrowLeftRight } from 'lucide-react';
 import PromptVersionSelector from './PromptVersionSelector';
 import PromptVersionCompareModal from './PromptVersionCompareModal';
 import PromptDiffView from './PromptDiffView';
-import { isPromptModelUsable, useOrgLlmModels } from '@/hooks/useOrgLlmModels';
+import { catalogModel, isPromptModelUsable, useOrgLlmModels } from '@/hooks/useOrgLlmModels';
 
 const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> = ({ organizationId, promptRevId }) => {
   const router = useRouter();
   const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
   const orgLlm = useOrgLlmModels(organizationId);
+  // A Bedrock model saved with a region prefix (from before) shows, and is saved, as its catalog name.
+  const promptModel = (m: string | null | undefined) => catalogModel(m, orgLlm.enabledModels) || undefined;
   const [currentPromptId, setCurrentPromptId] = useState<string | null>(null);
   const [currentPromptFull, setCurrentPromptFull] = useState<Prompt | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
@@ -211,7 +213,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
         schema_id: currentPrompt.schema_id,
         schema_version: currentPrompt.schema_version,
         tag_ids: selectedTagIds,
-        model: currentPrompt.model,
+        model: promptModel(currentPrompt.model),
         kb_id: selectedKbId || undefined,
         include: {
           ocr_text: includeOcrText,
@@ -573,12 +575,12 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                   Model
                 </label>
                 <select
-                  value={currentPrompt.model || orgLlm.defaultModel || ''}
+                  value={promptModel(currentPrompt.model) || orgLlm.defaultModel || ''}
                   onChange={(e) => setCurrentPrompt(prev => ({ ...prev, model: e.target.value }))}
                   disabled={isLoading || isReadOnly}
                   className="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
                 >
-                  {currentPrompt.model && !llmModels.some((m) => m.litellm_model === currentPrompt.model) ? (
+                  {currentPrompt.model && !llmModels.some((m) => m.litellm_model === promptModel(currentPrompt.model)) ? (
                     // The stored model is no longer enabled: keep it visible (and selected) until changed.
                     <option value={currentPrompt.model} disabled>
                       {currentPrompt.model} (not enabled)

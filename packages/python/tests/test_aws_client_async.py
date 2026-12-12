@@ -323,8 +323,9 @@ async def test_add_aws_params_omits_empty_static_keys():
         region_name="us-east-1",
     )
     params: dict = {}
-    with patch(
-        "analytiq_data.aws.get_aws_client_for",
+    regions = {"bedrock": "us-east-1", "bedrock_scope": "global"}
+    with patch("analytiq_data.aws.get_regions", AsyncMock(return_value=regions)), patch(
+        "analytiq_data.aws.get_aws_client_async",
         AsyncMock(return_value=aws_client),
     ):
         await add_aws_params(MagicMock(env="test"), params)
@@ -344,8 +345,9 @@ async def test_add_aws_params_injects_static_keys_when_present():
         region_name="us-east-1",
     )
     params: dict = {}
-    with patch(
-        "analytiq_data.aws.get_aws_client_for",
+    regions = {"bedrock": "us-east-1", "bedrock_scope": "global"}
+    with patch("analytiq_data.aws.get_regions", AsyncMock(return_value=regions)), patch(
+        "analytiq_data.aws.get_aws_client_async",
         AsyncMock(return_value=aws_client),
     ):
         await add_aws_params(MagicMock(env="test"), params)

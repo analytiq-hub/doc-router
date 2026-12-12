@@ -24,7 +24,7 @@ pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 assert os.environ["ENV"] == "pytest"
 
 NEW_ANTHROPIC = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]
-NEW_BEDROCK = [f"us.anthropic.{m}" for m in NEW_ANTHROPIC]
+NEW_BEDROCK = [f"anthropic.{m}" for m in NEW_ANTHROPIC]  # catalog names: no region prefix
 
 
 @pytest.mark.parametrize("provider,models", [("anthropic", NEW_ANTHROPIC), ("bedrock", NEW_BEDROCK)])

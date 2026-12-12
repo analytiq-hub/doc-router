@@ -100,8 +100,9 @@ async def update_system_settings(
     payload = body.model_dump(exclude_unset=True)
     if not payload:
         raise HTTPException(status_code=400, detail="No settings provided")
-    model = (payload.get("default_llm_model") or "").strip()
+    model = ad.llm.canonical_model((payload.get("default_llm_model") or "").strip())
     if model:
+        payload["default_llm_model"] = model
         if model not in await ad.llm.enabled_chat_models():
             raise HTTPException(status_code=400, detail=f"Default model {model} is not an enabled chat model")
         if not ad.llm.can_be_default(model):

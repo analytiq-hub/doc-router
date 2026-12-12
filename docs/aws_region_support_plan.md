@@ -1,7 +1,8 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
-Status (2026-12-12): **phase 0 done** (merged to `main`); **phase 1 done** (branch `aws-regions`; the setup
-check still to be run against real AWS); phases 2–4 not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
+Status (2026-12-12): **phase 0 done** (merged to `main`); **phase 1 done** (branch `aws-regions`, checked on
+real AWS); **phase 2 done** except a live Converse call per model (`make tests-aws-live`, phase 3); phases 3–4
+not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
 chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
 default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
 `us-east-1` (see `docs/aws_marketplace_ami_plan.md`).
@@ -139,6 +140,15 @@ Two settings with the AWS configuration (`cloud_config`, type `aws`), editable i
   - Mistral: `mistral.mistral-large-3-675b-instruct`, `mistral.magistral-small-2509`,
     `mistral.ministral-3-14b-instruct`, `mistral.pixtral-large-2502-v1:0` (`base`). Not the older Mistral
     models without structured output.
+
+- **Done** (`analytiq_data/llm/bedrock.py`): marks `profile` / `geo` (geography profiles only: Pixtral) /
+  `base`; `bedrock_invoke_id`, `canonical_model` (old prefixed names, also in the provider sync, the default
+  model setting and the prompt editor); `add_aws_params` sets `bedrock/converse/<id>` (chat) or
+  `bedrock/<id>` (embeddings) for every Bedrock call, including the Test dialog; catalog names LiteLLM knows
+  only with a prefix (GPT-6.3-astra, GPT-6.1-terra) are registered under the catalog name; Bedrock lines in
+  the setup check. LiteLLM has no structured-output data for GPT-6.x: prompts with a schema run on them
+  without the schema (as for any model without structured output) until `make tests-aws-live` settles it.
+  Not done: hiding models without structured output from prompts that have a schema.
 
 ### 3. Setup check ("Check AWS setup")
 

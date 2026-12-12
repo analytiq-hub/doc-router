@@ -2,7 +2,7 @@ import React from 'react'
 import { TriangleAlert } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
-import { isPromptModelUsable } from '@/hooks/useOrgLlmModels'
+import { catalogModel, isPromptModelUsable } from '@/hooks/useOrgLlmModels'
 
 /**
  * A prompt's model; when it is not enabled (or not set), a badge says the default model is used.
@@ -15,7 +15,7 @@ const PromptModelLabel: React.FC<{
   compact?: boolean
 }> = ({ model, enabledModels, defaultModel, compact = false }) => {
   if (isPromptModelUsable(model, enabledModels)) {
-    return <span className="truncate text-sm text-muted-foreground">{model}</span>
+    return <span className="truncate text-sm text-muted-foreground">{catalogModel(model, enabledModels)}</span>
   }
   const title = model
     ? `${model} is not enabled; runs use the default model${defaultModel ? ` (${defaultModel})` : ''}.`

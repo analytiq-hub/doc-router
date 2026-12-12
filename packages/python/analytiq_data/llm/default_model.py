@@ -76,7 +76,7 @@ async def default_model(organization_id: str | None = None) -> str:
     """The configured default model if still an enabled chat model, else the first enabled chat model that
     can be a default (``can_be_default``); a text-only model only when no other chat model is enabled."""
     chat_models = await enabled_chat_models(organization_id)
-    configured = await ad.system.settings.get_default_llm_model()
+    configured = ad.llm.canonical_model(await ad.system.settings.get_default_llm_model())
     if configured and configured in chat_models:
         return configured
     if configured:
@@ -92,7 +92,9 @@ async def default_model(organization_id: str | None = None) -> str:
 async def resolve_model(
     prompt_model: str | None, *, organization_id: str | None = None, context: str = ""
 ) -> str:
-    """The prompt's model if it is an enabled model, otherwise the default model (logged)."""
+    """The prompt's model if it is an enabled model, otherwise the default model (logged).
+    Old Bedrock names with a region prefix resolve to the catalog name."""
+    prompt_model = ad.llm.canonical_model(prompt_model)
     if prompt_model and prompt_model in await enabled_models(organization_id):
         return prompt_model
     default = await default_model(organization_id)

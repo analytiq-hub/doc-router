@@ -10,8 +10,8 @@ when AWS is configured (logged). Each check gives one line: OK, or the problem a
 | Bucket      | HeadBucket (region and access), GetBucketEncryption, put + delete under textract/tmp/  |
 | Textract    | GetDocumentTextDetection with a made-up job ID, in the bucket's region               |
 | SES         | GetIdentityVerificationAttributes for the sender (only when email is sent with SES)  |
-
-Bedrock checks come with the Bedrock model IDs (phase 2).
+| Bedrock     | per enabled Bedrock model, in the Bedrock region: GetFoundationModelAvailability; for     |
+|             | profile models, the computed profile ID in ListInferenceProfiles (only if Bedrock is on) |
 """
 
 from __future__ import annotations
@@ -152,6 +152,73 @@ async def _check_ses(analytiq_client, region: str, sender: str) -> dict:
     )
 
 
+def _availability_problem(availability: dict, *, need_region: bool) -> str:
+    """What GetFoundationModelAvailability says is missing (empty when the model can be called)."""
+    problems = []
+    if need_region and availability.get("regionAvailability") not in (None, "AVAILABLE"):
+        problems.append("not offered in this region")
+    if availability.get("authorizationStatus") not in (None, "AUTHORIZED"):
+        problems.append("not authorized for this account")
+    if availability.get("entitlementAvailability") not in (None, "AVAILABLE"):
+        problems.append("model access not granted")
+    agreement = availability.get("agreementAvailability") or {}
+    if agreement.get("status") not in (None, "AVAILABLE"):
+        problems.append("the model's end-user agreement is not accepted (open the model once in the Bedrock console)")
+    return "; ".join(problems)
+
+
+async def _check_bedrock(analytiq_client, region: str, scope: str, models: list[str]) -> list[dict]:
+    """One line for the callable models, one line per model that cannot be called."""
+    aws_client = await ad.aws.get_aws_client_async(analytiq_client, region_name=region)
+    failures: list[dict] = []
+    callable_models: list[str] = []
+    async with aws_client.client("bedrock") as bedrock:
+        profiles: set[str] = set()
+        if any(ad.llm.bedrock_invoke_id(m, region, scope) != m for m in models):
+            token = None
+            while True:
+                kwargs = {"typeEquals": "SYSTEM_DEFINED", "maxResults": 1000}
+                if token:
+                    kwargs["nextToken"] = token
+                page = await bedrock.list_inference_profiles(**kwargs)
+                profiles.update(p.get("inferenceProfileId", "") for p in page.get("inferenceProfileSummaries", []))
+                token = page.get("nextToken")
+                if not token:
+                    break
+        for model in models:
+            invoke_id = ad.llm.bedrock_invoke_id(model, region, scope)
+            name = f"Bedrock {model}"
+            uses_profile = invoke_id != model
+            if uses_profile and invoke_id not in profiles:
+                failures.append(_result(
+                    name, False, f"the inference profile {invoke_id} cannot be called from {region}",
+                    "Use a Bedrock region where it is offered, or the other Bedrock scope (global or geo), in "
+                    "System > AWS; or disable the model.",
+                ))
+                continue
+            try:
+                availability = await bedrock.get_foundation_model_availability(modelId=model)
+            except Exception as e:
+                failures.append(_failure(name, e, f"{model}: "))
+                continue
+            problem = _availability_problem(availability, need_region=not uses_profile)
+            if problem:
+                failures.append(_result(
+                    name, False, f"{model} in {region}: {problem}",
+                    "Grant model access in the Bedrock console (Model access) for this account and region, or "
+                    "disable the model.",
+                ))
+            else:
+                callable_models.append(f"{model} as {invoke_id}" if uses_profile else model)
+    results = []
+    if callable_models:
+        results.append(_result(
+            "Bedrock", True,
+            f"{len(callable_models)} model(s) callable from {region} ({scope} scope): {', '.join(callable_models)}",
+        ))
+    return results + failures
+
+
 async def _run(name: str, step: Callable[[], Awaitable[dict]]) -> dict:
     try:
         return await _timed(step())
@@ -208,6 +275,20 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
         else:
             checks.append(_result("Amazon SES", False, "skipped: no working credentials", status="skipped"))
 
+    bedrock_models = await _enabled_bedrock_models(analytiq_client)
+    if bedrock_models:
+        if not credentials_ok:
+            checks.append(_result("Bedrock", False, "skipped: no working credentials", status="skipped"))
+        else:
+            try:
+                checks.extend(await _timed(_check_bedrock(
+                    analytiq_client, regions["bedrock"], regions["bedrock_scope"], bedrock_models
+                )))
+            except asyncio.TimeoutError:
+                checks.append(_result("Bedrock", False, f"no answer within {CHECK_TIMEOUT_SECS:.0f} s"))
+            except Exception as e:
+                checks.append(_failure("Bedrock", e))
+
     if bucket_region:
         regions = {**regions, "s3": bucket_region, "textract": bucket_region, "bucket_region": bucket_region}
     result = {
@@ -220,6 +301,15 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
         db = ad.common.get_async_db(analytiq_client)
         await db.cloud_config.update_one({"type": "aws"}, {"$set": {"setup_check": result}})
     return result
+
+
+async def _enabled_bedrock_models(analytiq_client) -> list[str]:
+    """Enabled catalog models of the Bedrock provider, when that provider is enabled."""
+    db = ad.common.get_async_db(analytiq_client)
+    provider = await db.llm_providers.find_one({"litellm_provider": "bedrock", "enabled": True})
+    if not provider:
+        return []
+    return [m for m in (provider.get("litellm_models_enabled") or []) if ad.llm.is_bedrock_catalog_model(m)]
 
 
 async def get_last_setup_check(analytiq_client) -> dict | None:
