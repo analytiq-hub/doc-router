@@ -10,30 +10,86 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatLocalDate } from '@/utils/date';
 
-const STATUS_STYLE: Record<string, string> = {
-  ok: 'text-green-700',
-  warning: 'text-yellow-700',
-  failed: 'text-destructive',
-  skipped: 'text-muted-foreground',
-};
-const STATUS_LABEL: Record<string, string> = { ok: 'OK', warning: 'Note', failed: 'Problem', skipped: 'Skipped' };
+type ServiceKey = 'credentials' | 's3' | 'textract' | 'ses' | 'bedrock';
+type CheckItem = AWSSetupCheck['checks'][number];
 
-/** One line per check: OK, or the problem and the fix. */
-const SetupCheckResult: React.FC<{ result: AWSSetupCheck }> = ({ result }) => (
-  <div className="space-y-2" data-testid="aws-setup-check">
-    <p className="text-sm">
-      <b>{result.ok ? 'AWS setup works.' : 'AWS setup has problems.'}</b>{' '}
-      <span className="text-muted-foreground">Checked {formatLocalDate(String(result.checked_at))}.</span>
-    </p>
-    <ul className="space-y-1.5 text-sm">
-      {result.checks.map((check, i) => (
-        <li key={`${check.name}-${i}`}>
-          <span className={`font-medium ${STATUS_STYLE[check.status] ?? ''}`}>{STATUS_LABEL[check.status] ?? check.status}</span>{' '}
-          <span className="font-medium">{check.name}:</span> {check.detail}
-          {check.fix ? <div className="ml-4 text-muted-foreground">Fix: {check.fix}</div> : null}
-        </li>
-      ))}
-    </ul>
+const STATUS_ICON: Record<string, { mark: string; className: string; label: string }> = {
+  ok: { mark: '✓', className: 'text-green-700', label: 'OK' },
+  warning: { mark: '!', className: 'text-yellow-700', label: 'Note' },
+  failed: { mark: '✗', className: 'text-destructive', label: 'Problem' },
+  skipped: { mark: '–', className: 'text-muted-foreground', label: 'Skipped' },
+  none: { mark: '·', className: 'text-muted-foreground', label: 'Not checked' },
+};
+const RANK: Record<string, number> = { failed: 3, warning: 2, skipped: 1, ok: 0 };
+
+/** The worst status of a service's checks ("none" when it has none). */
+function serviceStatus(checks: CheckItem[]): string {
+  if (!checks.length) return 'none';
+  return checks.reduce((worst, c) => ((RANK[c.status] ?? 0) > (RANK[worst] ?? 0) ? c.status : worst), 'ok');
+}
+
+/** "arn:aws:sts::123:assumed-role/docrouter-app-role/session" -> "role docrouter-app-role". */
+function shortIdentity(detail: string): string {
+  const role = detail.match(/assumed-role\/([^/\s]+)/);
+  if (role) return `role ${role[1]}`;
+  const user = detail.match(/:user\/([^\s]+)/);
+  return user ? `user ${user[1]}` : detail;
+}
+
+interface ServiceRow {
+  key: ServiceKey;
+  label: string;
+  region: string;
+  /** What the service uses, when all its checks are OK (or it was not checked). */
+  summary: React.ReactNode;
+}
+
+/** One row per AWS service: the region it uses and whether it works; problems with their fix below. */
+const ServiceTable: React.FC<{ rows: ServiceRow[]; result: AWSSetupCheck | null; checking: boolean }> = ({
+  rows,
+  result,
+  checking,
+}) => (
+  <div className="overflow-x-auto" data-testid="aws-services">
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b text-left text-muted-foreground">
+          <th className="py-2 pr-4 font-normal">Service</th>
+          <th className="py-2 pr-4 font-normal">Region</th>
+          <th className="py-2 font-normal">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const checks = result?.checks.filter((c) => (c.service ?? '') === row.key) ?? [];
+          const status = checking ? 'none' : serviceStatus(checks);
+          const icon = STATUS_ICON[status];
+          const issues = checks.filter((c) => c.status === 'failed' || c.status === 'warning');
+          return (
+            <tr key={row.key} className="border-b align-top last:border-b-0" data-testid={`aws-service-${row.key}`}>
+              <td className="py-2 pr-4 font-medium whitespace-nowrap">{row.label}</td>
+              <td className="py-2 pr-4 whitespace-nowrap">{row.region}</td>
+              <td className="py-2">
+                <span className={`mr-1.5 font-semibold ${icon.className}`} title={icon.label} aria-label={icon.label}>
+                  {icon.mark}
+                </span>
+                {checking ? <span className="text-muted-foreground">Checking…</span> : row.summary}
+                {!checking && issues.length ? (
+                  <ul className="mt-1 space-y-1">
+                    {issues.map((c, i) => (
+                      <li key={`${c.name}-${i}`} className={c.status === 'failed' ? 'text-destructive' : 'text-yellow-800'}>
+                        {c.detail}
+                        {c.fix ? <div className="text-muted-foreground">Fix: {c.fix}</div> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   </div>
 );
 
@@ -134,15 +190,62 @@ const AWSConfigManager: React.FC = () => {
 
   const configured = Boolean(config?.s3_bucket_name);
   const eff = config?.effective_regions;
-  const usesInstanceRole = configured && !config?.access_key_id;
+  const usesKeys = config?.credentials === 'access_keys';
+  const byService = (key: ServiceKey) => checkResult?.checks.filter((c) => c.service === key && c.status === 'ok') ?? [];
+  const okDetail = (key: ServiceKey) => byService(key)[0]?.detail ?? '';
+  const bedrockOk = okDetail('bedrock');
+  const bedrockChecked = Boolean(checkResult?.checks.some((c) => c.service === 'bedrock'));
+  const rows: ServiceRow[] = eff
+    ? [
+        {
+          key: 'credentials',
+          label: 'Credentials',
+          region: '—',
+          summary: (
+            <>
+              {usesKeys ? `Access keys (${config?.access_key_id})` : 'EC2 instance IAM role'}
+              {okDetail('credentials') ? <span className="text-muted-foreground"> · {shortIdentity(okDetail('credentials'))}</span> : null}
+            </>
+          ),
+        },
+        {
+          key: 's3',
+          label: 'S3 bucket',
+          region: eff.s3,
+          summary: (
+            <>
+              {config?.s3_bucket_name}
+              {!eff.bucket_region ? <span className="text-muted-foreground"> · region checked at the first OCR run</span> : null}
+            </>
+          ),
+        },
+        { key: 'textract', label: 'Textract', region: eff.textract, summary: <span className="text-muted-foreground">in the bucket&apos;s region</span> },
+        {
+          key: 'ses',
+          label: 'Amazon SES',
+          region: eff.ses,
+          summary: okDetail('ses') ? okDetail('ses') : <span className="text-muted-foreground">only used when email is sent through SES</span>,
+        },
+        {
+          key: 'bedrock',
+          label: 'Bedrock',
+          region: `${eff.bedrock} (${eff.bedrock_scope === 'geo' ? 'geography' : 'global'})`,
+          summary: bedrockOk ? (
+            <span title={bedrockOk}>{bedrockOk.split(':')[0]}</span>
+          ) : bedrockChecked ? null : (
+            <span className="text-muted-foreground">checked when the Bedrock provider is enabled</span>
+          ),
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-          <CardTitle className="text-lg">AWS configuration</CardTitle>
+          <CardTitle className="text-lg">AWS</CardTitle>
           <div className="flex gap-2">
-            {config ? (
+            {configured ? (
               <Button type="button" variant="outline" onClick={() => void runCheck()} disabled={checking}>
                 {checking ? 'Checking…' : 'Check AWS setup'}
               </Button>
@@ -153,86 +256,45 @@ const AWSConfigManager: React.FC = () => {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-
-        <div className="mb-3 space-y-2 text-sm text-gray-600">
-          <p>
-            <b>On EC2</b> (including the AWS Marketplace AMI): attach an IAM role to the instance and leave the access
-            keys empty. DocRouter then uses the instance role; no keys are stored. <b>Elsewhere</b>: enter an IAM
-            user&apos;s access keys. DocRouter first tries to assume the app role named after the user
-            (<code>name-user</code> → <code>name-role</code>, needs <code>sts:AssumeRole</code>) and otherwise uses the
-            user&apos;s own permissions.
-          </p>
-          <p>
-            Permissions for the role or user: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code>{' '}
-            (Textract; <code>s3:GetObject</code>, <code>s3:PutObject</code>, <code>s3:DeleteObject</code> under{' '}
-            <code>textract/tmp/</code> in the bucket, where Textract&apos;s input is staged and deleted after OCR;
-            Bedrock). For a KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on the
-            key; for email through Amazon SES, <code>ses:SendEmail</code>. Documents themselves are stored in
-            DocRouter&apos;s database. <b>Check AWS setup</b> shows what works and what is missing.
-          </p>
-        </div>
-
-        <p className="text-sm">
-          <b>Status:</b>{' '}
           {configured ? (
-            <span className="text-green-600">
-              Configured{usesInstanceRole ? ' (instance IAM role)' : ' (access keys)'}
-            </span>
+            <>
+              <ServiceTable rows={rows} result={checkResult} checking={checking} />
+              <p className="text-xs text-muted-foreground">
+                {checkResult
+                  ? `${checkResult.ok ? 'AWS setup works.' : 'AWS setup has problems.'} Checked ${formatLocalDate(String(checkResult.checked_at))}.`
+                  : 'Not checked yet: click Check AWS setup.'}
+              </p>
+            </>
           ) : (
-            <span className="text-yellow-600">Not configured</span>
+            <p className="text-sm text-muted-foreground">
+              Not configured. Add the S3 bucket and how DocRouter signs in to AWS.
+            </p>
           )}
-        </p>
-        {configured && config && (
-          <div className="mt-4 text-sm space-y-1 font-mono text-gray-800">
-            {usesInstanceRole ? (
-              <div className="font-sans text-gray-600">Credentials: the EC2 instance&apos;s IAM role</div>
-            ) : (
-              <>
-                <div className="break-all">
-                  <span className="text-gray-500">Access Key ID:</span> {config.access_key_id}
-                </div>
-                <div>
-                  <span className="text-gray-500">Secret Access Key:</span>{' '}
-                  <span>{config.secret_access_key || '•'.repeat(40)}</span>
-                </div>
-              </>
-            )}
-            <div className="break-all">
-              <span className="text-gray-500">S3 Bucket Name:</span> {config.s3_bucket_name}
-            </div>
-          </div>
-        )}
-        {configured && eff && (
-          <div className="mt-4 space-y-1 text-sm" data-testid="aws-regions">
-            <div className="font-medium">Regions</div>
-            <div>
-              <span className="text-gray-500">S3 and Textract:</span> {eff.textract}{' '}
-              <span className="text-gray-500">
-                {eff.bucket_region ? "(the bucket's region)" : "(the bucket's region is checked at the first OCR run)"}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-500">Amazon SES:</span> {eff.ses}
-              {!config?.region ? <span className="text-gray-500"> (default)</span> : null}
-            </div>
-            <div>
-              <span className="text-gray-500">Bedrock:</span> {eff.bedrock},{' '}
-              {eff.bedrock_scope === 'geo' ? 'geography' : 'global'} inference profiles
-            </div>
-          </div>
-        )}
-        {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
-        {configured && checkResult && !checking ? (
-          <div className="mt-4 border-t pt-4">
-            <SetupCheckResult result={checkResult} />
-          </div>
-        ) : null}
-        </CardContent>
-      </Card>
+          {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
 
-      <Card className="border-primary/30 bg-primary-soft">
-        <CardContent className="flex min-h-11 items-center py-0 text-sm text-foreground">
-          This configures your own installation; DocRouter&apos;s hosted service manages its own AWS settings.
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer select-none text-foreground">How to set up AWS</summary>
+            <div className="mt-2 space-y-2">
+              <p>
+                <b>On EC2</b> (including the AWS Marketplace AMI): attach an IAM role to the instance and choose the
+                instance IAM role; no keys are stored. <b>Elsewhere</b>: enter an IAM user&apos;s access keys. DocRouter
+                first tries to assume the app role named after the user (<code>name-user</code> → <code>name-role</code>,
+                needs <code>sts:AssumeRole</code>) and otherwise uses the user&apos;s own permissions.
+              </p>
+              <p>
+                Permissions: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code> (Textract; the
+                bucket&apos;s <code>textract/tmp/</code>, where Textract&apos;s input is staged and deleted after OCR;
+                Bedrock). For a KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on
+                the key; for email through Amazon SES, <code>ses:SendEmail</code>. Documents are stored in DocRouter&apos;s
+                database, not in the bucket.
+              </p>
+              <p>
+                Regions: S3 and Textract run in the bucket&apos;s region; SES and Bedrock in the region set in the
+                configuration (default: the instance&apos;s region). This configures your own installation; DocRouter&apos;s
+                hosted service manages its own AWS settings.
+              </p>
+            </div>
+          </details>
         </CardContent>
       </Card>
 

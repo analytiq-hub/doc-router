@@ -157,6 +157,10 @@ async def test_setup_check_all_ok(aws_setup, test_db):
     checks = by_name(result)
     assert result["ok"], result
     assert [c["status"] for c in result["checks"]] == ["ok"] * len(result["checks"])
+    assert {c["name"]: c["service"] for c in result["checks"]} == {
+        "Credentials": "credentials", "Bucket location": "s3", "Bucket access": "s3", "Bucket encryption": "s3",
+        "Bucket upload": "s3", "Textract": "textract", "Amazon SES": "ses",
+    }
     assert "eu-west-2" in checks["Bucket location"]["detail"]
     assert "Bucket Keys" not in checks["Bucket encryption"]["detail"] and "key-1" in checks["Bucket encryption"]["detail"]
     assert checks["Textract"]["detail"] == "Textract answers in eu-west-2"  # the bucket's region

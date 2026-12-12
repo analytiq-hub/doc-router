@@ -36,8 +36,27 @@ CHECK_TIMEOUT_SECS = 30.0
 _FAKE_JOB_ID = "0" * 64
 
 
+def _service(name: str) -> str:
+    """The service a check belongs to (one row per service in System > AWS)."""
+    if name == "Credentials":
+        return "credentials"
+    if name.startswith("Bucket"):
+        return "s3"
+    if name.startswith("Bedrock"):
+        return "bedrock"
+    if name == "Amazon SES":
+        return "ses"
+    return name.lower()
+
+
 def _result(name: str, ok: bool, detail: str = "", fix: str = "", status: str | None = None) -> dict:
-    return {"name": name, "status": status or ("ok" if ok else "failed"), "detail": detail, "fix": fix}
+    return {
+        "name": name,
+        "service": _service(name),
+        "status": status or ("ok" if ok else "failed"),
+        "detail": detail,
+        "fix": fix,
+    }
 
 
 def _failure(name: str, exc: BaseException, context: str = "") -> dict:
@@ -100,8 +119,8 @@ async def _check_bucket(analytiq_client, aws_client, bucket: str, region: str) -
                 # Informational only: DocRouter does not need to read the encryption settings to work.
                 results.append(_result(
                     "Bucket encryption", True,
-                    "not readable (s3:GetEncryptionConfiguration not allowed); the upload test below still checks "
-                    "that encrypted uploads work", status="warning",
+                    "encryption settings not readable (s3:GetEncryptionConfiguration not allowed); the upload "
+                    "check still covers encrypted uploads", status="warning",
                 ))
             else:
                 results.append(_failure("Bucket encryption", e))
@@ -232,7 +251,8 @@ async def _run(name: str, step: Callable[[], Awaitable[dict]]) -> dict:
 async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, save: bool = True) -> dict:
     """Run the checks; ``ses_sender``: the SES sender address when email is sent with SES.
 
-    Returns ``{"checked_at", "ok", "regions", "checks": [{"name", "status", "detail", "fix"}]}``
+    Returns ``{"checked_at", "ok", "regions", "checks": [{"name", "service", "status", "detail", "fix"}]}``
+    (service: credentials, s3, textract, ses or bedrock)
     (status ``ok``, ``warning``, ``failed`` or ``skipped``).
     """
     checks: list[dict] = []

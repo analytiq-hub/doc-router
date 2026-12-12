@@ -40,13 +40,43 @@ describe('AWSConfigManager regions', () => {
     vi.clearAllMocks()
   })
 
-  it('shows the region each service uses', async () => {
+  it('shows one row per service with its region', async () => {
     getAWSConfig.mockResolvedValue(config)
     render(<AWSConfigManager />)
-    const regions = await screen.findByTestId('aws-regions')
-    expect(regions.textContent).toContain("S3 and Textract: eu-central-1 (the bucket's region)")
-    expect(regions.textContent).toContain('Amazon SES: eu-west-1')
-    expect(regions.textContent).toContain('Bedrock: eu-west-1, global inference profiles')
+    await screen.findByTestId('aws-services')
+    expect(screen.getByTestId('aws-service-s3').textContent).toContain('eu-central-1')
+    expect(screen.getByTestId('aws-service-s3').textContent).toContain('my-bucket')
+    expect(screen.getByTestId('aws-service-ses').textContent).toContain('eu-west-1')
+    expect(screen.getByTestId('aws-service-bedrock').textContent).toContain('eu-west-1 (global)')
+    expect(screen.getByTestId('aws-service-credentials').textContent).toContain('EC2 instance IAM role')
+    expect(screen.getByText('Not checked yet: click Check AWS setup.')).toBeTruthy()
+  })
+
+  it('shows check problems with their fix in the service row', async () => {
+    getAWSConfig.mockResolvedValue({
+      ...config,
+      setup_check: {
+        checked_at: '2026-12-12T13:51:10',
+        ok: false,
+        regions: config.effective_regions,
+        checks: [
+          { name: 'Credentials', service: 'credentials', status: 'ok',
+            detail: 'arn:aws:sts::123:assumed-role/docrouter-app-role/s (access keys)', fix: '' },
+          { name: 'Bucket encryption', service: 's3', status: 'warning', detail: 'not readable', fix: '' },
+          { name: 'Textract', service: 'textract', status: 'ok', detail: 'Textract answers in eu-central-1', fix: '' },
+          { name: 'Bedrock', service: 'bedrock', status: 'failed',
+            detail: 'not allowed to call bedrock:ListInferenceProfiles', fix: 'Add the permission.' },
+        ],
+      },
+    })
+    render(<AWSConfigManager />)
+    const bedrock = await screen.findByTestId('aws-service-bedrock')
+    expect(bedrock.textContent).toContain('not allowed to call bedrock:ListInferenceProfiles')
+    expect(bedrock.textContent).toContain('Fix: Add the permission.')
+    expect(screen.getByTestId('aws-service-s3').textContent).toContain('not readable')
+    expect(screen.getByTestId('aws-service-credentials').textContent).toContain('role docrouter-app-role')
+    expect(screen.getByLabelText('Problem')).toBeTruthy()
+    expect(screen.getByText(/AWS setup has problems/)).toBeTruthy()
   })
 
   it('saves the region settings', async () => {

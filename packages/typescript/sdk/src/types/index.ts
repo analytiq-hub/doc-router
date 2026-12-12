@@ -1341,6 +1341,8 @@ export interface AWSConfig {
 
 export interface AWSSetupCheckItem {
   name: string;
+  /** The service row the check belongs to. */
+  service?: 'credentials' | 's3' | 'textract' | 'ses' | 'bedrock';
   status: 'ok' | 'warning' | 'failed' | 'skipped';
   detail: string;
   /** What to do when the check failed (empty when OK). */
