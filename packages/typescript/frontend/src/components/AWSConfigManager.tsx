@@ -37,6 +37,11 @@ const SetupCheckResult: React.FC<{ result: AWSSetupCheck }> = ({ result }) => (
   </div>
 );
 
+const CREDENTIALS = [
+  { value: 'instance_role', label: "EC2 instance IAM role (no keys stored)" },
+  { value: 'access_keys', label: "Access keys of an IAM user" },
+];
+
 const SCOPES = [
   { value: 'global', label: 'Global (any region; the default)' },
   { value: 'geo', label: 'Geography (US, EU or APAC only)' },
@@ -46,6 +51,7 @@ const AWSConfigManager: React.FC = () => {
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
   const [config, setConfig] = useState<AWSConfig | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [credentialsMode, setCredentialsMode] = useState<'access_keys' | 'instance_role'>('instance_role');
   const [accessKeyId, setAccessKeyId] = useState('');
   const [secretAccessKey, setSecretAccessKey] = useState('');
   const [s3BucketName, setS3BucketName] = useState('');
@@ -71,8 +77,13 @@ const AWSConfigManager: React.FC = () => {
     getConfig();
   }, [docRouterAccountApi]);
 
+  // Stored keys: the Access Key ID is shown and kept; an empty secret keeps the stored one.
+  const storedKeyId = config?.credentials === 'access_keys' ? config.access_key_id : '';
+  const keepsStoredSecret = accessKeyId.trim() !== '' && accessKeyId.trim() === storedKeyId;
+
   const handleEditCredentials = () => {
-    setAccessKeyId('');
+    setCredentialsMode(config?.credentials === 'access_keys' ? 'access_keys' : 'instance_role');
+    setAccessKeyId(storedKeyId);
     setSecretAccessKey('');
     // Preserve existing S3 bucket name if available, otherwise leave empty for new config
     setS3BucketName(config?.s3_bucket_name || '');
@@ -98,9 +109,11 @@ const AWSConfigManager: React.FC = () => {
   const handleSaveConfig = async () => {
     setError(null);
     try {
+      const useKeys = credentialsMode === 'access_keys';
       await docRouterAccountApi.createAWSConfig({
-        access_key_id: accessKeyId,
-        secret_access_key: secretAccessKey,
+        credentials: credentialsMode,
+        access_key_id: useKeys ? accessKeyId.trim() : '',
+        secret_access_key: useKeys ? secretAccessKey.trim() : '',
         s3_bucket_name: s3BucketName,
         region: region.trim(),
         bedrock_region: bedrockRegion.trim(),
@@ -226,9 +239,13 @@ const AWSConfigManager: React.FC = () => {
       {editModalOpen ? (
         <FormDialog
           title="Edit AWS configuration"
-          description="Leave both keys empty to use the EC2 instance's IAM role. Required fields are marked with *."
+          description="Required fields are marked with *."
           submitLabel="Save"
-          submitDisabled={!s3BucketName.trim() || Boolean(accessKeyId.trim()) !== Boolean(secretAccessKey.trim())}
+          submitDisabled={
+            !s3BucketName.trim() ||
+            (credentialsMode === 'access_keys' &&
+              (!accessKeyId.trim() || (!secretAccessKey.trim() && !keepsStoredSecret)))
+          }
           error={error}
           onSubmit={() => void handleSaveConfig()}
           onClose={() => {
@@ -238,24 +255,58 @@ const AWSConfigManager: React.FC = () => {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="accessKeyId">Access key ID</FieldLabel>
-              <Input
-                id="accessKeyId"
-                type="text"
-                value={accessKeyId}
-                onChange={(e) => setAccessKeyId(e.target.value)}
-                autoFocus
-              />
+              <FieldLabel>Credentials</FieldLabel>
+              <Select
+                value={credentialsMode}
+                items={CREDENTIALS}
+                onValueChange={(next) => setCredentialsMode(next === 'access_keys' ? 'access_keys' : 'instance_role')}
+              >
+                <SelectTrigger aria-label="Credentials" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CREDENTIALS.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {credentialsMode === 'instance_role' && storedKeyId ? (
+                <FieldDescription>Saving removes the stored access keys.</FieldDescription>
+              ) : null}
             </Field>
-            <Field>
-              <FieldLabel htmlFor="secretKey">Secret access key</FieldLabel>
-              <Input
-                id="secretKey"
-                type="password"
-                value={secretAccessKey}
-                onChange={(e) => setSecretAccessKey(e.target.value)}
-              />
-            </Field>
+            {credentialsMode === 'access_keys' ? (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="accessKeyId">Access key ID *</FieldLabel>
+                  <Input
+                    id="accessKeyId"
+                    type="text"
+                    value={accessKeyId}
+                    onChange={(e) => setAccessKeyId(e.target.value)}
+                    autoFocus
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="secretKey">
+                    Secret access key{keepsStoredSecret ? '' : ' *'}
+                  </FieldLabel>
+                  <Input
+                    id="secretKey"
+                    type="password"
+                    value={secretAccessKey}
+                    onChange={(e) => setSecretAccessKey(e.target.value)}
+                    placeholder={keepsStoredSecret ? '••••••••' : ''}
+                  />
+                  {keepsStoredSecret ? (
+                    <FieldDescription>Stored. Leave empty to keep it, or enter a new one.</FieldDescription>
+                  ) : storedKeyId ? (
+                    <FieldDescription>A new access key ID needs its secret access key.</FieldDescription>
+                  ) : null}
+                </Field>
+              </>
+            ) : null}
             <Field>
               <FieldLabel htmlFor="s3BucketName">S3 bucket name *</FieldLabel>
               <Input

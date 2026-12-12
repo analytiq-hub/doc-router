@@ -3,6 +3,8 @@
 # Standard library imports
 import re
 from datetime import datetime, UTC
+from typing import Literal, Optional
+
 from pydantic import BaseModel
 
 import logging
@@ -21,8 +23,12 @@ aws_router = APIRouter(tags=["account/aws"])
 
 # AWS models
 class AWSConfig(BaseModel):
-    #: Both empty: use the default credential chain (on EC2, the instance's IAM role).
+    #: "access_keys": an IAM user's keys; "instance_role": the default credential chain (on EC2, the
+    #: instance's IAM role), stored keys are removed. Omitted (older clients): keys given means
+    #: access_keys, both empty means instance_role.
+    credentials: Optional[Literal["access_keys", "instance_role"]] = None
     access_key_id: str = ""
+    #: With access_keys: empty keeps the stored secret, if the Access Key ID is the stored one.
     secret_access_key: str = ""
     s3_bucket_name: str
     #: SES, and the default for bedrock_region. Empty: AWS_REGION (on the AMI, the instance's region),
@@ -41,9 +47,10 @@ async def create_aws_config(
 ):
     """Create or update AWS configuration (admin only).
 
-    With access keys: an IAM user's keys (stored encrypted). Without (both empty): the default AWS
-    credential chain, i.e. the EC2 instance's IAM role on the AWS Marketplace AMI; only the bucket
-    is stored.
+    ``credentials="access_keys"``: an IAM user's keys (stored encrypted); an empty secret keeps the stored
+    one when the Access Key ID is unchanged, so the bucket and regions can be edited without re-entering
+    the secret. ``credentials="instance_role"``: the default AWS credential chain, i.e. the EC2 instance's
+    IAM role on the AWS Marketplace AMI; stored keys are removed.
     """
     db = ad.common.get_async_db()
     access_key_id = (config.access_key_id or "").strip()
@@ -67,41 +74,53 @@ async def create_aws_config(
     regions_set = {k: v for k, v in regions.items() if v}
     regions_unset = {k: "" for k, v in regions.items() if not v}
 
-    if bool(access_key_id) != bool(secret_access_key):
+    mode = config.credentials or ("access_keys" if access_key_id or secret_access_key else "instance_role")
+    if mode == "instance_role":
+        update = {
+            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, **regions_set, "created_at": datetime.now(UTC)},
+            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": "", **regions_unset},
+        }
+        await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
+        return {"message": "AWS configuration saved successfully"}
+
+    if not access_key_id:
+        raise HTTPException(status_code=400, detail="Enter the Access Key ID, or choose the instance's IAM role")
+    # Validate AWS Access Key ID format
+    if not re.match(r'^[A-Z0-9]{20}$', access_key_id):
         raise HTTPException(
             status_code=400,
-            detail="Enter both the Access Key ID and the Secret Access Key, or leave both empty to use the instance's IAM role"
+            detail="Invalid AWS Access Key ID format. Must be 20 characters long and contain only uppercase letters and numbers."
         )
-
-    if access_key_id:
-        # Validate AWS Access Key ID format
-        if not re.match(r'^[A-Z0-9]{20}$', access_key_id):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid AWS Access Key ID format. Must be 20 characters long and contain only uppercase letters and numbers."
-            )
+    if secret_access_key:
         # Validate AWS Secret Access Key format
         if not re.match(r'^[A-Za-z0-9+/]{40}$', secret_access_key):
             raise HTTPException(
                 status_code=400,
                 detail="Invalid AWS Secret Access Key format. Must be 40 characters long and contain only letters, numbers, and +/."
             )
-        update = {
-            "$set": {
-                "type": "aws",
-                "access_key_id": ad.crypto.encrypt_secret(access_key_id),
-                "secret_access_key": ad.crypto.encrypt_secret(secret_access_key),
-                "s3_bucket_name": s3_bucket_name,
-                **regions_set,
-                "created_at": datetime.now(UTC),
-            },
-            "$unset": {"user_id": "", **regions_unset},
-        }
+        secret_ciphertext = ad.crypto.encrypt_secret(secret_access_key)
     else:
-        update = {
-            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, **regions_set, "created_at": datetime.now(UTC)},
-            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": "", **regions_unset},
-        }
+        # Keep the stored secret, but only with the same Access Key ID (a new key needs its own secret).
+        stored = await db.cloud_config.find_one({"type": "aws"}) or await db.aws_config.find_one() or {}
+        stored_key = ad.crypto.decrypt_secret(stored.get("access_key_id") or "")
+        if not stored.get("secret_access_key") or stored_key != access_key_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Enter the Secret Access Key for this Access Key ID"
+            )
+        secret_ciphertext = stored["secret_access_key"]
+
+    update = {
+        "$set": {
+            "type": "aws",
+            "access_key_id": ad.crypto.encrypt_secret(access_key_id),
+            "secret_access_key": secret_ciphertext,
+            "s3_bucket_name": s3_bucket_name,
+            **regions_set,
+            "created_at": datetime.now(UTC),
+        },
+        "$unset": {"user_id": "", **regions_unset},
+    }
 
     await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
 
