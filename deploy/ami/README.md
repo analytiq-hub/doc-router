@@ -41,9 +41,15 @@ from another install).
 **AWS services (Textract OCR, Bedrock, Amazon SES):** attach an IAM role to the instance and, in
 System → AWS, enter only the S3 bucket (Textract stages its input there under `textract/tmp/`).
 DocRouter uses the instance role through IMDSv2 (the AMI's hop limit of 2 lets containers reach
-it); no keys are stored. The role needs `AmazonTextractFullAccess`, `bedrock:InvokeModel`,
-`AmazonSESFullAccess` only when email goes through SES, and `s3:GetObject` / `PutObject` /
-`DeleteObject` / `ListBucket` on the bucket. IAM user access keys still work as an alternative.
+it); no keys are stored. The role's permissions: [`iam/docrouter-instance-policy.json`](iam/) (Textract,
+the bucket's `textract/tmp/`, Bedrock; KMS and SES additions in [`iam/README.md`](iam/README.md)). IAM user
+access keys still work as an alternative. System → AWS → **Check AWS setup** checks credentials, bucket,
+Textract and SES, and says what is missing. S3 and Textract run in the bucket's region; SES and Bedrock in
+the instance's region unless set otherwise in System → AWS.
+
+**Bucket policies that require encryption headers:** `AWS_S3_SSE=aws:kms` (or `AES256`) and optionally
+`AWS_S3_SSE_KMS_KEY_ID=<key ID or ARN>` in `override.env`. A bucket with default encryption (including
+SSE-KMS with your key) needs neither.
 
 The buyer's settings go in `/etc/docrouter/override.env` (for example `PUBLIC_URL=https://docs.example.com`
 or LLM keys); it can never change ENV, APP_SECRET, the admin bootstrap values or the MongoDB passwords.

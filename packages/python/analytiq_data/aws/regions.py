@@ -11,7 +11,7 @@ Settings, with the AWS configuration (``cloud_config`` type aws, System > AWS):
 The environment variables are deployment defaults (Helm values, the AMI's ``override.env``, the
 CloudFormation template); a value saved in System > AWS takes precedence.
 
-S3 and Textract always run in the **bucket's region** (``GetBucketLocation``), so the bucket and Textract
+S3 and Textract always run in the **bucket's region** (from ``HeadBucket``), so the bucket and Textract
 can never be in different regions; there is no Textract setting.
 
 ``resolve_regions()`` is pure; ``get_regions()`` reads the settings and the bucket's region (cached).
@@ -26,6 +26,8 @@ import os
 import re
 import time
 
+from botocore.exceptions import ClientError
+
 import analytiq_data as ad
 
 logger = logging.getLogger(__name__)
@@ -33,13 +35,14 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "BEDROCK_SCOPES",
     "DEFAULT_REGION",
-    "bucket_region_from_location",
+    "head_bucket_region",
     "default_region",
     "env_defaults",
     "get_aws_client_for",
     "get_bucket_region",
     "get_regions",
     "is_valid_region",
+    "remember_bucket_region",
     "resolve_regions",
 ]
 
@@ -80,13 +83,22 @@ def env_defaults() -> dict:
     }
 
 
-def bucket_region_from_location(location_constraint: str | None) -> str:
-    """The region from a ``GetBucketLocation`` answer: empty means us-east-1, ``EU`` is eu-west-1."""
-    if not location_constraint:
-        return "us-east-1"
-    if location_constraint == "EU":
-        return "eu-west-1"
-    return location_constraint
+async def head_bucket_region(s3, bucket: str) -> tuple[str | None, Exception | None]:
+    """The bucket's region from ``HeadBucket``, and the error if the call failed.
+
+    S3 sends the region (``x-amz-bucket-region``) with the answer, also when it refuses the call (403) or
+    redirects (301), so the region is known even when ``s3:ListBucket`` is not allowed. No region: the
+    bucket does not exist, or S3 could not be reached.
+    """
+    try:
+        response = await s3.head_bucket(Bucket=bucket)
+    except ClientError as e:
+        headers = e.response.get("ResponseMetadata", {}).get("HTTPHeaders", {}) or {}
+        return headers.get("x-amz-bucket-region") or None, e
+    except Exception as e:
+        return None, e
+    headers = response.get("ResponseMetadata", {}).get("HTTPHeaders", {}) or {}
+    return response.get("BucketRegion") or headers.get("x-amz-bucket-region") or None, None
 
 
 def resolve_regions(config: dict, bucket_region: str | None, defaults: dict | None = None) -> dict:
@@ -110,10 +122,17 @@ def resolve_regions(config: dict, bucket_region: str | None, defaults: dict | No
     }
 
 
+def remember_bucket_region(analytiq_client, bucket: str, region: str) -> None:
+    """Record a bucket's region found elsewhere (the setup check)."""
+    key = (analytiq_client.env, bucket)
+    _bucket_regions[key] = region
+    _bucket_region_failed_at.pop(key, None)
+
+
 async def get_bucket_region(
     analytiq_client, bucket: str | None, fallback: str, *, lookup: bool = True
 ) -> str | None:
-    """The bucket's region (``GetBucketLocation``, cached), or None if it cannot be found.
+    """The bucket's region (``HeadBucket``, cached), or None if it cannot be found.
     ``lookup=False``: only a cached answer (no AWS call)."""
     if not bucket:
         return None
@@ -128,11 +147,12 @@ async def get_bucket_region(
         if key in _bucket_regions:
             return _bucket_regions[key]
         try:
-            # GetBucketLocation answers from any region.
+            # HeadBucket answers with the bucket's region from any regional endpoint.
             aws_client = await ad.aws.get_aws_client_async(analytiq_client, region_name=fallback)
             async with aws_client.client("s3") as s3:
-                response = await s3.get_bucket_location(Bucket=bucket)
-            region = bucket_region_from_location(response.get("LocationConstraint"))
+                region, error = await head_bucket_region(s3, bucket)
+            if not region:
+                raise error or RuntimeError("S3 did not say the bucket's region")
         except Exception as e:
             logger.warning(f"Could not find the region of bucket {bucket} (using {fallback}): {e}")
             _bucket_region_failed_at[key] = time.monotonic()

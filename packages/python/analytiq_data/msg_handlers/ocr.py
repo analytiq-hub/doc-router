@@ -265,7 +265,9 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             await ad.queue.delete_msg(analytiq_client, "ocr", msg_id_str)
             return
 
-        logger.error(f"Error processing OCR msg: document_id={document_id}, org_id={org_id}, error={e}")
+        aws_problem = ad.aws.classify_aws_error(e)
+        hint = f" ({aws_problem})" if aws_problem else ""
+        logger.error(f"Error processing OCR msg: document_id={document_id}, org_id={org_id}, error={e}{hint}")
         
         # Update state to OCR failed
         if document_id:
@@ -273,6 +275,8 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
         try:
             if org_id and document_id:
                 err_payload = {"stage": "ocr", "message": str(e)}
+                if aws_problem:
+                    err_payload["hint"] = str(aws_problem)
                 await ad.webhooks.enqueue_event(
                     analytiq_client,
                     organization_id=org_id,

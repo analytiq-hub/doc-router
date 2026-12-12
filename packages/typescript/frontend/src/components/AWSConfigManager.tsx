@@ -1,13 +1,41 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { DocRouterAccountApi } from '@/utils/api';
 import { getApiErrorMsg } from '@/utils/api';
-import { AWSConfig } from '@docrouter/sdk';
+import { AWSConfig, AWSSetupCheck } from '@docrouter/sdk';
 import { FormDialog } from '@/components/FormDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { formatLocalDate } from '@/utils/date';
+
+const STATUS_STYLE: Record<string, string> = {
+  ok: 'text-green-700',
+  warning: 'text-yellow-700',
+  failed: 'text-destructive',
+  skipped: 'text-muted-foreground',
+};
+const STATUS_LABEL: Record<string, string> = { ok: 'OK', warning: 'Note', failed: 'Problem', skipped: 'Skipped' };
+
+/** One line per check: OK, or the problem and the fix. */
+const SetupCheckResult: React.FC<{ result: AWSSetupCheck }> = ({ result }) => (
+  <div className="space-y-2" data-testid="aws-setup-check">
+    <p className="text-sm">
+      <b>{result.ok ? 'AWS setup works.' : 'AWS setup has problems.'}</b>{' '}
+      <span className="text-muted-foreground">Checked {formatLocalDate(String(result.checked_at))}.</span>
+    </p>
+    <ul className="space-y-1.5 text-sm">
+      {result.checks.map((check, i) => (
+        <li key={`${check.name}-${i}`}>
+          <span className={`font-medium ${STATUS_STYLE[check.status] ?? ''}`}>{STATUS_LABEL[check.status] ?? check.status}</span>{' '}
+          <span className="font-medium">{check.name}:</span> {check.detail}
+          {check.fix ? <div className="ml-4 text-muted-foreground">Fix: {check.fix}</div> : null}
+        </li>
+      ))}
+    </ul>
+  </div>
+);
 
 const SCOPES = [
   { value: 'global', label: 'Global (any region; the default)' },
@@ -25,12 +53,16 @@ const AWSConfigManager: React.FC = () => {
   const [bedrockRegion, setBedrockRegion] = useState('');
   const [bedrockScope, setBedrockScope] = useState('global');
   const [error, setError] = useState<string | null>(null);
+  const [checkResult, setCheckResult] = useState<AWSSetupCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   useEffect(() => {
     const getConfig = async () => {
       try {
         const response = await docRouterAccountApi.getAWSConfig();
         setConfig(response);
+        setCheckResult(response.setup_check ?? null);
       } catch (error) {
         console.error('Error fetching AWS configuration:', error);
       }
@@ -50,6 +82,19 @@ const AWSConfigManager: React.FC = () => {
     setEditModalOpen(true);
   };
 
+  const runCheck = async () => {
+    setChecking(true);
+    setCheckError(null);
+    try {
+      setCheckResult(await docRouterAccountApi.checkAWSConfig());
+      setConfig(await docRouterAccountApi.getAWSConfig());
+    } catch (error: unknown) {
+      setCheckError(getApiErrorMsg(error) || 'The AWS setup check could not run.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const handleSaveConfig = async () => {
     setError(null);
     try {
@@ -62,9 +107,10 @@ const AWSConfigManager: React.FC = () => {
         bedrock_scope: bedrockScope === 'geo' ? 'geo' : '',
       });
       setEditModalOpen(false);
-      // Refresh the configuration
+      // Refresh the configuration, then check the new setup.
       const response = await docRouterAccountApi.getAWSConfig();
       setConfig(response);
+      void runCheck();
     } catch (error: unknown) {
       const apiErrorMessage = getApiErrorMsg(error);
       const errorMessage = apiErrorMessage || 'An error occurred while saving the AWS configuration. Please try again.';
@@ -82,9 +128,16 @@ const AWSConfigManager: React.FC = () => {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
           <CardTitle className="text-lg">AWS configuration</CardTitle>
-          <Button type="button" onClick={handleEditCredentials}>
-            {config ? 'Edit configuration' : 'Add configuration'}
-          </Button>
+          <div className="flex gap-2">
+            {config ? (
+              <Button type="button" variant="outline" onClick={() => void runCheck()} disabled={checking}>
+                {checking ? 'Checking…' : 'Check AWS setup'}
+              </Button>
+            ) : null}
+            <Button type="button" onClick={handleEditCredentials}>
+              {config ? 'Edit configuration' : 'Add configuration'}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
 
@@ -97,12 +150,12 @@ const AWSConfigManager: React.FC = () => {
             user&apos;s own permissions.
           </p>
           <p>
-            Permissions for the role or user: <b>AmazonTextractFullAccess</b> for Textract OCR;{' '}
-            <code>bedrock:InvokeModel</code> for Bedrock models; <b>AmazonSESFullAccess</b> only when email is sent
-            through Amazon SES; and <code>s3:GetObject</code>, <code>s3:PutObject</code>,{' '}
-            <code>s3:DeleteObject</code>, <code>s3:ListBucket</code> on the S3 bucket, where Textract&apos;s input is
-            staged and deleted after OCR (<code>textract/tmp/</code>). Documents themselves are stored in DocRouter&apos;s
-            database.
+            Permissions for the role or user: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code>{' '}
+            (Textract; <code>s3:GetObject</code>, <code>s3:PutObject</code>, <code>s3:DeleteObject</code> under{' '}
+            <code>textract/tmp/</code> in the bucket, where Textract&apos;s input is staged and deleted after OCR;
+            Bedrock). For a KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on the
+            key; for email through Amazon SES, <code>ses:SendEmail</code>. Documents themselves are stored in
+            DocRouter&apos;s database. <b>Check AWS setup</b> shows what works and what is missing.
           </p>
         </div>
 
@@ -155,6 +208,12 @@ const AWSConfigManager: React.FC = () => {
             </div>
           </div>
         )}
+        {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
+        {configured && checkResult && !checking ? (
+          <div className="mt-4 border-t pt-4">
+            <SetupCheckResult result={checkResult} />
+          </div>
+        ) : null}
         </CardContent>
       </Card>
 

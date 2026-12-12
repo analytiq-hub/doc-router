@@ -331,11 +331,9 @@ async def run_textract(analytiq_client,
                             f"(blob_bytes={len(blob)}, s3://{s3_bucket_name}/{s3_key})"
                         )
                         put_kwargs = {"Bucket": s3_bucket_name, "Key": s3_key, "Body": blob}
-                        # Optional server-side encryption header (e.g. "aws:kms"), for
-                        # deployments where an org policy denies unencrypted PutObject.
-                        s3_sse = os.getenv("AWS_S3_SSE")
-                        if s3_sse:
-                            put_kwargs["ServerSideEncryption"] = s3_sse
+                        # Optional encryption headers (AWS_S3_SSE, AWS_S3_SSE_KMS_KEY_ID), for
+                        # deployments where a bucket policy denies uploads without them.
+                        put_kwargs.update(ad.aws.s3_encryption_kwargs())
                         await s3_client.put_object(**put_kwargs)
                         upload_secs = loop.time() - upload_started_at
                         logger.info(

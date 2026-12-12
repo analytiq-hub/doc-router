@@ -25,6 +25,7 @@ import {
   UserUpdate,
   User,
   AWSConfig,
+  AWSSetupCheck,
   AzureServicePrincipalConfig,
   GCPConfig,
   SystemSettings,
@@ -225,6 +226,11 @@ export class DocRouterAccount {
 
   async getAWSConfig(): Promise<AWSConfig> {
     return this.http.get('/v0/account/aws_config');
+  }
+
+  /** Check AWS setup: credentials, bucket, Textract, and SES when email is sent with SES. */
+  async checkAWSConfig(): Promise<AWSSetupCheck> {
+    return this.http.post('/v0/account/aws_config/check', {});
   }
 
   async deleteAWSConfig(): Promise<void> {

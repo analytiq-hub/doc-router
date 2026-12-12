@@ -136,6 +136,8 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
         "bedrock_region": config.get("bedrock_region") or "",
         "bedrock_scope": config.get("bedrock_scope") or "",
         "effective_regions": effective,
+        # Last "Check AWS setup" result (button, after saving, at startup); null if never run.
+        "setup_check": config.get("setup_check"),
     }
 
 @aws_router.delete("/v0/account/aws_config")
@@ -152,3 +154,31 @@ async def delete_aws_config(current_user: User = Depends(get_admin_user)):
     if deleted == 0:
         raise HTTPException(status_code=404, detail="AWS configuration not found")
     return {"message": "AWS configuration deleted successfully"}
+
+
+@aws_router.post("/v0/account/aws_config/check")
+async def check_aws_config(current_user: User = Depends(get_admin_user)):
+    """Check AWS setup (admin only): credentials, bucket, Textract, and SES when email is sent with SES.
+    One line per check: OK, or the problem and the fix. The result is stored with the AWS configuration."""
+    analytiq_client = ad.common.get_analytiq_client()
+    return await ad.aws.run_setup_check(analytiq_client, ses_sender=await _ses_sender(analytiq_client))
+
+
+async def _ses_sender(analytiq_client) -> str | None:
+    """The SES sender address when email is sent with Amazon SES, else None."""
+    from app import email_transport
+
+    if await email_transport.get_email_transport(analytiq_client) == "ses":
+        return email_transport.ses_from_email() or None
+    return None
+
+
+async def run_startup_setup_check(analytiq_client) -> None:
+    """At startup, when AWS is configured: run the setup check and log one line per check."""
+    try:
+        if not await ad.aws.get_s3_bucket_name(analytiq_client):
+            return
+        result = await ad.aws.run_setup_check(analytiq_client, ses_sender=await _ses_sender(analytiq_client))
+        ad.aws.log_setup_check(result)
+    except Exception as e:
+        logger.warning(f"AWS setup check at startup failed: {e}")

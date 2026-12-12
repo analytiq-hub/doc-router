@@ -18,6 +18,7 @@ async def test_bucket_only_uses_instance_role(test_db, mock_auth):
     assert r.status_code == 200, r.text
     cfg = client.get(URL, headers=get_auth_headers()).json()
     effective = cfg.pop("effective_regions")
+    assert cfg.pop("setup_check") is None  # never run
     assert cfg == {
         "access_key_id": "",
         "secret_access_key": "",

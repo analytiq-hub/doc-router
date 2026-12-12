@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from botocore.exceptions import ClientError
+
 import pytest
 
 import analytiq_data as ad
@@ -69,12 +71,41 @@ def test_env_defaults(monkeypatch):
     assert ad.aws.env_defaults() == {"region": "us-east-1", "bedrock_region": "", "bedrock_scope": ""}
 
 
+def _head_error(code: str, status: int, region: str | None) -> ClientError:
+    headers = {"x-amz-bucket-region": region} if region else {}
+    return ClientError(
+        {"Error": {"Code": code, "Message": ""}, "ResponseMetadata": {"HTTPStatusCode": status, "HTTPHeaders": headers}},
+        "HeadBucket",
+    )
+
+
+class _HeadS3:
+    def __init__(self, answer):
+        self.answer = answer
+
+    async def head_bucket(self, Bucket):
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "location, region",
-    [(None, "us-east-1"), ("", "us-east-1"), ("EU", "eu-west-1"), ("eu-central-1", "eu-central-1")],
+    "answer, region, failed",
+    [
+        ({"BucketRegion": "eu-west-2"}, "eu-west-2", False),
+        ({"ResponseMetadata": {"HTTPHeaders": {"x-amz-bucket-region": "us-east-1"}}}, "us-east-1", False),
+        # Refused (no s3:ListBucket) or redirected: S3 still says the region.
+        (_head_error("403", 403, "eu-central-1"), "eu-central-1", True),
+        (_head_error("301", 301, "ap-south-1"), "ap-south-1", True),
+        # No such bucket: no region.
+        (_head_error("404", 404, None), None, True),
+    ],
 )
-def test_bucket_region_from_location(location, region):
-    assert ad.aws.bucket_region_from_location(location) == region
+async def test_head_bucket_region(answer, region, failed):
+    found, error = await ad.aws.head_bucket_region(_HeadS3(answer), "b")
+    assert found == region
+    assert (error is not None) == failed
 
 
 def test_valid_region_and_default(monkeypatch):
@@ -94,11 +125,11 @@ class _S3:
         self.calls = 0
         self.answer = answer
 
-    async def get_bucket_location(self, Bucket):
+    async def head_bucket(self, Bucket):
         self.calls += 1
         if isinstance(self.answer, Exception):
             raise self.answer
-        return {"LocationConstraint": self.answer}
+        return {"BucketRegion": self.answer}
 
 
 def _fake_aws_client(s3):

@@ -1335,6 +1335,23 @@ export interface AWSConfig {
   bedrock_scope?: '' | 'global' | 'geo';
   /** GET only: the region each service uses (S3 and Textract: the bucket's region once known). */
   effective_regions?: AWSEffectiveRegions;
+  /** GET only: the last "Check AWS setup" result; null if never run. */
+  setup_check?: AWSSetupCheck | null;
+}
+
+export interface AWSSetupCheckItem {
+  name: string;
+  status: 'ok' | 'warning' | 'failed' | 'skipped';
+  detail: string;
+  /** What to do when the check failed (empty when OK). */
+  fix: string;
+}
+
+export interface AWSSetupCheck {
+  checked_at: string;
+  ok: boolean;
+  regions: AWSEffectiveRegions;
+  checks: AWSSetupCheckItem[];
 }
 
 export interface AWSEffectiveRegions {

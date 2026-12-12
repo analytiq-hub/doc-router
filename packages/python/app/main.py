@@ -125,6 +125,13 @@ async def lifespan(app):
 
     await ad.licensing.start_license_checker()
 
+    # Check AWS setup in the background (logged), when AWS is configured.
+    if os.getenv("AWS_SETUP_CHECK_AT_STARTUP", "1") == "1":
+        from app.routes.aws import run_startup_setup_check
+
+        aws_check_task = asyncio.create_task(run_startup_setup_check(analytiq_client))
+        aws_check_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+
     # Recover stale queue messages and orphaned flow runs, then start background workers.
     await ad.system.workers.recover_on_worker_startup(analytiq_client)
 

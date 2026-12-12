@@ -1,7 +1,7 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
-Status (2026-12-12): **phase 0 done** (default model and silent fallback; merged to `main`); phases 1–4
-not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
+Status (2026-12-12): **phase 0 done** (merged to `main`); **phase 1 done** (branch `aws-regions`; the setup
+check still to be run against real AWS); phases 2–4 not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
 chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
 default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
 `us-east-1` (see `docs/aws_marketplace_ami_plan.md`).
@@ -93,7 +93,8 @@ Two settings with the AWS configuration (`cloud_config`, type `aws`), editable i
 | `region` | AMI: the instance's region (`firstboot.sh` writes `AWS_REGION` from instance metadata unless `override.env` sets it); elsewhere `us-east-1` | SES; default for `bedrock_region` |
 | `bedrock_region` | `region` | Bedrock calls |
 
-- **Textract runs in the bucket's region**, detected with `GetBucketLocation` (cached with the client).
+- **Textract runs in the bucket's region**, from `HeadBucket` (the `x-amz-bucket-region` header, also sent
+  with a 403 or 301; cached). No `s3:GetBucketLocation` permission needed.
   No Textract setting; bucket and Textract can never mismatch. If Textract does not exist there, the
   setup check says so.
 - `bedrock_scope`: `global` (default) or `geo` (see section 2).
@@ -149,7 +150,7 @@ periodic. The page shows one line per check (OK, or the problem and the fix) and
 | Check | Calls | Catches |
 |---|---|---|
 | Credentials | `sts:GetCallerIdentity` | wrong keys, no instance role |
-| Bucket | `GetBucketLocation`, `HeadBucket`, `GetBucketEncryption`, put + delete under `textract/tmp/` | no access, KMS denial, bucket policy requiring an encryption header (section 4) |
+| Bucket | `HeadBucket` (region and access), `GetBucketEncryption`, put + delete under `textract/tmp/` | no access, KMS denial, bucket policy requiring an encryption header (section 4) |
 | Textract | `GetDocumentTextDetection(JobId=<fake>)` in the bucket's region (`InvalidJobIdException` = OK) | Textract not in the bucket's region, no permission |
 | Bedrock | for each enabled Bedrock model: `GetFoundationModelAvailability`; `ListInferenceProfiles` contains the computed profile | model not offered, no access, profile not callable from `bedrock_region` |
 | SES (if used) | `GetIdentityVerificationAttributes` | unverified sender |
@@ -173,7 +174,7 @@ periodic. The page shows one line per check (OK, or the problem and the fix) and
 - Textract: `StartDocumentTextDetection`, `GetDocumentTextDetection`, `StartDocumentAnalysis`,
   `GetDocumentAnalysis` (resource `*`).
 - S3: `GetObject`, `PutObject`, `DeleteObject` on `arn:aws:s3:::BUCKET/textract/tmp/*`;
-  `GetBucketLocation`, `ListBucket`, `GetEncryptionConfiguration` on the bucket.
+  `ListBucket` (for `HeadBucket`), `GetEncryptionConfiguration` on the bucket.
 - Bedrock: `InvokeModel`, `InvokeModelWithResponseStream` on `arn:aws:bedrock:*::foundation-model/*` and
   `arn:aws:bedrock:*:ACCOUNT:inference-profile/*`; `ListInferenceProfiles`,
   `GetFoundationModelAvailability`.
@@ -260,7 +261,8 @@ a partition), `instance-test.sh` (modify the volume +2 GiB, run the command, che
 - **Live suite, run by hand**: `make tests-aws-live`, against the test account (930338548263), before a
   release and whenever the catalog or regions change. Not in CI (needs `aws sso login --profile
   analytiq-test-admin`; about 30 to 40 tiny calls, a few cents).
-  - **AWS setup**: Textract probe; bucket put/delete with and without a KMS bucket.
+  - **AWS setup**: Textract probe; bucket put/delete with and without a KMS bucket; `HeadBucket` without
+    `s3:ListBucket` still returns the bucket's region (403 with `x-amz-bucket-region`).
   - **Every Bedrock model in the catalog** (the whole available list, not only enabled ones), in
     `us-east-1` and `eu-west-1`, with scope `global` (and `geo` where it yields a different ID):
     - chat models: one Converse call through LiteLLM, the same way extraction prompts are sent, with a
