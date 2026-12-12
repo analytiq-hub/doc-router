@@ -285,9 +285,24 @@ export function DataTable<Row>({
       const { [id]: _dropped, ...rest } = current
       return rest
     })
+  // Before a column is resized, the columns to its left keep the width they have on screen. Otherwise a
+  // flexible column on the left takes part of the width given up, its right edge moves, and the column
+  // being resized shrinks (or grows) by more than the handle moved. The columns on the right still flex.
+  const freezeColumnsLeftOf = (id: string) => {
+    const index = leaf.findIndex((column) => column.id === id)
+    const cells = [...(headerRow.current?.querySelectorAll<HTMLElement>('[data-column-id]') ?? [])]
+    const widths: Record<string, number> = {}
+    for (const column of leaf.slice(0, index)) {
+      if (resized[column.id] !== undefined) continue
+      const width = cells.find((cell) => cell.dataset.columnId === column.id)?.getBoundingClientRect().width
+      if (width) widths[column.id] = Math.round(width)
+    }
+    if (Object.keys(widths).length) setResized((current) => ({ ...widths, ...current }))
+  }
   // Dragging the handle: the column takes the pointer's distance from where it started.
   const startResize = (event: React.PointerEvent<HTMLElement>, id: string) => {
     event.preventDefault()
+    freezeColumnsLeftOf(id)
     const handle = event.currentTarget
     const startX = event.clientX
     const startWidth = (handle.parentElement as HTMLElement).getBoundingClientRect().width
@@ -347,6 +362,7 @@ export function DataTable<Row>({
                   <TableHead
                     key={column.id}
                     role="columnheader"
+                    data-column-id={column.id}
                     aria-label={m.headerName}
                     aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
                     className="group/head relative flex h-10 items-center gap-1 overflow-hidden font-normal"
@@ -461,6 +477,7 @@ export function DataTable<Row>({
                           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                           event.preventDefault()
                           const width = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect().width
+                          freezeColumnsLeftOf(column.id)
                           resizeTo(column.id, width + (event.key === 'ArrowRight' ? RESIZE_STEP : -RESIZE_STEP))
                         }}
                         // The separator shows only while the pointer is over the column's header (as the Material grid's does),
