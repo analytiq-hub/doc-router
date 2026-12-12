@@ -1,4 +1,5 @@
 import React from 'react'
+import { TriangleAlert } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { isPromptModelUsable } from '@/hooks/useOrgLlmModels'
@@ -22,8 +23,9 @@ const PromptModelLabel: React.FC<{
   return (
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5" title={title} data-testid="prompt-model-default-badge">
       {model && !compact ? <span className="text-sm text-muted-foreground line-through">{model}</span> : null}
-      <Badge variant="secondary" className="min-w-0 max-w-full truncate font-normal">
-        {defaultModel ? `Default: ${defaultModel}` : 'No model enabled'}
+      <Badge variant="warning" className="min-w-0 max-w-full gap-1 font-medium">
+        <TriangleAlert aria-hidden className="size-3 shrink-0" />
+        <span className="truncate">{defaultModel ? `Default: ${defaultModel}` : 'No model enabled'}</span>
       </Badge>
     </span>
   )
