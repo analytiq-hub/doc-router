@@ -16,7 +16,7 @@ cloud-init status --wait >/dev/null || true
 echo "== OS updates"
 apt-get update
 apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade
-apt-get install -y ca-certificates curl gnupg openssl
+apt-get install -y ca-certificates curl gnupg openssl cloud-guest-utils
 
 echo "== Docker Engine + Compose plugin (Docker's apt repository)"
 install -m 0755 -d /etc/apt/keyrings
@@ -58,7 +58,7 @@ rm -rf "$APP"
 tar -C /opt -xzf "$BUNDLE"
 [ "$(cat "$APP/IMAGE_TAG")" = "$VERSION" ] || { echo "bundle is $(cat "$APP/IMAGE_TAG"), expected $VERSION" >&2; exit 1; }
 chown -R root:root "$APP"
-for s in docrouter-backup docrouter-restore docrouter-upgrade; do
+for s in docrouter-backup docrouter-restore docrouter-upgrade docrouter-disk-grow; do
   ln -sf "$APP/$s" "/usr/local/bin/$s"
 done
 

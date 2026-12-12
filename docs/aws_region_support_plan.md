@@ -222,8 +222,11 @@ group and bucket.
 volume was enlarged in the EC2 console (Modify volume): finds the root device (`findmnt /`), runs
 `growpart` and `resize2fs` (ext4; `xfs_growfs` if XFS), prints sizes before and after, and does nothing when
 there is no free space to claim. No AWS API calls (no extra IAM permissions; the AMI has no AWS CLI). Online,
-no restart. Installed with the other `docrouter-*` commands; tested in `install-test.sh` /
-`instance-test.sh` (instance test: modify the volume, run the command, check `df`).
+no restart. Installed with the other `docrouter-*` commands (`docrouter-upgrade` now links every
+`docrouter-*` command, so later additions reach upgraded instances; an instance upgraded from v55 by v55's
+own upgrade script runs it as `/opt/docrouter/docrouter-disk-grow` until its next upgrade). Tests:
+`disk-grow-test.sh` (loop devices, ext4 and XFS), `install-test.sh` (installed; refuses a root that is not
+a partition), `instance-test.sh` (modify the volume +2 GiB, run the command, check `df`). **Done.**
 
 ## Phases
 

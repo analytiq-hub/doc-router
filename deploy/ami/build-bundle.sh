@@ -17,7 +17,7 @@ cp "$ROOT"/deploy/ami/files/* "$B/"
 cp "$ROOT/deploy/compose/docker-compose.embedded.yml" "$B/"
 cp "$ROOT"/deploy/compose/mongodb/{mongod.conf,mongot.yml,secrets.sh,mongodb-init.js} "$B/mongodb/"
 echo "$VERSION" > "$B/IMAGE_TAG"
-chmod 755 "$B"/*.sh "$B"/docrouter-backup "$B"/docrouter-restore "$B"/docrouter-upgrade "$B/mongodb/secrets.sh"
+chmod 755 "$B"/*.sh "$B"/docrouter-backup "$B"/docrouter-restore "$B"/docrouter-upgrade "$B"/docrouter-disk-grow "$B/mongodb/secrets.sh"
 
 mkdir -p "$OUT"
 TARBALL="$OUT/docrouter-ami-bundle-$VERSION.tar.gz"

@@ -39,6 +39,9 @@ echo "Installing $VERSION..."
 systemctl stop docrouter
 rm -f "$NEW/.env"
 cp -a "$NEW/." "$APP/"                    # .env is not in the bundle, so it is kept
+for s in "$APP"/docrouter-*; do           # commands added by this release are on PATH too
+  [ -x "$s" ] && [ -f "$s" ] && ln -sf "$s" "/usr/local/bin/$(basename "$s")"
+done
 install -m 644 "$APP/docrouter.service" "$APP/docrouter-backup.service" "$APP/docrouter-backup.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl start docrouter

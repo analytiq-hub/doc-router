@@ -14,6 +14,7 @@ the unchanged `deploy/compose/docker-compose.embedded.yml` with an overlay, on o
 | `cleanup.sh` | Removes `/etc/docrouter`, containers, volumes, SSH keys, machine-id, cloud-init state and logs; fails if any remain |
 | `test/local-test.sh` | Runs first boot, the stack and post-start locally on Docker and checks the result |
 | `test/install-test.sh` | Runs `install.sh` + `cleanup.sh` in a systemd Ubuntu 24.04 container and checks the result |
+| `test/disk-grow-test.sh` | Runs `docrouter-disk-grow` on enlarged loop-device disks (ext4, XFS) in a privileged container |
 | `test/check-nginx-sync.sh` | Fails when `files/nginx.ami.conf` drifts from `deploy/compose/nginx.conf` |
 
 On the instance:
@@ -29,6 +30,7 @@ On the instance:
 | `docrouter-backup.{service,timer}` | Daily backup, keeps 7 |
 | `docrouter-restore <tar>` | Restores onto this or a fresh instance: app identity (ENV, APP_SECRET) from the backup, this instance's MongoDB passwords, then `mongorestore --drop` |
 | `docrouter-upgrade <version>` | Downloads and verifies the release bundle, backs up, pulls the images, then stops, installs and starts |
+| `docrouter-disk-grow` | After the root volume was enlarged (EC2 console, Volumes, Modify volume): grows the partition (`growpart`) and filesystem (`resize2fs` / `xfs_growfs`) online; does nothing if there is no free space. No AWS calls |
 
 The overlay sets `DEPLOYMENT_MODE=aws-marketplace` (a fixed value, not from `.env`): every
 organization is Enterprise, SPU usage is not limited by credits (it is still recorded), there are
@@ -55,6 +57,7 @@ deploy/ami/test/local-test.sh --build     # build images from this checkout, the
 deploy/ami/test/local-test.sh             # reuse the ami-local images
 deploy/ami/test/local-test.sh --keep      # leave the stack running on https://localhost:8443
 deploy/ami/test/install-test.sh [vX.Y.Z]  # Packer provisioners against published images (default v47.0.2)
+deploy/ami/test/disk-grow-test.sh         # docrouter-disk-grow on loop devices (~1 min)
 ```
 
 On AWS, `test/instance-test.sh` launches an AMI in the test account and runs the scriptable Phase 4
@@ -62,7 +65,7 @@ checks over HTTPS and SSH (`up <ami-id>`, `check`, `ssh`, `down`; profile `analy
 
 ```bash
 deploy/ami/test/instance-test.sh up ami-0123456789abcdef0   # m6i.xlarge; SSH/HTTP(S) only from your IP
-deploy/ami/test/instance-test.sh check                      # ~10 min, includes backup/restore and stop/start
+deploy/ami/test/instance-test.sh check                      # ~10 min, includes backup/restore, disk grow (+2 GiB) and stop/start
 ADMIN_PW='new password' deploy/ami/test/instance-test.sh check   # after changing the admin password
 deploy/ami/test/instance-test.sh down                       # terminate, delete key pair and security group
 ```

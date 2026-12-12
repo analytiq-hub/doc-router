@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Usage: sudo docrouter-disk-grow
+#
+# Grows the root partition and filesystem to the size of its EBS volume, after the volume was enlarged
+# in the EC2 console (Volumes > Modify volume) or with `aws ec2 modify-volume`. Online: no restart,
+# DocRouter keeps running. Safe to run again: when there is no free space to claim it changes nothing.
+#   1. find the root filesystem (findmnt /) and its disk and partition number (lsblk, sysfs)
+#   2. growpart <disk> <partition>      (cloud-guest-utils; "NOCHANGE" when already full size)
+#   3. resize2fs (ext2/3/4) or xfs_growfs (XFS)
+# No AWS API calls, so no IAM permission is needed.
+# DOCROUTER_DISK_GROW_MOUNT: the mount point to grow (default /; tests use a loop device).
+set -euo pipefail
+MNT=${DOCROUTER_DISK_GROW_MOUNT:-/}
+
+[ "$(id -u)" = 0 ] || { echo "run as root: sudo docrouter-disk-grow" >&2; exit 1; }
+command -v growpart >/dev/null || { echo "growpart not found (apt-get install cloud-guest-utils)" >&2; exit 1; }
+
+SRC=$(findmnt -n -o SOURCE "$MNT")
+FSTYPE=$(findmnt -n -o FSTYPE "$MNT")
+[ -b "$SRC" ] || { echo "the root filesystem is on '$SRC', not a disk partition: nothing to grow" >&2; exit 1; }
+DEV=$(readlink -f "$SRC")                  # /dev/nvme0n1p1, /dev/xvda1
+PART=$(basename "$DEV")
+NUM=$(cat "/sys/class/block/$PART/partition" 2>/dev/null || true)
+DISK=$(lsblk -n -d -o PKNAME "$DEV" 2>/dev/null | head -1)
+case "$FSTYPE" in
+  ext2|ext3|ext4|xfs) ;;
+  *) echo "root filesystem type '$FSTYPE' is not supported (ext4 or XFS)" >&2; exit 1 ;;
+esac
+
+size() { df -B1 --output=size "$MNT" | tail -1 | tr -d ' '; }
+human() { numfmt --to=iec --suffix=B "$1"; }
+before=$(size)
+echo "Filesystem on $MNT: $DEV ($FSTYPE), $(human "$before")"
+
+if [ -n "$NUM" ] && [ -n "$DISK" ]; then
+  echo "Disk /dev/$DISK: $(human "$(lsblk -n -b -d -o SIZE "/dev/$DISK")")"
+  rc=0; out=$(growpart "/dev/$DISK" "$NUM" 2>&1) || rc=$?
+  if [ "$rc" = 1 ] && grep -q NOCHANGE <<<"$out"; then
+    echo "Partition $NUM already fills the disk."
+  elif [ "$rc" != 0 ]; then
+    echo "$out" >&2; exit 1
+  else
+    echo "$out"
+  fi
+fi                                          # no partition table: the filesystem is on the whole disk
+
+case "$FSTYPE" in
+  xfs) xfs_growfs "$MNT" >/dev/null ;;
+  *) out=$(resize2fs "$DEV" 2>&1) || { echo "$out" >&2; exit 1; } ;;
+esac
+
+after=$(size)
+if [ "$after" -gt "$before" ]; then
+  echo "Grown: $(human "$before") -> $(human "$after")"
+else
+  echo "Nothing to grow ($(human "$after")). Enlarge the volume first: EC2 console, Volumes, Modify volume."
+fi

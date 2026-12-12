@@ -13,7 +13,8 @@
 #
 # Covers the scriptable part of the Phase 4 checklist (docs/aws_marketplace_ami_plan.md): image
 # hygiene, first boot and secrets, HTTPS, bootstrap admin, closed ports, log rotation, backup and
-# restore, stop/start with a new public address, login throttling. The browser checks and the
+# restore, docrouter-disk-grow after enlarging the root volume, stop/start with a new public address,
+# login throttling. The browser checks and the
 # webhook / SSRF checks stay manual.
 set -euo pipefail
 
@@ -150,6 +151,27 @@ cmd_check() {
   if [ -n "$B" ] && rsh "sudo docrouter-restore '$B'" >"$S/restore.log" 2>&1; then ok "docrouter-restore"; else bad "docrouter-restore (see $S/restore.log)"; fi
   wait_api || true
   check "admin signs in after restore" admin_ok
+
+  echo "== disk grow (root volume +2 GiB, then docrouter-disk-grow)"
+  VOL=$(aws ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].BlockDeviceMappings[0].Ebs.VolumeId' --output text)
+  VSIZE=$(aws ec2 describe-volumes --volume-ids "$VOL" --query 'Volumes[0].Size' --output text)
+  rcheck "docrouter-disk-grow: nothing to grow before" "sudo docrouter-disk-grow | grep -q 'Nothing to grow'"
+  DF0=$(rsh "df -B1G --output=size / | tail -1 | tr -d ' '")
+  if aws ec2 modify-volume --volume-id "$VOL" --size $((VSIZE + 2)) >/dev/null; then
+    for _ in $(seq 1 60); do   # the new size can be used once the modification is optimizing or completed
+      st=$(aws ec2 describe-volumes-modifications --volume-ids "$VOL" --query 'VolumesModifications[0].ModificationState' --output text)
+      [ "$st" = optimizing ] || [ "$st" = completed ] && break
+      sleep 5
+    done
+    sleep 5   # the kernel sees the new disk size shortly after
+    rsh "sudo docrouter-disk-grow" >"$S/disk-grow.log" 2>&1 || true
+    DF1=$(rsh "df -B1G --output=size / | tail -1 | tr -d ' '")
+    if [ "$DF1" -gt "$DF0" ]; then ok "root filesystem grown ${DF0}G -> ${DF1}G"; else bad "root filesystem not grown (${DF0}G -> ${DF1}G, see $S/disk-grow.log)"; fi
+    rcheck "docrouter-disk-grow: nothing to grow after" "sudo docrouter-disk-grow | grep -q 'Nothing to grow'"
+  else
+    bad "modify-volume $VOL (a volume can be modified once every 6 hours)"
+  fi
+  check "DocRouter still answers" bash -c "[ \"\$(curl -sk -m 10 -o /dev/null -w '%{http_code}' https://$H/fastapi/v0/account/auth/capabilities)\" = 200 ]"
 
   echo "== stop / start (new public address)"
   aws ec2 stop-instances --instance-ids "$IID" >/dev/null && aws ec2 wait instance-stopped --instance-ids "$IID"
