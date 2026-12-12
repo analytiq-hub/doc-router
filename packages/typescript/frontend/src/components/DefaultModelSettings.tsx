@@ -70,7 +70,7 @@ const DefaultModelSettings: React.FC = () => {
           </SelectContent>
         </Select>
         <p className="text-xs text-muted-foreground">
-          Only enabled chat models that support structured output are listed.
+          Only enabled chat models that support structured output and read PDFs are listed (text-only models cannot be the default).
         </p>
       </CardContent>
     </Card>

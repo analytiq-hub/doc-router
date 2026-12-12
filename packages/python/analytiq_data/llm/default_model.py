@@ -16,12 +16,15 @@ from __future__ import annotations
 import logging
 import re
 
+import litellm
+
 import analytiq_data as ad
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "NoLLMModelError",
+    "can_be_default",
     "default_model",
     "enabled_chat_models",
     "enabled_models",
@@ -61,8 +64,17 @@ def _is_chat(model: str) -> bool:
     return not ad.llm.is_embedding_model(model) and ad.llm.is_chat_model(model)
 
 
+def can_be_default(model: str) -> bool:
+    """A default model must support structured output (prompts with a schema) and read PDFs (not text only)."""
+    try:
+        return bool(litellm.supports_response_schema(model=model)) and bool(litellm.supports_pdf_input(model=model))
+    except Exception:
+        return False
+
+
 async def default_model(organization_id: str | None = None) -> str:
-    """The configured default model if still an enabled chat model, else the first enabled chat model."""
+    """The configured default model if still an enabled chat model, else the first enabled chat model that
+    can be a default (``can_be_default``); a text-only model only when no other chat model is enabled."""
     chat_models = await enabled_chat_models(organization_id)
     configured = await ad.system.settings.get_default_llm_model()
     if configured and configured in chat_models:
@@ -71,7 +83,10 @@ async def default_model(organization_id: str | None = None) -> str:
         logger.warning(f"Default model {configured} is not an enabled chat model; using the first enabled one")
     if not chat_models:
         raise NoLLMModelError()
-    return chat_models[0]
+    eligible = [m for m in chat_models if can_be_default(m)]
+    if not eligible:
+        logger.warning(f"No enabled chat model supports structured output and PDF input; using {chat_models[0]}")
+    return (eligible or chat_models)[0]
 
 
 async def resolve_model(

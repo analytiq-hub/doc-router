@@ -149,7 +149,7 @@ async def test_system_settings_default_model_api(test_db, mock_auth):
     r = client.patch(url, json={"default_llm_model": "text-embedding-3-small"}, headers=get_auth_headers())
     assert r.status_code == 400
 
-    with patch("app.routes.system_settings.litellm.supports_response_schema", return_value=False):
+    with patch("analytiq_data.llm.default_model.litellm.supports_response_schema", return_value=False):
         r = client.patch(url, json={"default_llm_model": "gpt-4o"}, headers=get_auth_headers())
     assert r.status_code == 400 and "structured output" in r.text
 
@@ -159,6 +159,31 @@ async def test_system_settings_default_model_api(test_db, mock_auth):
 
     r = client.patch(url, json={"default_llm_model": None}, headers=get_auth_headers())
     assert r.status_code == 200 and r.json()["default_llm_model"] is None
+
+
+def test_can_be_default_needs_structured_output_and_pdf_input():
+    assert ad.llm.can_be_default("claude-haiku-5-5")
+    assert ad.llm.can_be_default("gemini/gemini-3.8-flash")
+    assert not ad.llm.can_be_default("mistral/mistral-tiny")  # text only
+    assert not ad.llm.can_be_default("xai/grok-4-1-fast-reasoning")  # text only
+    assert not ad.llm.can_be_default("no-such-model")
+
+
+@pytest.mark.asyncio
+async def test_text_only_model_cannot_be_default(test_db, mock_auth):
+    # The automatic default skips the text-only model.
+    await _providers(test_db, ("mistral", True, ["mistral/mistral-tiny"]), ("gemini", True, ["gemini/gemini-3.8-flash"]))
+    assert await ad.llm.default_model() == "gemini/gemini-3.8-flash"
+
+    url = "/v0/account/system_settings"
+    r = client.get(url, headers=get_auth_headers())
+    assert r.json()["default_llm_model_choices"] == ["gemini/gemini-3.8-flash"]
+    r = client.patch(url, json={"default_llm_model": "mistral/mistral-tiny"}, headers=get_auth_headers())
+    assert r.status_code == 400 and "PDF input" in r.text
+
+    # Only a text-only model enabled: still used, so runs do not fail.
+    await _providers(test_db, ("mistral", True, ["mistral/mistral-tiny"]))
+    assert await ad.llm.default_model() == "mistral/mistral-tiny"
 
 
 @pytest.mark.asyncio

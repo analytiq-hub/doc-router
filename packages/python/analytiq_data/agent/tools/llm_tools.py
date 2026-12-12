@@ -17,16 +17,15 @@ def _db(context: dict):
 
 
 async def list_llm_models(context: dict, params: dict) -> dict[str, Any]:
-    """List enabled LLM model names available for use in prompts."""
+    """Enabled LLM model names, and the default model that prompts without a model use."""
     org_id = context.get("organization_id")
     if not org_id:
         return {"error": "No organization context"}
 
-    db = _db(context)
-    providers = await db.llm_providers.find({"enabled": True}).to_list(length=None)
-
-    model_names: list[str] = []
-    for provider in providers:
-        model_names.extend(provider.get("litellm_models_enabled", []))
-
-    return {"models": model_names}
+    model_names = await ad.llm.enabled_models(org_id)
+    try:
+        default = await ad.llm.default_model(org_id)
+    except ad.llm.NoLLMModelError:
+        default = None
+    # Prompts normally omit "model" and run on the default model.
+    return {"models": model_names, "default_model": default}

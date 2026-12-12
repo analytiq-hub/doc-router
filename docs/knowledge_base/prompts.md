@@ -39,7 +39,7 @@ Every prompt in DocRouter has the following components:
 | **Name** | Yes | Human-readable identifier for the prompt |
 | **Content** | Yes | The instruction text sent to the AI model |
 | **Schema** | No | Optional JSON schema for structured output |
-| **Model** | No | AI model to use (defaults to `gpt-4o-mini`) |
+| **Model** | No | AI model to use (defaults to the default model, set in System > LLM) |
 | **Tags** | No | Document tags that trigger this prompt |
 
 ### Prompt Content
@@ -121,38 +121,16 @@ This returns an array of enabled model names that can be used when creating or u
 
 ### Model selection policy (for extraction prompts)
 
-When choosing a model for `create_prompt` or `update_prompt`:
+When calling `create_prompt` or `update_prompt`:
 
-1. Call `list_llm_models()` first.
-2. Default to the **newest fast/economy tier** model available — not the flagship tier.
-3. **Prefer** model names containing: `flash`, `lite`, `mini`, `nano`, `tiny`, `fast`, `haiku`, `distill`.
-4. **Avoid** unless the user asks for maximum quality: `pro`, `opus`, `sonnet`, `gpt-5`, `reasoning`.
-5. Within the preferred tier, pick the **most recent generation** (higher version number / newer preview name).
-
-**Examples using DocRouter's configured models:**
-
-| Prefer ✅ | Avoid ❌ (unless user wants max quality) |
-|-----------|------------------------------------------|
-| `gemini/gemini-3-flash-preview` | `gemini/gemini-3-pro-preview` |
-| `gemini/gemini-2.5-flash` | `gemini/gemini-2.5-pro` |
-| `vertex_ai/gemini-3.1-flash-lite` | `vertex_ai/gemini-3.1-pro-preview` |
-| `gpt-4o-mini` | `gpt-5.1`, `gpt-5.2` |
-| `azure/gpt-4.1-nano` | — |
-| `mistral/mistral-tiny` | — |
-| `xai/grok-4-1-fast-reasoning` | — |
-| `us.anthropic.claude-haiku-4-5-20251001-v1:0` | `claude-sonnet-4-6`, `claude-opus-4-6` |
-
-If multiple economy-tier models are available for the same provider, prefer the newest (e.g. `gemini/gemini-3-flash-preview` over `gemini/gemini-2.5-flash`).
-
-Only upgrade to a flagship model when the user explicitly asks for highest accuracy or the document is unusually complex.
-
-**For document extraction tasks:**
-- **`gemini flash`** or other Gemini models - Excellent for document processing with great speed and cost efficiency
-- **OpenAI models** - Reliable and well-suited for structured extraction
+1. **Omit `model`.** The prompt then uses the **default model** configured in System > LLM.
+2. Set a model only when the user asks for a specific model (or for maximum quality on a complex
+   document). Call `list_llm_models()` first and use a name from that list.
+3. When updating a prompt, leave its model unchanged unless the user asks to change it.
 
 ### Default Model
 
-If no model is specified, DocRouter uses **`gpt-4o-mini`** as the default model.
+If no model is specified, DocRouter uses the **default model**, set by a system administrator in System > LLM (if unset: the first enabled chat model). A prompt whose model is no longer enabled also runs on the default model, and the prompt list shows a "Default: …" badge for it.
 
 ### Model Configuration
 
@@ -246,9 +224,9 @@ Return empty strings for fields not found in the document.
 
 Use `list_llm_models()` to see available models, then follow the [model selection policy](#model-selection-policy-for-extraction-prompts):
 
-- **Typical document extraction**: `gemini/gemini-3-flash-preview`, `gpt-4o-mini`, `xai/grok-4-1-fast-reasoning`, or `mistral/mistral-tiny`
-- **Complex reasoning** (only when needed): `claude-sonnet-4-6`, `gpt-5.2`, or `gemini/gemini-3-pro-preview`
-- **Do not default to flagship models** (`pro`, `opus`, `sonnet`, `gpt-5.x`) for routine extraction
+- **Typical document extraction**: omit `model` to use the default model
+- **Complex reasoning** (only when needed): `claude-sonnet-5-5`, `gpt-6.2-sol`, or `gemini/gemini-3.1-pro-preview`
+- **Do not default to flagship models** (`pro`, `opus`, `sonnet`, `gpt-5.x`, `gpt-6.x`) for routine extraction
 
 ### 4. Use Tags Strategically
 
@@ -293,7 +271,7 @@ Before creating or updating a prompt, check which LLM models are available for y
 list_llm_models()
 ```
 
-**Returns:** Object with `models` array containing enabled model names (e.g., `["gpt-4o-mini", "gemini/gemini-3-flash-preview", "gpt-5.2", "xai/grok-4-1-fast-reasoning", ...]`)
+**Returns:** Object with `models` array containing enabled model names (e.g., `["claude-haiku-5-5", "gemini/gemini-3.8-flash", "gpt-6.2-sol", "xai/grok-4-1-fast-reasoning", ...]`)
 
 #### create_prompt
 
@@ -304,7 +282,7 @@ create_prompt(
   prompt: {
     "name": "Invoice Extraction",
     "content": "Extract the following from this invoice: invoice number, date, vendor, total amount.",
-    "model": "gemini/gemini-3-flash-preview",  # Optional, defaults to gpt-4o-mini
+    "model": "gemini/gemini-3.8-flash",  # Optional, defaults to the default model
     "schema_id": "abc123",  # Optional, link to a schema
     "tag_ids": ["tag1", "tag2"]  # Optional, tags that trigger this prompt
   }
@@ -315,7 +293,7 @@ create_prompt(
 - `prompt` (object, required): Prompt configuration containing:
   - `name` (string, required): Human-readable name for the prompt
   - `content` (string, required): The prompt instruction text
-  - `model` (string, optional): LLM model to use (defaults to `gpt-4o-mini`)
+  - `model` (string, optional): LLM model to use (defaults to the default model)
   - `schema_id` (string, optional): Schema ID to link for structured output
   - `tag_ids` (array of strings, optional): Tag IDs that trigger this prompt
 
@@ -365,14 +343,14 @@ update_prompt(
 # Update only the model
 update_prompt(
   promptId: "696c4a89fc1c7a2d00322b95",
-  model: "gemini/gemini-3-flash-preview"
+  model: "gemini/gemini-3.8-flash"
 )
 
 # Update multiple fields
 update_prompt(
   promptId: "696c4a89fc1c7a2d00322b95",
   content: "Updated extraction instructions...",
-  model: "gemini/gemini-3-flash-preview",
+  model: "gemini/gemini-3.8-flash",
   tag_ids: ["invoice", "urgent"]
 )
 ```
@@ -404,14 +382,14 @@ delete_prompt(promptId: "696c4a89fc1c7a2d00322b95")
 ```
 # 1. Check available LLM models
 list_llm_models()
-# Returns: { "models": ["gpt-4o-mini", "gemini/gemini-3-flash-preview", "gpt-5.2", "xai/grok-4-1-fast-reasoning"] }
+# Returns: { "models": ["claude-haiku-5-5", "gemini/gemini-3.8-flash", "gpt-6.2-sol", "xai/grok-4-1-fast-reasoning"] }
 
 # 2. Create a new prompt
 create_prompt(
   prompt: {
     "name": "Invoice Extraction",
     "content": "Extract invoice data...",
-    "model": "gemini/gemini-3-flash-preview",
+    "model": "gemini/gemini-3.8-flash",
     "schema_id": "abc123",
     "tag_ids": ["invoice"]
   }
@@ -458,7 +436,7 @@ If any information is not found, return an empty string for that field.
 
 **Schema:** None (unstructured extraction)
 
-**Model:** `gpt-4o-mini` (default)
+**Model:** the default model (omit `model`)
 
 **Tags:** ["invoice"]
 
@@ -484,7 +462,7 @@ Return the data in strict adherence to the provided JSON schema. Use empty strin
 
 **Schema:** "Receipt Schema" (structured output with line items array)
 
-**Model:** `gpt-4o-mini` or `gemini/gemini-3-flash-preview` (upgrade to `gpt-5.2` only for complex documents)
+**Model:** the default model (upgrade to `claude-sonnet-5-5` only for complex documents)
 
 **Tags:** ["receipt", "expense"]
 
@@ -512,7 +490,7 @@ Summarize any unusual or non-standard clauses.
 
 **Schema:** "Contract Schema" (complex nested structure)
 
-**Model:** `claude-sonnet-4-6` or `gemini/gemini-3-pro-preview` for complex reasoning (not needed for routine extraction)
+**Model:** `claude-sonnet-4-6` or `gemini/gemini-3.1-pro-preview` for complex reasoning (not needed for routine extraction)
 
 **Tags:** ["contract", "legal"]
 
@@ -553,7 +531,7 @@ Format all data according to the provided schema. Use empty strings where inform
 
 **Schema:** "Resume Schema"
 
-**Model:** `gemini/gemini-3-flash-preview` or `gpt-4o-mini`
+**Model:** the default model
 
 **Tags:** ["resume", "hr", "candidate"]
 
@@ -601,7 +579,7 @@ Format all data according to the provided schema. Use empty strings where inform
 - **Solution:** Check that document tags match prompt tags exactly
 
 **Issue:** Slow extraction performance
-- **Solution:** Switch to a faster model like `gemini/gemini-3-flash-preview` or `gpt-4o-mini`
+- **Solution:** Switch to a faster model like `gemini/gemini-3.8-flash` or `claude-haiku-5-5`
 
 **Issue:** Inconsistent results across documents
 - **Solution:** Add more specific instructions, provide format examples and counter-examples, or switch to a higher-capability models

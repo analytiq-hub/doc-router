@@ -1,6 +1,6 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
-Status (2026-12-12): **phase 0 done** (default model and silent fallback, branch `aws-regions`); phases 1–4
+Status (2026-12-12): **phase 0 done** (default model and silent fallback; merged to `main`); phases 1–4
 not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
 chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
 default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
@@ -68,8 +68,9 @@ default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listi
 ### 0. Default model and silent fallback (all providers)
 
 - **Setting**: "Default model" in System > LLM (system admin), chosen from enabled chat models. If unset:
-  the first enabled chat model. If none: runs fail with "No LLM model is enabled". Choosing a model
-  without structured output is refused; one without PDF input gets a warning.
+  the first enabled chat model that can be a default (text-only models only if nothing else is enabled).
+  If none: runs fail with "No LLM model is enabled". A model without structured output or without PDF
+  input (text only) cannot be chosen (`ad.llm.can_be_default`).
 - **One helper** `ad.llm.default_model()` replaces the seven hard-coded `gpt-4o-mini`: fallbacks in
   `llm/models.py`, `llm/llm.py` (x2), `docrouter_flows/services.py` (x2); default for new prompts in
   `app/routes/prompts.py` and the Python SDK; the chat agent's `agent/tools/prompt_tools.py`.
@@ -80,7 +81,8 @@ default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listi
     deprecated / end of life): retry once on the default. Every run tries the prompt's model first. Never on
     other errors (credentials, quota, throttling, content).
 - Each fallback writes one log line (prompt model, reason, default used). Nothing else is stored.
-- Errors are classified by a pure function `classify_llm_error(exc)` (LiteLLM wraps vendor errors).
+- "Model gone" errors are recognized by a pure function `is_model_gone_error(exc)` (vendor messages matched
+  by pattern, as LiteLLM wraps vendor errors in its own types).
 
 ### 1. Regions
 
@@ -227,7 +229,7 @@ no restart. Installed with the other `docrouter-*` commands; tested in `install-
 
 | Phase | Content | Unlocks |
 |---|---|---|
-| 0 | Default model setting, `default_model()` / `resolve_model()`, silent fallback (a + b), `classify_llm_error`, replace the seven `gpt-4o-mini` | `gpt-4o-mini` retirement; Bedrock-only installs |
+| 0 | Default model setting, `default_model()` / `resolve_model()`, silent fallback (a + b), `is_model_gone_error`, no hard-coded `gpt-4o-mini` default (code, agent, help) | `gpt-4o-mini` retirement; Bedrock-only installs |
 | 1 | `docrouter-disk-grow` (section 8), `region` / `bedrock_region` / `bedrock_scope`, firstboot `AWS_REGION`, Textract in the bucket's region, setup check (button, save, startup), `classify_aws_error`, IAM policy file, `AWS_S3_SSE_KMS_KEY_ID` | Any region besides `us-east-1`; KMS buckets |
 | 2 | Catalog marks, `bedrock_invoke_id`, prefix stripping for old names, Converse routing, new GPT-OSS / GPT-6.x / Mistral models, Bedrock checks in the setup check | Bedrock outside the US; more model families |
 | 3 | CloudFormation template (lifecycle rules, section 7), architecture diagram, `make tests-aws-live`, `make tests-aws-cfn` (create + update), test launch in `eu-west-1` with and without a KMS bucket | Automatic setup for buyers |
@@ -237,7 +239,7 @@ no restart. Installed with the other `docrouter-*` commands; tested in `install-
 
 - **Pure functions, table-driven unit tests**: `resolve_model`, `default_model`, `resolve_regions`,
   `bedrock_invoke_id` (e.g. `("anthropic.claude-sonnet-4-6", "eu-west-1", "geo")` ->
-  `"eu.anthropic.claude-sonnet-4-6"`), prefix stripping, `classify_llm_error`, `classify_aws_error`.
+  `"eu.anthropic.claude-sonnet-4-6"`), prefix stripping, `is_model_gone_error`, `classify_aws_error`.
 - **Recorded responses**: botocore Stubber for the setup check (KMS denial, bucket-policy denial, no
   Textract endpoint, bad credentials); the exact error shapes LiteLLM raises for "model not found" and
   "invalid model identifier" (fallback b).

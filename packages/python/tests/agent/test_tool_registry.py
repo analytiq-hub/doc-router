@@ -86,6 +86,7 @@ async def test_list_llm_models_returns_models(org_and_users, setup_test_models, 
     assert "models" in result
     assert "gpt-4o-mini" in result["models"]
     assert "gpt-4o" in result["models"]
+    assert result["default_model"] in result["models"]
 
 
 @pytest.mark.asyncio

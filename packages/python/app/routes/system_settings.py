@@ -6,7 +6,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-import litellm
 
 import analytiq_data as ad
 from app.auth import get_admin_user
@@ -32,7 +31,7 @@ class SystemSettingsResponse(BaseModel):
     default_llm_model: Optional[str] = None
     #: The model actually used as default now (the setting, or the first enabled chat model; None if none).
     effective_default_llm_model: Optional[str] = None
-    #: Models that can be the default: enabled chat models that support structured output.
+    #: Models that can be the default: enabled chat models with structured output and PDF input.
     default_llm_model_choices: list[str] = Field(default_factory=list)
     n_ocr_workers: int = _worker_count_field()
     n_llm_workers: int = _worker_count_field()
@@ -49,7 +48,7 @@ class SystemSettingsUpdate(BaseModel):
         le=ad.system.settings.TEXTRACT_MAX_CONCURRENT_MAX,
     )
     llm_max_concurrent_by_model: Optional[dict[str, int]] = None
-    #: An enabled chat model that supports structured output; null or "" clears the setting.
+    #: An enabled chat model with structured output and PDF input; null or "" clears the setting.
     default_llm_model: Optional[str] = None
     n_ocr_workers: Optional[int] = _worker_count_field(default=None)
     n_llm_workers: Optional[int] = _worker_count_field(default=None)
@@ -63,7 +62,7 @@ async def _response_from_doc(doc: dict) -> SystemSettingsResponse:
         effective = await ad.llm.default_model()
     except ad.llm.NoLLMModelError:
         effective = None
-    choices = [m for m in await ad.llm.enabled_chat_models() if litellm.supports_response_schema(model=m)]
+    choices = [m for m in await ad.llm.enabled_chat_models() if ad.llm.can_be_default(m)]
     return SystemSettingsResponse(
         textract_max_concurrent=int(doc["textract_max_concurrent"]),
         llm_max_concurrent_by_model=dict(doc.get("llm_max_concurrent_by_model") or {}),
@@ -105,10 +104,10 @@ async def update_system_settings(
     if model:
         if model not in await ad.llm.enabled_chat_models():
             raise HTTPException(status_code=400, detail=f"Default model {model} is not an enabled chat model")
-        if not litellm.supports_response_schema(model=model):
+        if not ad.llm.can_be_default(model):
             raise HTTPException(
                 status_code=400,
-                detail=f"Default model {model} does not support structured output, which prompts with a schema need",
+                detail=f"Default model {model} must support structured output and PDF input (not a text-only model)",
             )
     doc = await ad.system.settings.update_system_settings(**payload)
     return await _response_from_doc(doc)

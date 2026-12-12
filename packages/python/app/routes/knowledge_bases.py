@@ -229,7 +229,7 @@ class KBSearchResponse(BaseModel):
     top_k: int
 
 class KBChatRequest(BaseModel):
-    model: str = Field(..., description="The LLM model to use (e.g., 'gpt-4o-mini')")
+    model: str = Field(..., description="The LLM model to use (e.g., 'claude-haiku-5-5')")
     messages: List[LLMMessage] = Field(..., description="Array of messages for the conversation")
     temperature: Optional[float] = Field(default=0.7, description="Sampling temperature (0.0 to 2.0)")
     max_tokens: Optional[int] = Field(default=None, description="Maximum tokens to generate")

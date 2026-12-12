@@ -164,7 +164,7 @@ class LLMMessage(BaseModel):
     content: str = Field(..., description="Content of the message")
 
 class LLMPromptRequest(BaseModel):
-    model: str = Field(..., description="The LLM model to use (e.g., 'gpt-4o-mini')")
+    model: str = Field(..., description="The LLM model to use (e.g., 'claude-haiku-5-5')")
     messages: List[LLMMessage] = Field(..., description="Array of messages for the conversation")
     max_tokens: Optional[int] = Field(default=None, description="Maximum tokens to generate")
     temperature: Optional[float] = Field(default=0.7, description="Sampling temperature (0.0 to 2.0)")
