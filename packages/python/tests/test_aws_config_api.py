@@ -17,12 +17,17 @@ async def test_bucket_only_uses_instance_role(test_db, mock_auth):
     r = client.post(URL, json={"s3_bucket_name": "my-bucket"}, headers=get_auth_headers())
     assert r.status_code == 200, r.text
     cfg = client.get(URL, headers=get_auth_headers()).json()
+    effective = cfg.pop("effective_regions")
     assert cfg == {
         "access_key_id": "",
         "secret_access_key": "",
         "s3_bucket_name": "my-bucket",
         "credentials": "instance_role",
+        "region": "",
+        "bedrock_region": "",
+        "bedrock_scope": "",
     }
+    assert effective["bedrock_scope"] == "global" and effective["ses"] == effective["region"]
     doc = await test_db.cloud_config.find_one({"type": "aws"})
     assert "access_key_id" not in doc and "secret_access_key" not in doc
 

@@ -239,7 +239,7 @@ async def test_textract_timeout_raises_timeout_error(monkeypatch):
         s3_client if name == "s3" else textract_client
     )
 
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     # run_textract calls loop.time() several times before polling; advance time on sleep
     # so the poll loop sees elapsed > OCR_TIMEOUT_SECS after the first IN_PROGRESS.

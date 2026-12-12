@@ -38,7 +38,11 @@ config:
   docrouterWorkersEnabled: "1"          # API process runs queue workers (set 0 when using a dedicated worker pod)
   nUvicornWorkers: "1"                   # OS processes for FastAPI (--workers); use 1 with --reload locally
   appBucketName: ""                     # AWS S3 bucket for document storage
-  region: ""                            # AWS region
+  region: ""                            # AWS region for SES and the default for Bedrock ("": us-east-1);
+                                        # S3 and Textract always use the bucket's region
+  bedrockRegion: ""                     # optional; Bedrock calls ("": region)
+  bedrockScope: ""                      # optional; Bedrock inference profiles: global | geo ("": global)
+                                        # (these three are defaults; values saved in System > AWS win)
   s3ServerSideEncryption: ""            # optional; SSE header on S3 uploads: "aws:kms" or "AES256"
   corsOriginsExtra: ""                  # comma-separated extra CORS origins, e.g. https://make.powerautomate.com
   flowCodeRunner: "wasi"                # flows.code sandbox: wasi (default) | local (NO sandbox) | disabled

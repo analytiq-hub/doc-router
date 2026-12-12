@@ -70,7 +70,7 @@ async def test_textract_retries_provisioned_throughput_exceeded(monkeypatch):
         s3_client if name == "s3" else textract_client
     )
 
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     out = await textract_mod.run_textract(MagicMock(name="c"), b"blob")
 
@@ -134,7 +134,7 @@ async def test_textract_retries_expired_token_on_put_object(monkeypatch):
         s3_client if name == "s3" else textract_client
     )
 
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     out = await textract_mod.run_textract(MagicMock(name="c"), b"blob")
 
@@ -304,7 +304,7 @@ async def test_textract_reuses_succeeded_poll_response(monkeypatch):
     aws_client.client.side_effect = lambda name: FakeCtx(
         s3_client if name == "s3" else textract_client
     )
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     out = await textract_mod.run_textract(MagicMock(name="c"), b"blob")
 
@@ -355,7 +355,7 @@ async def test_textract_paginates_from_succeeded_poll_without_refetching_page_ze
     aws_client.client.side_effect = lambda name: FakeCtx(
         s3_client if name == "s3" else textract_client
     )
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     out = await textract_mod.run_textract(MagicMock(name="c"), b"blob")
 
@@ -407,7 +407,7 @@ async def test_textract_waits_before_first_poll(monkeypatch):
     aws_client.client.side_effect = lambda name: FakeCtx(
         s3_client if name == "s3" else textract_client
     )
-    monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=aws_client))
+    monkeypatch.setattr(ad.aws, "get_aws_client_for", AsyncMock(return_value=aws_client))
 
     await textract_mod.run_textract(MagicMock(name="c"), b"blob")
 

@@ -3,7 +3,8 @@ Unified **deployment-wide** cloud credentials in ``cloud_config`` with ``type`` 
 
 At most one active document per ``type`` for the whole site (not per end user).
 
-- ``type: "aws"`` — encrypted keys and ``s3_bucket_name`` (same shape as legacy ``aws_config``).
+- ``type: "aws"`` — encrypted keys, ``s3_bucket_name`` (same shape as legacy ``aws_config``), and the optional
+  ``region``, ``bedrock_region``, ``bedrock_scope`` (``analytiq_data/aws/regions.py``).
 - ``type: "gcp"`` — encrypted ``service_account_json`` (Vertex).
 - ``type: "azure"`` — encrypted Entra fields plus plaintext ``api_base`` (Foundry endpoint URL).
 - ``type: "smtp"`` — outbound email server: ``host``, ``port``, ``username``, encrypted ``password``,
@@ -50,6 +51,10 @@ async def get_aws_config_dict(analytiq_client) -> dict:
         "aws_access_key_id": access_key_id,
         "aws_secret_access_key": secret_access_key,
         "s3_bucket_name": doc.get("s3_bucket_name") if doc else None,
+        # Regions (analytiq_data/aws/regions.py); empty: the defaults.
+        "region": (doc.get("region") or "") if doc else "",
+        "bedrock_region": (doc.get("bedrock_region") or "") if doc else "",
+        "bedrock_scope": (doc.get("bedrock_scope") or "") if doc else "",
     }
 
 

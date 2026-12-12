@@ -99,6 +99,17 @@ Two settings with the AWS configuration (`cloud_config`, type `aws`), editable i
 - `bedrock_scope`: `global` (default) or `geo` (see section 2).
 - A pure function `resolve_regions(config, bucket_region)` returns the region per service. AWS clients
   are cached per (env, region) with the existing 30 s re-check of the stored configuration.
+- **Done** (`analytiq_data/aws/regions.py`): `get_aws_client_for(client, service)` for Textract/S3, SES and
+  Bedrock; the bucket's region is cached (a failed lookup falls back to `region`, retried after 60 s);
+  System > AWS edits the three settings and shows the region per service; firstboot writes `AWS_REGION`
+  from instance metadata (`placement/region`) unless `override.env` sets it.
+- **Deployment defaults** (environment, used when the System > AWS field is empty): `AWS_REGION`,
+  `AWS_BEDROCK_REGION`, `AWS_BEDROCK_SCOPE`. Set by Helm (`config.region`, `config.bedrockRegion`,
+  `config.bedrockScope`), the AMI's `override.env`, and later the CloudFormation template.
+- **Upgrade note (Helm)**: `config.region` was passed as `AWS_REGION` but ignored; SES and Bedrock now use
+  it. An install with `config.region` set to a region other than `us-east-1` moves SES and Bedrock there
+  (the SES sender must be verified and Bedrock model access granted in that region). To keep
+  `us-east-1`: set Region to `us-east-1` in System > AWS, or `config.region: ""`.
 
 ### 2. Bedrock: computed model IDs, Converse
 

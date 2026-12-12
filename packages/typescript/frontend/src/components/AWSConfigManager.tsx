@@ -7,6 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const SCOPES = [
+  { value: 'global', label: 'Global (any region; the default)' },
+  { value: 'geo', label: 'Geography (US, EU or APAC only)' },
+];
 
 const AWSConfigManager: React.FC = () => {
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
@@ -15,6 +21,9 @@ const AWSConfigManager: React.FC = () => {
   const [accessKeyId, setAccessKeyId] = useState('');
   const [secretAccessKey, setSecretAccessKey] = useState('');
   const [s3BucketName, setS3BucketName] = useState('');
+  const [region, setRegion] = useState('');
+  const [bedrockRegion, setBedrockRegion] = useState('');
+  const [bedrockScope, setBedrockScope] = useState('global');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,6 +44,9 @@ const AWSConfigManager: React.FC = () => {
     setSecretAccessKey('');
     // Preserve existing S3 bucket name if available, otherwise leave empty for new config
     setS3BucketName(config?.s3_bucket_name || '');
+    setRegion(config?.region || '');
+    setBedrockRegion(config?.bedrock_region || '');
+    setBedrockScope(config?.bedrock_scope || 'global');
     setEditModalOpen(true);
   };
 
@@ -45,6 +57,9 @@ const AWSConfigManager: React.FC = () => {
         access_key_id: accessKeyId,
         secret_access_key: secretAccessKey,
         s3_bucket_name: s3BucketName,
+        region: region.trim(),
+        bedrock_region: bedrockRegion.trim(),
+        bedrock_scope: bedrockScope === 'geo' ? 'geo' : '',
       });
       setEditModalOpen(false);
       // Refresh the configuration
@@ -59,6 +74,7 @@ const AWSConfigManager: React.FC = () => {
   };
 
   const configured = Boolean(config?.s3_bucket_name);
+  const eff = config?.effective_regions;
   const usesInstanceRole = configured && !config?.access_key_id;
 
   return (
@@ -120,6 +136,25 @@ const AWSConfigManager: React.FC = () => {
             </div>
           </div>
         )}
+        {configured && eff && (
+          <div className="mt-4 space-y-1 text-sm" data-testid="aws-regions">
+            <div className="font-medium">Regions</div>
+            <div>
+              <span className="text-gray-500">S3 and Textract:</span> {eff.textract}{' '}
+              <span className="text-gray-500">
+                {eff.bucket_region ? "(the bucket's region)" : "(the bucket's region is checked at the first OCR run)"}
+              </span>
+            </div>
+            <div>
+              <span className="text-gray-500">Amazon SES:</span> {eff.ses}
+              {!config?.region ? <span className="text-gray-500"> (default)</span> : null}
+            </div>
+            <div>
+              <span className="text-gray-500">Bedrock:</span> {eff.bedrock},{' '}
+              {eff.bedrock_scope === 'geo' ? 'geography' : 'global'} inference profiles
+            </div>
+          </div>
+        )}
         </CardContent>
       </Card>
 
@@ -171,6 +206,47 @@ const AWSConfigManager: React.FC = () => {
                 onChange={(e) => setS3BucketName(e.target.value)}
                 placeholder="my-s3-bucket"
               />
+              <FieldDescription>S3 and Textract always run in the bucket&apos;s region.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="awsRegion">Region</FieldLabel>
+              <Input
+                id="awsRegion"
+                type="text"
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                placeholder={`Default: ${config?.effective_regions && !config.region ? config.effective_regions.region : 'the instance\'s region, else us-east-1'}`}
+              />
+              <FieldDescription>For Amazon SES, and the default for Bedrock.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bedrockRegion">Bedrock region</FieldLabel>
+              <Input
+                id="bedrockRegion"
+                type="text"
+                value={bedrockRegion}
+                onChange={(e) => setBedrockRegion(e.target.value)}
+                placeholder={`Default: ${config?.effective_regions && !config.bedrock_region ? config.effective_regions.bedrock : 'the region above'}`}
+              />
+            </Field>
+            <Field>
+              <FieldLabel>Bedrock inference profiles</FieldLabel>
+              <Select value={bedrockScope} items={SCOPES} onValueChange={(next) => setBedrockScope((next as string) || 'global')}>
+                <SelectTrigger aria-label="Bedrock inference profiles" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SCOPES.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                Global profiles route each request to any AWS region with capacity; geography profiles keep requests
+                within the US, EU or APAC (for data residency).
+              </FieldDescription>
             </Field>
           </FieldGroup>
         </FormDialog>

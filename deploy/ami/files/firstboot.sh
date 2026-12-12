@@ -5,7 +5,8 @@
 #   instance ID, MongoDB passwords) and a self-signed TLS certificate.
 # - Every boot: rebuild /opt/docrouter/.env from secrets.env, the image tag, the public address
 #   (PUBLIC_URL, unless the buyer set it), the instance's own addresses as allowed browser origins
-#   (CORS_ORIGINS_EXTRA, added to the buyer's) and the buyer's /etc/docrouter/override.env.
+#   (CORS_ORIGINS_EXTRA, added to the buyer's), the instance's region (AWS_REGION) and the buyer's
+#   /etc/docrouter/override.env.
 #
 # Idempotent. Fails (and so fails the unit) instead of writing bad state when instance metadata is
 # unavailable. Paths and the metadata endpoint can be overridden for local testing
@@ -90,6 +91,10 @@ for a in "$PUBLIC_DNS" "$PUBLIC_IP"; do
 done
 BUYER_ORIGINS=$(sed -n 's/^CORS_ORIGINS_EXTRA=//p' "$OVERRIDE" 2>/dev/null | tail -1 || true)
 
+# The instance's region: default for the AWS settings (S3, SES, Bedrock), unless override.env sets it.
+REGION=$(md placement/region 2>/dev/null || true)
+[[ "$REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]] || REGION=""
+
 # 3. Self-signed TLS certificate, once (the buyer may replace the files).
 if [ ! -s "$TLS/cert.pem" ] || [ ! -s "$TLS/key.pem" ]; then
   install -d -m 700 "$TLS"
@@ -117,6 +122,9 @@ tmp=$(mktemp "$APP/.env.XXXXXX")
     echo "PUBLIC_URL=https://$HOST"
   fi
   echo "CORS_ORIGINS_EXTRA=${BUYER_ORIGINS:+$BUYER_ORIGINS,}$OWN_ORIGINS"
+  if [ -n "$REGION" ] && ! grep -q '^AWS_REGION=' "$OVERRIDE" 2>/dev/null; then
+    echo "AWS_REGION=$REGION"
+  fi
   if [ -f "$OVERRIDE" ]; then
     grep -vE "^($PROTECTED|CORS_ORIGINS_EXTRA)=" "$OVERRIDE" || true
   fi

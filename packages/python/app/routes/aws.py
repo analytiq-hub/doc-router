@@ -5,6 +5,8 @@ import re
 from datetime import datetime, UTC
 from pydantic import BaseModel
 
+import logging
+
 # Third-party imports
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -12,6 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException
 import analytiq_data as ad
 from app.auth import get_admin_user
 from app.models import User
+
+logger = logging.getLogger(__name__)
 
 aws_router = APIRouter(tags=["account/aws"])
 
@@ -21,6 +25,13 @@ class AWSConfig(BaseModel):
     access_key_id: str = ""
     secret_access_key: str = ""
     s3_bucket_name: str
+    #: SES, and the default for bedrock_region. Empty: AWS_REGION (on the AMI, the instance's region),
+    #: else us-east-1. S3 and Textract always use the bucket's region.
+    region: str = ""
+    #: Bedrock calls. Empty: AWS_BEDROCK_REGION, else region.
+    bedrock_region: str = ""
+    #: Which Bedrock inference profiles to call: "global" or "geo". Empty: AWS_BEDROCK_SCOPE, else global.
+    bedrock_scope: str = ""
 
 # AWS management endpoints
 @aws_router.post("/v0/account/aws_config")
@@ -44,6 +55,18 @@ async def create_aws_config(
             status_code=400,
             detail="S3 Bucket Name is required and cannot be empty"
         )
+    region = (config.region or "").strip()
+    bedrock_region = (config.bedrock_region or "").strip()
+    bedrock_scope = (config.bedrock_scope or "").strip()
+    for name, value in (("Region", region), ("Bedrock region", bedrock_region)):
+        if value and not ad.aws.is_valid_region(value):
+            raise HTTPException(status_code=400, detail=f"{name} '{value}' is not an AWS region name (e.g. eu-west-1)")
+    if bedrock_scope and bedrock_scope not in ad.aws.BEDROCK_SCOPES:
+        raise HTTPException(status_code=400, detail="Bedrock scope must be 'global' or 'geo'")
+    regions = {"region": region, "bedrock_region": bedrock_region, "bedrock_scope": bedrock_scope}
+    regions_set = {k: v for k, v in regions.items() if v}
+    regions_unset = {k: "" for k, v in regions.items() if not v}
+
     if bool(access_key_id) != bool(secret_access_key):
         raise HTTPException(
             status_code=400,
@@ -69,14 +92,15 @@ async def create_aws_config(
                 "access_key_id": ad.crypto.encrypt_secret(access_key_id),
                 "secret_access_key": ad.crypto.encrypt_secret(secret_access_key),
                 "s3_bucket_name": s3_bucket_name,
+                **regions_set,
                 "created_at": datetime.now(UTC),
             },
-            "$unset": {"user_id": ""},
+            "$unset": {"user_id": "", **regions_unset},
         }
     else:
         update = {
-            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, "created_at": datetime.now(UTC)},
-            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": ""},
+            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, **regions_set, "created_at": datetime.now(UTC)},
+            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": "", **regions_unset},
         }
 
     await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
@@ -94,6 +118,12 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
         raise HTTPException(status_code=404, detail="AWS configuration not found")
 
     access_key = ad.crypto.decrypt_secret(config.get("access_key_id") or "")
+    analytiq_client = ad.common.get_analytiq_client()
+    try:
+        effective = await ad.aws.get_regions(analytiq_client, lookup=False)
+    except Exception as e:  # never block reading the settings
+        logger.warning(f"Could not resolve AWS regions: {e}")
+        effective = ad.aws.resolve_regions(config, None, ad.aws.env_defaults())
     # Access Key ID is shown in full (admin UI). Do not decrypt or return the secret access key.
     return {
         "access_key_id": access_key,
@@ -101,6 +131,11 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
         "s3_bucket_name": config.get("s3_bucket_name"),
         # "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role)
         "credentials": "access_keys" if access_key else "instance_role",
+        # Stored settings ("" = default) and the regions in use (S3/Textract: the bucket's region).
+        "region": config.get("region") or "",
+        "bedrock_region": config.get("bedrock_region") or "",
+        "bedrock_scope": config.get("bedrock_scope") or "",
+        "effective_regions": effective,
     }
 
 @aws_router.delete("/v0/account/aws_config")

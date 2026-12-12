@@ -1327,6 +1327,25 @@ export interface AWSConfig {
   created_at: string;
   /** "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role). */
   credentials?: 'access_keys' | 'instance_role';
+  /** SES, and the default for bedrock_region. Empty: AWS_REGION (the AMI's region), else us-east-1. */
+  region?: string;
+  /** Bedrock calls. Empty: region. */
+  bedrock_region?: string;
+  /** Bedrock inference profiles: "global" (default) or "geo". Empty: global. */
+  bedrock_scope?: '' | 'global' | 'geo';
+  /** GET only: the region each service uses (S3 and Textract: the bucket's region once known). */
+  effective_regions?: AWSEffectiveRegions;
+}
+
+export interface AWSEffectiveRegions {
+  region: string;
+  s3: string;
+  textract: string;
+  ses: string;
+  bedrock: string;
+  bedrock_scope: 'global' | 'geo';
+  /** Null until the bucket's region was looked up (first OCR run). */
+  bucket_region: string | null;
 }
 
 /**

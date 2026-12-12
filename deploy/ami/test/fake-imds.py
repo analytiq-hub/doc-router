@@ -1,6 +1,6 @@
 """Minimal EC2 instance metadata (IMDSv2) for testing firstboot.sh locally.
 
-Usage: python3 fake-imds.py <port> <instance-id> <public-hostname or ''> <public-ipv4 or ''> <local-ipv4>
+Usage: python3 fake-imds.py <port> <instance-id> <public-hostname or ''> <public-ipv4 or ''> <local-ipv4> [region]
 """
 
 import sys
@@ -8,7 +8,14 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT, IID, PUBLIC_HOSTNAME, PUBLIC_IPV4, LOCAL_IPV4 = sys.argv[1:6]
 TOKEN = "fake-imds-token"
-META = {"instance-id": IID, "public-hostname": PUBLIC_HOSTNAME, "public-ipv4": PUBLIC_IPV4, "local-ipv4": LOCAL_IPV4}
+REGION = sys.argv[6] if len(sys.argv) > 6 else "eu-west-1"
+META = {
+    "instance-id": IID,
+    "public-hostname": PUBLIC_HOSTNAME,
+    "public-ipv4": PUBLIC_IPV4,
+    "local-ipv4": LOCAL_IPV4,
+    "placement/region": REGION,
+}
 
 
 class Handler(BaseHTTPRequestHandler):

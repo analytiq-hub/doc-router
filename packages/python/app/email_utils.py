@@ -53,7 +53,7 @@ async def _send_ses(analytiq_client, to_email: str, from_email: str, subject: st
     """Send an email using AWS SES (the transport every install used before SMTP support)."""
     try:
         # Create SES client (async)
-        aws_client = await ad.aws.get_aws_client_async(analytiq_client)
+        aws_client = await ad.aws.get_aws_client_for(analytiq_client, "ses")
 
         # Create email message
         message = {

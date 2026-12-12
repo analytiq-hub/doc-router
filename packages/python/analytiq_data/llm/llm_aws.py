@@ -20,7 +20,7 @@ async def add_aws_params(analytiq_client, params: dict) -> None:
     """
     import analytiq_data as ad
 
-    aws_client = await ad.aws.get_aws_client_async(analytiq_client, region_name="us-east-1")
+    aws_client = await ad.aws.get_aws_client_for(analytiq_client, "bedrock")  # bedrock_region
     if aws_client.aws_access_key_id and aws_client.aws_secret_access_key:
         params["aws_access_key_id"] = aws_client.aws_access_key_id
         params["aws_secret_access_key"] = aws_client.aws_secret_access_key

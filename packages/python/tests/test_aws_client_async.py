@@ -324,7 +324,7 @@ async def test_add_aws_params_omits_empty_static_keys():
     )
     params: dict = {}
     with patch(
-        "analytiq_data.aws.get_aws_client_async",
+        "analytiq_data.aws.get_aws_client_for",
         AsyncMock(return_value=aws_client),
     ):
         await add_aws_params(MagicMock(env="test"), params)
@@ -345,7 +345,7 @@ async def test_add_aws_params_injects_static_keys_when_present():
     )
     params: dict = {}
     with patch(
-        "analytiq_data.aws.get_aws_client_async",
+        "analytiq_data.aws.get_aws_client_for",
         AsyncMock(return_value=aws_client),
     ):
         await add_aws_params(MagicMock(env="test"), params)

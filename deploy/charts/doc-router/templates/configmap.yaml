@@ -15,6 +15,12 @@ data:
   N_UVICORN_WORKERS: {{ .Values.config.nUvicornWorkers | quote }}
   AWS_S3_BUCKET_NAME: {{ .Values.config.appBucketName | quote }}
   AWS_REGION: {{ .Values.config.region | quote }}
+{{- if .Values.config.bedrockRegion }}
+  AWS_BEDROCK_REGION: {{ .Values.config.bedrockRegion | quote }}
+{{- end }}
+{{- if .Values.config.bedrockScope }}
+  AWS_BEDROCK_SCOPE: {{ .Values.config.bedrockScope | quote }}
+{{- end }}
 {{- if .Values.config.s3ServerSideEncryption }}
   AWS_S3_SSE: {{ .Values.config.s3ServerSideEncryption | quote }}
 {{- end }}

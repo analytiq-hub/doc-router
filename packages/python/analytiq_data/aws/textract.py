@@ -315,7 +315,7 @@ async def run_textract(analytiq_client,
         log_prefix = ""
 
     async with _textract_concurrency(priority):
-        aws_client = await ad.aws.get_aws_client_async(analytiq_client)
+        aws_client = await ad.aws.get_aws_client_for(analytiq_client, "textract")  # the bucket's region
         s3_bucket_name = aws_client.s3_bucket_name
         try:
             for attempt in range(2):
