@@ -119,7 +119,13 @@ def _register_catalog_names() -> None:
                 missing[model] = dict(info)
                 break
     if missing:
-        litellm.register_model(missing)
+        # register_model prints LiteLLM's provider-list banner for these names; it is noise here.
+        quiet = litellm.suppress_debug_info
+        litellm.suppress_debug_info = True
+        try:
+            litellm.register_model(missing)
+        finally:
+            litellm.suppress_debug_info = quiet
 
 
 _register_catalog_names()

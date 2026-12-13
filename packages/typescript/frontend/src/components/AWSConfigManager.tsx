@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { DocRouterAccountApi } from '@/utils/api';
 import { getApiErrorMsg } from '@/utils/api';
 import { AWSConfig, AWSSetupCheck } from '@docrouter/sdk';
+import AwsPermissionsGuide from '@/components/AwsPermissionsGuide';
 import { FormDialog } from '@/components/FormDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -118,6 +119,7 @@ const AWSConfigManager: React.FC = () => {
   const [checkResult, setCheckResult] = useState<AWSSetupCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+
 
   useEffect(() => {
     const getConfig = async () => {
@@ -272,30 +274,7 @@ const AWSConfigManager: React.FC = () => {
           )}
           {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
 
-          <details className="text-sm text-muted-foreground">
-            <summary className="cursor-pointer select-none text-foreground">How to set up AWS</summary>
-            <div className="mt-2 space-y-2">
-              <p>
-                <b>IAM role from the environment</b>: the EC2 instance profile (including the AWS Marketplace AMI), EKS
-                Pod Identity or IRSA, or an AWS profile on this machine; no keys are stored. <b>Access keys</b>: an IAM
-                user&apos;s keys. DocRouter
-                first tries to assume the app role named after the user (<code>name-user</code> → <code>name-role</code>,
-                needs <code>sts:AssumeRole</code>) and otherwise uses the user&apos;s own permissions.
-              </p>
-              <p>
-                Permissions: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code> (Textract; objects
-                in the bucket, where Textract&apos;s input is staged under <code>textract/tmp/</code>; Bedrock). With
-                access keys, attach it to the app role and give the user only <code>sts:AssumeRole</code>. For a
-                KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on the key; for
-                email through Amazon SES, <code>ses:SendEmail</code>.
-              </p>
-              <p>
-                Regions: S3 and Textract run in the bucket&apos;s region; SES and Bedrock in the region set in the
-                configuration (default: the instance&apos;s region). This configures your own installation; DocRouter&apos;s
-                hosted service manages its own AWS settings.
-              </p>
-            </div>
-          </details>
+          <AwsPermissionsGuide mode={usesKeys ? 'access_keys' : 'instance_role'} />
         </CardContent>
       </Card>
 

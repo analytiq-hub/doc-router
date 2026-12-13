@@ -43,8 +43,8 @@
       ],
       "Resource": [
         "arn:aws:bedrock:*::foundation-model/*",
-        "arn:aws:bedrock:*:ACCOUNT:inference-profile/*",
-        "arn:aws:bedrock:*:ACCOUNT:application-inference-profile/*"
+        "arn:aws:bedrock:*:*:inference-profile/*",
+        "arn:aws:bedrock:*:*:application-inference-profile/*"
       ]
     },
     {

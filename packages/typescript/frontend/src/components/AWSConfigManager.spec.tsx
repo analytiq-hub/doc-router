@@ -131,4 +131,19 @@ describe('AWSConfigManager regions', () => {
     fireEvent.change(screen.getByLabelText('Secret access key *'), { target: { value: 'x'.repeat(40) } })
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
   })
+
+  it('shows the permissions guide for both credentials modes, the current one first', async () => {
+    getAWSConfig.mockResolvedValue({ ...config, credentials: 'access_keys', access_key_id: 'AKIATESTTESTTESTTEST' })
+    render(<AWSConfigManager />)
+    const guide = await screen.findByTestId('aws-permissions-guide')
+    expect(guide.textContent).toContain('IAM role from the environment')
+    expect(guide.textContent).toContain('Access keys of an IAM user')
+    // Access-key mode: that guide is shown, with placeholders.
+    const keys = screen.getByTestId('aws-guide-keys')
+    expect(keys.textContent).toContain('<name>-user assumes the role <name>-role')
+    expect(screen.getByTestId('aws-guide-user-policy').textContent).toContain('arn:aws:iam::ACCOUNT_ID:role/<name>-role')
+    expect(screen.getByTestId('aws-guide-user-trust').textContent).toContain('arn:aws:iam::ACCOUNT_ID:user/<name>-user')
+    expect(screen.getByTestId('aws-guide-keys-role-policy').textContent).toContain('arn:aws:s3:::BUCKET/*')
+    expect(screen.getByTestId('aws-guide-keys-role-policy').textContent).not.toContain('my-bucket')
+  })
 })

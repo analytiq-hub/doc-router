@@ -73,8 +73,33 @@ async def _timed(coro: Awaitable[Any]) -> Any:
 async def _check_credentials(aws_client) -> dict:
     async with aws_client.client("sts") as sts:
         identity = await sts.get_caller_identity()
-    how = "access keys" if aws_client.aws_access_key_id else "IAM role from the environment"
-    return _result("Credentials", True, f"{identity.get('Arn', '')} ({how})")
+    arn = identity.get("Arn", "")
+    uses_keys = bool(aws_client.aws_access_key_id)
+    how = "access keys" if uses_keys else "IAM role from the environment"
+    is_user = ":user/" in arn
+    if uses_keys and is_user:
+        # The keys work, but DocRouter could not assume the role: it runs with the user's own permissions.
+        role = ad.aws.expected_role_arn(arn)
+        if role:
+            result = _result(
+                "Credentials", False, f"DocRouter could not assume {role}; it runs as {arn} with the user's own permissions",
+                f"Create the role {role}, or let it trust {arn} (see How to give DocRouter AWS permissions).",
+            )
+        else:
+            result = _result(
+                "Credentials", False, f"{arn} does not follow the naming rule (<name>-user assumes <name>-role); "
+                "DocRouter runs with the user's own permissions",
+                "Use an IAM user named <name>-user with a role <name>-role (see How to give DocRouter AWS permissions).",
+            )
+    elif not uses_keys and is_user:
+        result = _result(
+            "Credentials", True, f"{arn}: the environment provides an IAM user, not a role (e.g. an AWS profile "
+            "with access keys)", status="warning",
+        )
+    else:
+        result = _result("Credentials", True, f"{arn} ({how})")
+    result["_signed_in"] = True  # an identity was found, even if not the intended one
+    return result
 
 
 async def _check_bucket(analytiq_client, aws_client, bucket: str, region: str) -> tuple[list[dict], str | None]:
@@ -287,7 +312,8 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
         checks.append(await _run("Credentials", lambda: _check_credentials(aws_client)))
     except Exception as e:
         checks.append(_failure("Credentials", e))
-    credentials_ok = checks[-1]["status"] == "ok"
+    # Signed in (an identity was found), even if not as intended: the other checks still say what works.
+    credentials_ok = bool(checks[-1].pop("_signed_in", False))
 
     bucket_region = None
     if not bucket:

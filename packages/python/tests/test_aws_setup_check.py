@@ -174,6 +174,7 @@ async def test_setup_check_all_ok(aws_setup, test_db):
     doc = await test_db.cloud_config.find_one({"type": "aws"})
     assert doc["setup_check"]["ok"] is True
     assert result["regions"]["bucket_region"] == "eu-west-2"
+    assert not any(k.startswith("_") for c in result["checks"] for k in c)
 
 
 @pytest.mark.asyncio
@@ -289,3 +290,25 @@ async def test_page_uses_the_bucket_region_of_the_last_check(test_db, mock_auth,
     await test_db.cloud_config.update_one({"type": "aws"}, {"$set": {"s3_bucket_name": "other-bucket"}})
     eff = client.get("/v0/account/aws_config", headers=get_auth_headers()).json()["effective_regions"]
     assert eff["bucket_region"] is None
+
+
+@pytest.mark.asyncio
+async def test_setup_check_role_not_assumed(aws_setup):
+    """The keys work but DocRouter runs as the user: a problem on Credentials; the other checks still run."""
+    services = healthy_services(sts=FakeService({"get_caller_identity": {
+        "Arn": "arn:aws:iam::123456789012:user/docrouter-app-user", "Account": "123456789012"}}))
+    await aws_setup(services, keys=True)
+    result = await ad.aws.run_setup_check(ad.common.get_analytiq_client())
+    creds = by_name(result)["Credentials"]
+    assert creds["status"] == "failed"
+    assert "could not assume arn:aws:iam::123456789012:role/docrouter-app-role" in creds["detail"]
+    assert by_name(result)["Textract"]["status"] == "ok"  # not skipped
+
+
+@pytest.mark.asyncio
+async def test_setup_check_environment_provides_a_user(aws_setup):
+    services = healthy_services(sts=FakeService({"get_caller_identity": {
+        "Arn": "arn:aws:iam::123456789012:user/dev", "Account": "123456789012"}}))
+    await aws_setup(services, keys=False)
+    result = await ad.aws.run_setup_check(ad.common.get_analytiq_client())
+    assert by_name(result)["Credentials"]["status"] == "warning"
