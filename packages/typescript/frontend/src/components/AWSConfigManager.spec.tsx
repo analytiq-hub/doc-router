@@ -48,7 +48,7 @@ describe('AWSConfigManager regions', () => {
     expect(screen.getByTestId('aws-service-s3').textContent).toContain('my-bucket')
     expect(screen.getByTestId('aws-service-ses').textContent).toContain('eu-west-1')
     expect(screen.getByTestId('aws-service-bedrock').textContent).toContain('eu-west-1 (global)')
-    expect(screen.getByTestId('aws-service-credentials').textContent).toContain('EC2 instance IAM role')
+    expect(screen.getByTestId('aws-service-credentials').textContent).toContain('IAM role from the environment')
     expect(screen.getByText('Not checked yet: click Check AWS setup.')).toBeTruthy()
   })
 

@@ -73,7 +73,7 @@ async def _timed(coro: Awaitable[Any]) -> Any:
 async def _check_credentials(aws_client) -> dict:
     async with aws_client.client("sts") as sts:
         identity = await sts.get_caller_identity()
-    how = "access keys" if aws_client.aws_access_key_id else "the instance's IAM role (default credential chain)"
+    how = "access keys" if aws_client.aws_access_key_id else "IAM role from the environment"
     return _result("Credentials", True, f"{identity.get('Arn', '')} ({how})")
 
 

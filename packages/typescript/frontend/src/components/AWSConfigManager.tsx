@@ -94,7 +94,7 @@ const ServiceTable: React.FC<{ rows: ServiceRow[]; result: AWSSetupCheck | null;
 );
 
 const CREDENTIALS = [
-  { value: 'instance_role', label: "EC2 instance IAM role (no keys stored)" },
+  { value: 'instance_role', label: 'IAM role from the environment (no keys stored)' },
   { value: 'access_keys', label: "Access keys of an IAM user" },
 ];
 
@@ -203,7 +203,7 @@ const AWSConfigManager: React.FC = () => {
           region: '—',
           summary: (
             <>
-              {usesKeys ? `Access keys (${config?.access_key_id})` : 'EC2 instance IAM role'}
+              {usesKeys ? `Access keys (${config?.access_key_id})` : 'IAM role from the environment'}
               {okDetail('credentials') ? <span className="text-muted-foreground"> · {shortIdentity(okDetail('credentials'))}</span> : null}
             </>
           ),
@@ -276,8 +276,9 @@ const AWSConfigManager: React.FC = () => {
             <summary className="cursor-pointer select-none text-foreground">How to set up AWS</summary>
             <div className="mt-2 space-y-2">
               <p>
-                <b>On EC2</b> (including the AWS Marketplace AMI): attach an IAM role to the instance and choose the
-                instance IAM role; no keys are stored. <b>Elsewhere</b>: enter an IAM user&apos;s access keys. DocRouter
+                <b>IAM role from the environment</b>: the EC2 instance profile (including the AWS Marketplace AMI), EKS
+                Pod Identity or IRSA, or an AWS profile on this machine; no keys are stored. <b>Access keys</b>: an IAM
+                user&apos;s keys. DocRouter
                 first tries to assume the app role named after the user (<code>name-user</code> → <code>name-role</code>,
                 needs <code>sts:AssumeRole</code>) and otherwise uses the user&apos;s own permissions.
               </p>
@@ -334,8 +335,11 @@ const AWSConfigManager: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
-              {credentialsMode === 'instance_role' && storedKeyId ? (
-                <FieldDescription>Saving removes the stored access keys.</FieldDescription>
+              {credentialsMode === 'instance_role' ? (
+                <FieldDescription>
+                  EC2 instance profile, EKS Pod Identity or IRSA, or an AWS profile on this machine.
+                  {storedKeyId ? ' Saving removes the stored access keys.' : ''}
+                </FieldDescription>
               ) : null}
             </Field>
             {credentialsMode === 'access_keys' ? (

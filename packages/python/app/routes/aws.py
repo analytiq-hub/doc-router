@@ -23,8 +23,8 @@ aws_router = APIRouter(tags=["account/aws"])
 
 # AWS models
 class AWSConfig(BaseModel):
-    #: "access_keys": an IAM user's keys; "instance_role": the default credential chain (on EC2, the
-    #: instance's IAM role), stored keys are removed. Omitted (older clients): keys given means
+    #: "access_keys": an IAM user's keys; "instance_role": the IAM role from the environment (default
+    #: credential chain: EC2 instance profile, EKS Pod Identity or IRSA, AWS profile), stored keys are removed. Omitted (older clients): keys given means
     #: access_keys, both empty means instance_role.
     credentials: Optional[Literal["access_keys", "instance_role"]] = None
     access_key_id: str = ""
@@ -84,7 +84,7 @@ async def create_aws_config(
         return {"message": "AWS configuration saved successfully"}
 
     if not access_key_id:
-        raise HTTPException(status_code=400, detail="Enter the Access Key ID, or choose the instance's IAM role")
+        raise HTTPException(status_code=400, detail="Enter the Access Key ID, or choose the IAM role from the environment")
     # Validate AWS Access Key ID format
     if not re.match(r'^[A-Z0-9]{20}$', access_key_id):
         raise HTTPException(

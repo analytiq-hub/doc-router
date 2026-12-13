@@ -76,16 +76,17 @@ def classify_aws_error(exc: BaseException) -> AwsProblem | None:
         return AwsProblem(
             "no_credentials",
             "DocRouter found no AWS credentials.",
-            "On EC2, attach an IAM role to the instance (Actions > Security > Modify IAM role); elsewhere, "
-            "enter an IAM user's access keys in System > AWS.",
+            "Give DocRouter an IAM role from its environment (EC2: the instance's IAM role, Actions > Security > "
+            "Modify IAM role; Kubernetes: EKS Pod Identity or IRSA on its service account), or enter an IAM "
+            "user's access keys in System > AWS.",
         )
     if code in ("InvalidClientTokenId", "SignatureDoesNotMatch", "UnrecognizedClientException", "InvalidAccessKeyId") \
             or "security token included in the request is invalid" in lower:
         return AwsProblem(
             "bad_credentials",
             "AWS rejected the access keys.",
-            "Check the Access Key ID and Secret Access Key in System > AWS (or leave both empty to use the "
-            "instance's IAM role).",
+            "Check the Access Key ID and Secret Access Key in System > AWS, or choose the IAM role from the "
+            "environment.",
         )
     if code in ("ExpiredToken", "ExpiredTokenException", "RequestExpired"):
         return AwsProblem(
