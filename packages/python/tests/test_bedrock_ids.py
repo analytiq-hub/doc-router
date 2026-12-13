@@ -70,7 +70,7 @@ def test_catalog_marks_match_litellm_and_the_provider_catalog():
 async def test_add_aws_params_computes_the_model_to_call():
     from analytiq_data.llm.llm_aws import add_aws_params
 
-    fake = MagicMock(aws_access_key_id="", aws_secret_access_key="", region_name="eu-west-1")
+    fake = MagicMock(region_name="eu-west-1", litellm_credentials=AsyncMock(return_value={}))
     regions = {"bedrock": "eu-west-1", "bedrock_scope": "geo"}
     with patch("analytiq_data.aws.get_regions", AsyncMock(return_value=regions)), \
             patch("analytiq_data.aws.get_aws_client_async", AsyncMock(return_value=fake)):
@@ -157,7 +157,7 @@ async def test_setup_check_bedrock(test_db, monkeypatch):
             "anthropic.claude-sonnet-4-6",          # eu. profile offered: OK
             "openai.gpt-6.2-sol",                   # no eu. profile: fails
             "openai.gpt-oss-120b-1:0",              # base, not offered in eu-west-1: fails
-            "mistral.mistral-large-3-675b-instruct",  # base, agreement not accepted: fails
+            "mistral.mistral-large-3-675b-instruct",  # base, not subscribed yet: a note
             "cohere.embed-v4:0",                    # base, OK
         ],
     })
@@ -193,8 +193,12 @@ async def test_setup_check_bedrock(test_db, monkeypatch):
     assert "cohere.embed-v4:0" in checks["Bedrock"]["detail"]
     assert "eu.openai.gpt-6.2-sol cannot be called from eu-west-1" in checks["Bedrock openai.gpt-6.2-sol"]["detail"]
     assert "not offered in this region" in checks["Bedrock openai.gpt-oss-120b-1:0"]["detail"]
-    assert "agreement" in checks["Bedrock mistral.mistral-large-3-675b-instruct"]["detail"]
-    assert not result["ok"]
+    # AWS Marketplace subscription not active: a note with the fix that is known to work.
+    mistral = checks["Bedrock mistral.mistral-large-3-675b-instruct"]
+    assert mistral["status"] == "warning" and "NOT_AVAILABLE" in mistral["detail"]
+    assert "Bedrock console" in mistral["fix"]
+    assert "mistral.mistral-large-3-675b-instruct" in checks["Bedrock"]["detail"]
+    assert not result["ok"]  # GPT-6.2-sol and GPT-OSS still fail
 
 
 @pytest.mark.asyncio
@@ -210,3 +214,23 @@ async def test_setup_check_without_bedrock_has_no_bedrock_lines(test_db, monkeyp
     monkeypatch.setattr(ad.aws, "get_aws_client_async", AsyncMock(return_value=FakeAws(services)))
     result = await ad.aws.run_setup_check(ad.common.get_analytiq_client())
     assert not any(c["name"].startswith("Bedrock") for c in result["checks"])
+
+
+@pytest.mark.parametrize(
+    "status, problem, note",
+    [
+        ("AVAILABLE", "", ""),
+        ("NOT_AVAILABLE", "", "not active"),
+        ("PENDING", "", "being set up"),
+        ("ERROR", "subscription failed", ""),
+    ],
+)
+def test_bedrock_subscription_states(status, problem, note):
+    from analytiq_data.aws.setup_check import _availability_problem, _subscription_note
+
+    availability = {"regionAvailability": "AVAILABLE", "authorizationStatus": "AUTHORIZED",
+                    "entitlementAvailability": "AVAILABLE",
+                    "agreementAvailability": {"status": status, "errorMessage": "card declined"}}
+    assert (problem in _availability_problem(availability, need_region=True)) and \
+        (bool(problem) == bool(_availability_problem(availability, need_region=True)))
+    assert (note in _subscription_note(availability)) and (bool(note) == bool(_subscription_note(availability)))

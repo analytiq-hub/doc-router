@@ -11,8 +11,8 @@ logger = logging.getLogger(__name__)
 
 async def add_aws_params(analytiq_client, params: dict) -> None:
     """
-    For ``bedrock`` models: fetch AWS credentials and inject
-    ``aws_access_key_id``, ``aws_secret_access_key``, and ``aws_region_name``; for catalog models, set
+    For ``bedrock`` models: inject the credentials of the app role (``aws_access_key_id``,
+    ``aws_secret_access_key``, ``aws_session_token``) and ``aws_region_name``; for catalog models, set
     ``model`` to the ID to call in the Bedrock region and scope (``analytiq_data/llm/bedrock.py``):
     ``bedrock/converse/<id>`` for chat, ``bedrock/<id>`` for embeddings (``input`` in params).
 
@@ -30,12 +30,12 @@ async def add_aws_params(analytiq_client, params: dict) -> None:
             model, regions["bedrock"], regions["bedrock_scope"], embedding="input" in params
         )
         logger.debug(f"add_aws_params: {model} -> {params['model']}")
-    if aws_client.aws_access_key_id and aws_client.aws_secret_access_key:
-        params["aws_access_key_id"] = aws_client.aws_access_key_id
-        params["aws_secret_access_key"] = aws_client.aws_secret_access_key
+    # The assumed app role's temporary credentials (or the keys if the role could not be assumed); none
+    # without stored keys, so LiteLLM's boto3 uses the default credential chain (instance role).
+    credentials = await aws_client.litellm_credentials()
+    if credentials:
+        params.update(credentials)
     else:
-        # No static keys configured — let litellm's boto3 resolve the default
-        # credential chain (env vars, instance profile).
-        logger.debug("add_aws_params: no static AWS keys; using default credential chain")
+        logger.debug("add_aws_params: no stored AWS keys; using default credential chain")
     params["aws_region_name"] = aws_client.region_name
     logger.debug(f"add_aws_params: region={aws_client.region_name}")

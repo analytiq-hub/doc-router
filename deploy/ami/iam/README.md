@@ -6,11 +6,19 @@ replaces `AmazonTextractFullAccess` in older instructions.
 
 Before use, replace:
 
-- `BUCKET`: the S3 bucket in System > AWS (Textract's input is staged under `textract/tmp/` and deleted
-  after OCR; documents are stored in DocRouter's database).
+- `BUCKET`: the S3 bucket in System > AWS, used by DocRouter only. Object access covers the whole bucket:
+  Textract's input is staged under `textract/tmp/` and deleted after OCR, and the bucket will also hold
+  documents (blob store). The multipart actions are for large uploads.
 - `ACCOUNT`: the AWS account ID (for Bedrock inference profiles).
 
-Drop the `Bedrock` statements if no Bedrock model is used.
+Drop the `Bedrock*` statements if no Bedrock model is used. `BedrockModelSubscriptions` holds the AWS
+Marketplace subscription permissions for models sold through AWS Marketplace (e.g. Claude). If Check AWS
+setup reports a model's subscription as not active, run the model once in the Bedrock console (Playground)
+with the same AWS account. `BedrockDiscovery` is only used by Check AWS setup.
+
+With an IAM user's access keys (installs outside EC2), attach this policy to the app role
+(`<name>-role`) and give the user only `sts:AssumeRole` on that role: DocRouter assumes the role for all
+AWS calls, Bedrock included.
 
 Optional additions:
 

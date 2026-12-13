@@ -188,7 +188,7 @@ async def test_get_aws_client_for_uses_the_service_region(test_db, monkeypatch):
 async def test_bedrock_params_use_bedrock_region(test_db, monkeypatch):
     await test_db.cloud_config.insert_one({"type": "aws", "s3_bucket_name": "b", "bedrock_region": "eu-central-1"})
     monkeypatch.setattr(regions_mod, "get_bucket_region", AsyncMock(return_value=None))
-    fake = MagicMock(aws_access_key_id="", aws_secret_access_key="", region_name="eu-central-1")
+    fake = MagicMock(region_name="eu-central-1", litellm_credentials=AsyncMock(return_value={}))
     get_client = AsyncMock(return_value=fake)
     monkeypatch.setattr(ad.aws, "get_aws_client_async", get_client)
     params: dict = {}

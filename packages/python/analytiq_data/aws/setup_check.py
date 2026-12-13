@@ -181,15 +181,30 @@ def _availability_problem(availability: dict, *, need_region: bool) -> str:
     if availability.get("entitlementAvailability") not in (None, "AVAILABLE"):
         problems.append("model access not granted")
     agreement = availability.get("agreementAvailability") or {}
-    if agreement.get("status") not in (None, "AVAILABLE"):
-        problems.append("the model's end-user agreement is not accepted (open the model once in the Bedrock console)")
+    if agreement.get("status") == "ERROR":
+        problems.append(f"the AWS Marketplace subscription failed: {agreement.get('errorMessage') or 'no details'}")
     return "; ".join(problems)
+
+
+def _subscription_note(availability: dict) -> str:
+    """The AWS Marketplace subscription of a model sold through it (e.g. Claude), when not active.
+
+    Reported as a note: models were seen working while the status said NOT_AVAILABLE. Running the model
+    once in the Bedrock console made it AVAILABLE; whether a call from DocRouter does too is not known.
+    """
+    status = (availability.get("agreementAvailability") or {}).get("status")
+    if status == "PENDING":
+        return "the AWS Marketplace subscription is being set up (agreement status PENDING)"
+    if status == "NOT_AVAILABLE":
+        return "the AWS Marketplace subscription is not active (agreement status NOT_AVAILABLE)"
+    return ""
 
 
 async def _check_bedrock(analytiq_client, region: str, scope: str, models: list[str]) -> list[dict]:
     """One line for the callable models, one line per model that cannot be called."""
     aws_client = await ad.aws.get_aws_client_async(analytiq_client, region_name=region)
     failures: list[dict] = []
+    notes: list[dict] = []
     callable_models: list[str] = []
     async with aws_client.client("bedrock") as bedrock:
         profiles: set[str] = set()
@@ -229,13 +244,20 @@ async def _check_bedrock(analytiq_client, region: str, scope: str, models: list[
                 ))
             else:
                 callable_models.append(f"{model} as {invoke_id}" if uses_profile else model)
+                note = _subscription_note(availability)
+                if note:
+                    notes.append(_result(
+                        name, True, f"{model}: {note}",
+                        "Run the model once in the Bedrock console (Playground) with this AWS account.",
+                        status="warning",
+                    ))
     results = []
     if callable_models:
         results.append(_result(
             "Bedrock", True,
             f"{len(callable_models)} model(s) callable from {region} ({scope} scope): {', '.join(callable_models)}",
         ))
-    return results + failures
+    return results + failures + notes
 
 
 async def _run(name: str, step: Callable[[], Awaitable[dict]]) -> dict:

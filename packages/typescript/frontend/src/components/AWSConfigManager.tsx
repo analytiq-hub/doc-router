@@ -282,11 +282,11 @@ const AWSConfigManager: React.FC = () => {
                 needs <code>sts:AssumeRole</code>) and otherwise uses the user&apos;s own permissions.
               </p>
               <p>
-                Permissions: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code> (Textract; the
-                bucket&apos;s <code>textract/tmp/</code>, where Textract&apos;s input is staged and deleted after OCR;
-                Bedrock). For a KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on
-                the key; for email through Amazon SES, <code>ses:SendEmail</code>. Documents are stored in DocRouter&apos;s
-                database, not in the bucket.
+                Permissions: the policy in <code>deploy/ami/iam/docrouter-instance-policy.json</code> (Textract; objects
+                in the bucket, where Textract&apos;s input is staged under <code>textract/tmp/</code>; Bedrock). With
+                access keys, attach it to the app role and give the user only <code>sts:AssumeRole</code>. For a
+                KMS-encrypted bucket add <code>kms:GenerateDataKey</code> and <code>kms:Decrypt</code> on the key; for
+                email through Amazon SES, <code>ses:SendEmail</code>.
               </p>
               <p>
                 Regions: S3 and Textract run in the bucket&apos;s region; SES and Bedrock in the region set in the

@@ -345,6 +345,29 @@ class AsyncAWSClient:
             await credentials.get_frozen_credentials()
         logger.debug("Refreshed async AWS assumed-role credentials")
 
+    async def litellm_credentials(self) -> dict:
+        """Credentials for calls made outside this client (LiteLLM's Bedrock calls).
+
+        - The app role was assumed: its temporary credentials (refreshed when due), so Bedrock runs as the
+          same identity as S3, Textract and SES.
+        - Access keys, but the role could not be assumed: the keys themselves.
+        - No stored keys: empty, so the default credential chain (instance role) is used.
+        """
+        if self.assumed_role_credentials is not None:
+            # Refreshes when due, under the credentials' own refresh lock.
+            frozen = await self.assumed_role_credentials.get_frozen_credentials()
+            return {
+                "aws_access_key_id": frozen.access_key,
+                "aws_secret_access_key": frozen.secret_key,
+                "aws_session_token": frozen.token,
+            }
+        if self.aws_access_key_id and self.aws_secret_access_key:
+            return {
+                "aws_access_key_id": self.aws_access_key_id,
+                "aws_secret_access_key": self.aws_secret_access_key,
+            }
+        return {}
+
     async def refresh_credentials(self) -> None:
         """Refresh Track B credentials before opening AWS service clients."""
         if self.assumed_role_credentials is None:

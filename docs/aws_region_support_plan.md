@@ -183,13 +183,23 @@ periodic. The page shows one line per check (OK, or the problem and the fix) and
 
 - Textract: `StartDocumentTextDetection`, `GetDocumentTextDetection`, `StartDocumentAnalysis`,
   `GetDocumentAnalysis` (resource `*`).
-- S3: `GetObject`, `PutObject`, `DeleteObject` on `arn:aws:s3:::BUCKET/textract/tmp/*`;
-  `ListBucket` (for `HeadBucket`), `GetEncryptionConfiguration` on the bucket.
-- Bedrock: `InvokeModel`, `InvokeModelWithResponseStream` on `arn:aws:bedrock:*::foundation-model/*` and
-  `arn:aws:bedrock:*:ACCOUNT:inference-profile/*`; `ListInferenceProfiles`,
-  `GetFoundationModelAvailability`.
+- S3 (whole bucket, ready for the bucket as blob store): `GetObject`, `PutObject`, `DeleteObject`,
+  `AbortMultipartUpload`, `ListMultipartUploadParts` on `arn:aws:s3:::BUCKET/*`; `ListBucket` (for
+  `HeadBucket`), `GetEncryptionConfiguration`, `ListBucketMultipartUploads` on the bucket.
+- Bedrock: `InvokeModel`, `InvokeModelWithResponseStream` on `arn:aws:bedrock:*::foundation-model/*`,
+  `arn:aws:bedrock:*:ACCOUNT:inference-profile/*` and `.../application-inference-profile/*`;
+  `ListInferenceProfiles`, `GetFoundationModelAvailability` (setup check); `aws-marketplace:ViewSubscriptions`,
+  `Subscribe`, `Unsubscribe` (subscriptions of models sold through AWS Marketplace). A model whose
+  subscription is not active (`agreementAvailability` NOT_AVAILABLE) is a note in the setup check, fixed by
+  running it once in the Bedrock console; whether a call from DocRouter also subscribes is not known.
 - Optional: `kms:GenerateDataKey`, `kms:Decrypt` on the bucket's key; `ses:SendEmail`,
   `ses:GetIdentityVerificationAttributes` on the verified identity.
+- **One identity**: with an IAM user's keys, DocRouter assumes the app role (`<name>-user` -> `<name>-role`)
+  for every AWS call, Bedrock included (temporary credentials passed to LiteLLM). The policy goes on the
+  role; the user only needs `sts:AssumeRole`. Terraform (`analytiq-terraform/modules/docrouter`): move the
+  user's Bedrock and Marketplace statements to the role, replace `AmazonTextractFullAccess` and
+  `AmazonSESFullAccess` with the actions above, narrow the bucket policy's `s3:*`; apply after the DocRouter
+  version that passes the role's credentials to Bedrock is deployed.
 
 ### 6. CloudFormation delivery
 

@@ -313,45 +313,54 @@ async def test_setup_default_chain_session_raises_troubleshootable_error():
     assert client.session is None
 
 
-@pytest.mark.asyncio
-async def test_add_aws_params_omits_empty_static_keys():
+def _aws_client(keys: bool, role: bool):
+    """An AsyncAWSClient in the state init() leaves it in, without AWS calls."""
+    from types import SimpleNamespace
+
+    client = AsyncAWSClient.__new__(AsyncAWSClient)
+    client.region_name = "us-east-1"
+    client._session_lock = asyncio.Lock()
+    client.aws_access_key_id = "key" if keys else ""
+    client.aws_secret_access_key = "secret" if keys else ""
+    client.assumed_role_credentials = None
+    if role:
+        frozen = SimpleNamespace(access_key="ASIAROLE", secret_key="role-secret", token="role-token")
+        client.assumed_role_credentials = SimpleNamespace(get_frozen_credentials=AsyncMock(return_value=frozen))
+    return client
+
+
+async def _bedrock_params(aws_client) -> dict:
     from analytiq_data.llm.llm_aws import add_aws_params
 
-    aws_client = MagicMock(
-        aws_access_key_id="",
-        aws_secret_access_key="",
-        region_name="us-east-1",
-    )
-    params: dict = {}
+    params: dict = {"model": "anthropic.claude-sonnet-4-6", "messages": []}
     regions = {"bedrock": "us-east-1", "bedrock_scope": "global"}
     with patch("analytiq_data.aws.get_regions", AsyncMock(return_value=regions)), patch(
-        "analytiq_data.aws.get_aws_client_async",
-        AsyncMock(return_value=aws_client),
+        "analytiq_data.aws.get_aws_client_async", AsyncMock(return_value=aws_client)
     ):
         await add_aws_params(MagicMock(env="test"), params)
-
-    assert "aws_access_key_id" not in params
-    assert "aws_secret_access_key" not in params
     assert params["aws_region_name"] == "us-east-1"
+    return params
 
 
 @pytest.mark.asyncio
-async def test_add_aws_params_injects_static_keys_when_present():
-    from analytiq_data.llm.llm_aws import add_aws_params
-
-    aws_client = MagicMock(
-        aws_access_key_id="key",
-        aws_secret_access_key="secret",
-        region_name="us-east-1",
+async def test_add_aws_params_uses_the_assumed_role():
+    """Access keys and the app role assumed: Bedrock runs as the role (temporary credentials)."""
+    params = await _bedrock_params(_aws_client(keys=True, role=True))
+    assert (params["aws_access_key_id"], params["aws_secret_access_key"], params["aws_session_token"]) == (
+        "ASIAROLE", "role-secret", "role-token",
     )
-    params: dict = {}
-    regions = {"bedrock": "us-east-1", "bedrock_scope": "global"}
-    with patch("analytiq_data.aws.get_regions", AsyncMock(return_value=regions)), patch(
-        "analytiq_data.aws.get_aws_client_async",
-        AsyncMock(return_value=aws_client),
-    ):
-        await add_aws_params(MagicMock(env="test"), params)
 
-    assert params["aws_access_key_id"] == "key"
-    assert params["aws_secret_access_key"] == "secret"
-    assert params["aws_region_name"] == "us-east-1"
+
+@pytest.mark.asyncio
+async def test_add_aws_params_falls_back_to_the_keys():
+    """The role could not be assumed: the keys themselves (as before)."""
+    params = await _bedrock_params(_aws_client(keys=True, role=False))
+    assert (params["aws_access_key_id"], params["aws_secret_access_key"]) == ("key", "secret")
+    assert "aws_session_token" not in params
+
+
+@pytest.mark.asyncio
+async def test_add_aws_params_omits_credentials_without_keys():
+    """No stored keys: LiteLLM uses the default credential chain (instance role)."""
+    params = await _bedrock_params(_aws_client(keys=False, role=False))
+    assert not {"aws_access_key_id", "aws_secret_access_key", "aws_session_token"} & set(params)

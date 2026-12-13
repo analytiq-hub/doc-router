@@ -13,21 +13,24 @@
       "Resource": "*"
     },
     {
-      "Sid": "TextractStagingObjects",
+      "Sid": "BucketObjects",
       "Effect": "Allow",
       "Action": [
         "s3:GetObject",
         "s3:PutObject",
-        "s3:DeleteObject"
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
       ],
-      "Resource": "arn:aws:s3:::BUCKET/textract/tmp/*"
+      "Resource": "arn:aws:s3:::BUCKET/*"
     },
     {
       "Sid": "Bucket",
       "Effect": "Allow",
       "Action": [
         "s3:ListBucket",
-        "s3:GetEncryptionConfiguration"
+        "s3:GetEncryptionConfiguration",
+        "s3:ListBucketMultipartUploads"
       ],
       "Resource": "arn:aws:s3:::BUCKET"
     },
@@ -40,7 +43,8 @@
       ],
       "Resource": [
         "arn:aws:bedrock:*::foundation-model/*",
-        "arn:aws:bedrock:*:ACCOUNT:inference-profile/*"
+        "arn:aws:bedrock:*:ACCOUNT:inference-profile/*",
+        "arn:aws:bedrock:*:ACCOUNT:application-inference-profile/*"
       ]
     },
     {
@@ -49,6 +53,16 @@
       "Action": [
         "bedrock:ListInferenceProfiles",
         "bedrock:GetFoundationModelAvailability"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "BedrockModelSubscriptions",
+      "Effect": "Allow",
+      "Action": [
+        "aws-marketplace:ViewSubscriptions",
+        "aws-marketplace:Subscribe",
+        "aws-marketplace:Unsubscribe"
       ],
       "Resource": "*"
     }
