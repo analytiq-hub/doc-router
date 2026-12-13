@@ -161,8 +161,13 @@ cmd_update() {
   aws cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$CS" || true
   REPL=$(aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CS" \
     --query "Changes[?ResourceChange.LogicalResourceId=='Instance'].ResourceChange.Replacement" --output text)
+  PROPS=$(aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CS" \
+    --query "Changes[?ResourceChange.LogicalResourceId=='Instance'].ResourceChange.Details[].Target.Name" --output text)
   aws cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$CS"
-  check "a DiskSizeGiB change would replace the instance (Replacement=$REPL)" bash -c "[ '$REPL' = True ]"
+  # CloudFormation says Conditional for any block device change (only a DeleteOnTermination change is done in
+  # place): either way, not an online resize. Modify volume + docrouter-disk-grow is the way to grow the disk.
+  check "a DiskSizeGiB change would replace the instance (Replacement=$REPL, changes $PROPS)" \
+    bash -c "[[ '$REPL' == True || '$REPL' == Conditional ]] && [[ '$PROPS' == *BlockDeviceMappings* ]]"
   summary
 }
 
