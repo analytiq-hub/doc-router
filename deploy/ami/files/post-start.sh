@@ -3,7 +3,8 @@
 #
 # Once the bootstrap admin user exists, write /etc/docrouter/admin-initialized so firstboot.sh
 # drops ADMIN_PASSWORD from .env, then recreate the app containers so it also leaves their
-# environment. Retries for about 10 minutes; otherwise tries again on the next boot.
+# environment, and reload nginx so it proxies to their new addresses. Retries for about 10 minutes;
+# otherwise tries again on the next boot.
 set -euo pipefail
 
 CONF=${DOCROUTER_CONF:-/etc/docrouter}
@@ -25,6 +26,10 @@ for _ in $(seq 1 60); do
     touch "$CONF/admin-initialized"
     "$APP/firstboot.sh"                                  # rebuild .env without ADMIN_PASSWORD
     docker compose "${F[@]}" up -d --pull never backend queue-worker
+    # Recreated containers can get other IP addresses; nginx resolved "backend" when it started, so
+    # it would keep proxying to the old address (502). A reload makes it resolve the names again.
+    docker compose "${F[@]}" exec -T nginx nginx -s reload \
+      || docker compose "${F[@]}" restart nginx
     exit 0
   fi
   sleep 10
