@@ -362,6 +362,15 @@ tests-ami:
 	$(AMI_DIR)/test/local-test.sh
 	$(AMI_DIR)/test/install-test.sh
 
+# The CloudFormation template launched in the test account (billed: an instance, a bucket, a VPC; a few
+# cents per run): create, check, update (instance kept), delete. Needs `aws sso login --profile analytiq-test-admin`.
+#   make tests-aws-cfn AMI=ami-... [REGION=eu-west-1] [KMS=1]
+tests-aws-cfn:
+	@test -n "$(AMI)" || { echo "usage: make $@ AMI=ami-... [REGION=us-east-1] [KMS=1]"; exit 2; }
+	$(AMI_DIR)/test/cfn-test.sh up $(AMI) $(or $(REGION),us-east-1) $(if $(KMS),--kms) \
+	  && $(AMI_DIR)/test/cfn-test.sh check && $(AMI_DIR)/test/cfn-test.sh update; \
+	  status=$$?; $(AMI_DIR)/test/cfn-test.sh down; exit $$status
+
 clean:
 	rm -rf .venv
 
@@ -399,4 +408,4 @@ dockerhub-push: dockerhub-push-frontend dockerhub-push-backend
 dockerhub-build-push: dockerhub-build dockerhub-push
 	@echo "✅ Build and push complete!"
 
-.PHONY: help dev deploy-dev tests tests-ci tests-kb setup setup-dev setup-python setup-typescript setup-kind setup-ui tests-ts vitest deploy deploy-compose deploy-compose-embedded deploy-kind down logs down-compose down-compose-clean down-kind destroy-kind dockerhub-build dockerhub-build-frontend dockerhub-build-backend dockerhub-push dockerhub-push-frontend dockerhub-push-backend dockerhub-build-push clean flow-node-dump flow-node-port credential-dump credential-port
+.PHONY: help dev deploy-dev tests tests-ci tests-kb tests-aws-cfn setup setup-dev setup-python setup-typescript setup-kind setup-ui tests-ts vitest deploy deploy-compose deploy-compose-embedded deploy-kind down logs down-compose down-compose-clean down-kind destroy-kind dockerhub-build dockerhub-build-frontend dockerhub-build-backend dockerhub-push dockerhub-push-frontend dockerhub-push-backend dockerhub-build-push clean flow-node-dump flow-node-port credential-dump credential-port

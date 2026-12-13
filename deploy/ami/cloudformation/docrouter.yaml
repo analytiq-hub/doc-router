@@ -89,13 +89,13 @@ Parameters:
     AllowedValues: [global, geo]
     Description: >-
       global: requests may be served in any AWS Region; geo: only within the Region's geography (US, EU,
-      APAC), for data residency.
+      APAC), for data residency. Applied at creation; afterwards change it in System > AWS.
   SesFromEmail:
     Type: String
     Default: ""
     Description: >-
       Sender address for email through Amazon SES (verified in SES in this Region). Leave empty to set up
-      email later (System > Email).
+      email later (System > Email). Applied at creation; afterwards edit /etc/docrouter/override.env.
   KmsKeyArn:
     Type: String
     Default: ""
