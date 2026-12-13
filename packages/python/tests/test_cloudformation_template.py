@@ -106,7 +106,8 @@ def test_instance_settings(template):
 def test_parameters_for_aws_marketplace(template):
     params = template["Parameters"]
     assert params["ImageId"]["Type"] == "AWS::EC2::Image::Id"
-    assert "Default" not in params["SshCidr"]  # no default CIDR opening SSH to the internet
+    for name in ("AllowedCidr", "SshCidr"):  # Marketplace review: no default CIDR, the buyer chooses
+        assert "Default" not in params[name]
     assert params["InstanceType"]["Default"] == "m6i.xlarge"
     assert params["DiskSizeGiB"]["Default"] == 100
     grouped = {p for g in template["Metadata"]["AWS::CloudFormation::Interface"]["ParameterGroups"] for p in g["Parameters"]}
