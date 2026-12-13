@@ -1,7 +1,7 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
 Status (2026-12-12): **phase 0 done** (merged to `main`); **phase 1 done** (branch `aws-regions`, checked on
-real AWS); **phase 2 done** except a live Converse call per model (`make tests-aws-live`, phase 3); phases 3–4
+real AWS); **phase 2 done**; phase 3 in progress (template and `make tests-aws-cfn` written); phases 3–4
 not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
 chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
 default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
@@ -132,7 +132,7 @@ Two settings with the AWS configuration (`cloud_config`, type `aws`), editable i
   unavailable model fall back (section 0).
 - **Test dialog** on the provider pages stays as it is (one message, streamed, no schema); its endpoint
   (`POST /v0/account/llm/run`) goes through the same ID resolution, so it calls the same ID as real runs.
-  Structured output is checked by `make tests-aws-live`, not in the UI.
+  Structured output of a new model is checked by hand (a prompt with a schema) before enabling it by default.
 - **Models to add** (available; enabled by default only after a schema extraction test):
   - OpenAI GPT-OSS: `openai.gpt-oss-120b-1:0`, `openai.gpt-oss-20b-1:0` (`base`);
   - OpenAI GPT-6.x, the newest of each line: `openai.gpt-6.3-astra`, `openai.gpt-6.2-sol`,
@@ -147,7 +147,7 @@ Two settings with the AWS configuration (`cloud_config`, type `aws`), editable i
   `bedrock/<id>` (embeddings) for every Bedrock call, including the Test dialog; catalog names LiteLLM knows
   only with a prefix (GPT-6.3-astra, GPT-6.1-terra) are registered under the catalog name; Bedrock lines in
   the setup check. LiteLLM has no structured-output data for GPT-6.x: prompts with a schema run on them
-  without the schema (as for any model without structured output) until `make tests-aws-live` settles it.
+  without the schema (as for any model without structured output) until checked by hand.
   Not done: hiding models without structured output from prompts that have a schema.
 
 ### 3. Setup check ("Check AWS setup")
@@ -228,7 +228,8 @@ architecture diagram; Marketplace test-launches the stack with the default param
   every Region of the product. Not an Auto Scaling group (recommended by the guide even for one node): data
   is on the instance's root disk, a replacement would start empty. Stack termination protection is set at
   create time (console or `--enable-termination-protection`), not in the template. Not yet launched:
-  `make tests-aws-cfn` (needs the v55.0.7 AMI).
+  `make tests-aws-cfn` (needs the v55.0.7 AMI). Architecture diagram: `deploy/ami/cloudformation/diagram/`
+  (1560x878 PNG from the AWS Architecture Icons; the listing needs it at a public S3 URL).
 
 ### 7. Lifecycle
 
@@ -277,7 +278,7 @@ a partition), `instance-test.sh` (modify the volume +2 GiB, run the command, che
 | 0 | Default model setting, `default_model()` / `resolve_model()`, silent fallback (a + b), `is_model_gone_error`, no hard-coded `gpt-4o-mini` default (code, agent, help) | `gpt-4o-mini` retirement; Bedrock-only installs |
 | 1 | `docrouter-disk-grow` (section 8), `region` / `bedrock_region` / `bedrock_scope`, firstboot `AWS_REGION`, Textract in the bucket's region, setup check (button, save, startup), `classify_aws_error`, IAM policy file, `AWS_S3_SSE_KMS_KEY_ID` | Any region besides `us-east-1`; KMS buckets |
 | 2 | Catalog marks, `bedrock_invoke_id`, prefix stripping for old names, Converse routing, new GPT-OSS / GPT-6.x / Mistral models, Bedrock checks in the setup check | Bedrock outside the US; more model families |
-| 3 | CloudFormation template (lifecycle rules, section 7), architecture diagram, `make tests-aws-live`, `make tests-aws-cfn` (create + update), test launch in `eu-west-1` with and without a KMS bucket | Automatic setup for buyers |
+| 3 | CloudFormation template (lifecycle rules, section 7), architecture diagram, `make tests-aws-cfn` (create + update), test launch in `eu-west-1` with and without a KMS bucket, manual Bedrock checks | Automatic setup for buyers |
 | 4 | New version with **both** delivery options, standalone AMI (kept) and AMI with CloudFormation; listing regions per the decisions above | Selling outside `us-east-1` |
 
 ## Testing
@@ -288,31 +289,20 @@ a partition), `instance-test.sh` (modify the volume +2 GiB, run the command, che
 - **Recorded responses**: botocore Stubber for the setup check (KMS denial, bucket-policy denial, no
   Textract endpoint, bad credentials); the exact error shapes LiteLLM raises for "model not found" and
   "invalid model identifier" (fallback b).
-- **Live suite, run by hand**: `make tests-aws-live`, against the test account (930338548263), before a
-  release and whenever the catalog or regions change. Not in CI (needs `aws sso login --profile
-  analytiq-test-admin`; about 30 to 40 tiny calls, a few cents).
-  - **AWS setup**: Textract probe; bucket put/delete with and without a KMS bucket; `HeadBucket` without
-    `s3:ListBucket` still returns the bucket's region (403 with `x-amz-bucket-region`).
-  - **Every Bedrock model in the catalog** (the whole available list, not only enabled ones), in
-    `us-east-1` and `eu-west-1`, with scope `global` (and `geo` where it yields a different ID):
-    - chat models: one Converse call through LiteLLM, the same way extraction prompts are sent, with a
-      small JSON schema (e.g. "Extract the invoice number and total from: Invoice 123, total $45.60";
-      schema `invoice_number` string, `total` number, both required, no other fields). Checks: the call
-      succeeds (ID, access, profile callable from the region); the answer is valid JSON matching the schema;
-      the values are right;
-    - embedding models: one embedding call; the vector has the expected length;
-    - models marked as accepting PDFs: one call with a one-page test PDF.
-  - **Output**: a table per region and model (ID called, call, valid JSON, matches schema, values).
-    **Fails** if a catalog model cannot be called or a model marked as supporting structured output does
-    not return matching JSON. A model not offered in a region is reported as "not available there" (the
-    catalog records where it works), not as a failure.
-  - Does not judge extraction quality on real documents; enabling a model by default still needs that.
+- **Manual checks** (no live test suite; decided 2026-12-13), in the test account (930338548263):
+  - Bedrock: before enabling a new catalog model by default (GPT-OSS, GPT-6.x, Mistral), run a prompt with
+    a small JSON schema on it in DocRouter (System > LLM test, then an extraction) in `us-east-1` and
+    `eu-west-1`; Check AWS setup shows whether each enabled model is callable from the Bedrock region.
+  - AWS setup and regions: Check AWS setup on the stacks launched by `make tests-aws-cfn` (instance role,
+    bucket, encryption, Textract in the stack's region), and one OCR job.
+  - Not checked automatically: `HeadBucket` returning the bucket's region on a 403 (only matters when a role
+    lacks `s3:ListBucket`, which the policy grants).
 - `instance-test.sh` gains a region check (Textract OCR in the instance's region) for phase 3.
 
 ## Open questions
 
-- GPT-6.x agreement status `NOT_AVAILABLE` (seller account) and gpt-oss-120b structured output: settle
-  with one Converse call per model (first run of `make tests-aws-live`) before enabling them by default.
+- GPT-6.x agreement status `NOT_AVAILABLE` (seller account) and GPT-OSS structured output: settle by hand
+  (a prompt with a schema on each) before enabling them by default.
 
 ## To do (documentation)
 

@@ -562,7 +562,7 @@ def get_llm_providers() -> dict:
                 "anthropic.claude-sonnet-5-5",
                 "anthropic.claude-opus-5-5",
                 "anthropic.claude-fable-5-2",
-                # Available, not enabled by default until a schema extraction test passes (make tests-aws-live).
+                # Available, not enabled by default until a prompt with a schema is checked on them by hand.
                 "openai.gpt-oss-120b-1:0",
                 "openai.gpt-oss-20b-1:0",
                 "openai.gpt-6.3-astra",
