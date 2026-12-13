@@ -197,6 +197,16 @@ AMI step of the product creation):
 | Usage instructions | open `https://<public DNS>/`, sign in as `admin` with the instance ID, change the password |
 | Security group | 443, 80, 22 |
 
+From v55.0.7 a version has two delivery options: the standalone AMI and the **AMI with CloudFormation**.
+The text for every field (release notes, both usage instructions, the CloudFormation option's title and
+descriptions, the Regions) is in `listing/vX.Y.Z.md`; `tests/test_listing_text.py` checks the
+character limits. Before adding the version, upload the template and the diagram (bucket from
+`analytiq-terraform/applications/docrouter-marketplace`, shared with DocRouter Delta, one folder per product):
+
+```bash
+deploy/ami/upload-listing-artifacts.sh vX.Y.Z   # into docrouter-ce/vX.Y.Z/; prints the template and diagram links and ImageId
+```
+
 Marketplace copies the AMI with the role, scans it (vulnerabilities, keys, password and root login,
 no encryption) and copies it to every listed region; the product code is attached there. A failed
 scan comes back with a report: fix, rebuild, resubmit. The first version goes **Limited** (seller
