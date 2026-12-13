@@ -140,6 +140,13 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
     analytiq_client = ad.common.get_analytiq_client()
     try:
         effective = await ad.aws.get_regions(analytiq_client, lookup=False)
+        # The bucket's region is cached in memory only (gone after a restart): use the one the last setup
+        # check found, if that check was for the same bucket.
+        last = config.get("setup_check") or {}
+        found = (last.get("regions") or {}).get("bucket_region")
+        if effective.get("bucket_region") is None and found and last.get("bucket") == config.get("s3_bucket_name"):
+            ad.aws.remember_bucket_region(analytiq_client, last["bucket"], found)
+            effective = await ad.aws.get_regions(analytiq_client, lookup=False)
     except Exception as e:  # never block reading the settings
         logger.warning(f"Could not resolve AWS regions: {e}")
         effective = ad.aws.resolve_regions(config, None, ad.aws.env_defaults())

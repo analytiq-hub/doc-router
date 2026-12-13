@@ -273,7 +273,7 @@ async def _run(name: str, step: Callable[[], Awaitable[dict]]) -> dict:
 async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, save: bool = True) -> dict:
     """Run the checks; ``ses_sender``: the SES sender address when email is sent with SES.
 
-    Returns ``{"checked_at", "ok", "regions", "checks": [{"name", "service", "status", "detail", "fix"}]}``
+    Returns ``{"checked_at", "bucket", "ok", "regions", "checks": [{"name", "service", "status", "detail", "fix"}]}``
     (service: credentials, s3, textract, ses or bedrock)
     (status ``ok``, ``warning``, ``failed`` or ``skipped``).
     """
@@ -335,6 +335,7 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
         regions = {**regions, "s3": bucket_region, "textract": bucket_region, "bucket_region": bucket_region}
     result = {
         "checked_at": datetime.now(UTC),
+        "bucket": bucket,
         "ok": all(c["status"] in ("ok", "warning") for c in checks),
         "regions": regions,
         "checks": checks,

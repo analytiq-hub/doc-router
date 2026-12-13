@@ -258,6 +258,42 @@ async def list_llm_providers(analytiq_client) -> dict:
     providers = ad.llm.get_llm_providers()
     return list(providers.keys())
 
+DEFAULTS_APPLIED_KEY = "litellm_models_default_applied"
+
+
+def _merge_enabled_models(provider_config: dict, config: dict) -> bool:
+    """Keep the admin's enabled models; enable code defaults not applied before. True if anything changed.
+
+    Also maps Bedrock names stored with a region prefix (before computed IDs) to catalog names, in the
+    enabled and chat agent lists, before models that left the catalog are removed.
+    """
+    changed = False
+    for key in ("litellm_models_enabled", "litellm_models_chat_agent"):
+        stored = provider_config.get(key)
+        if stored:
+            mapped = list(dict.fromkeys(ad.llm.canonical_model(m) for m in stored))
+            if mapped != stored:
+                provider_config[key] = mapped
+                changed = True
+
+    code_defaults = list(config.get("litellm_models_enabled") or [])
+    applied = provider_config.get(DEFAULTS_APPLIED_KEY)
+    if applied is None:
+        applied = list(code_defaults)
+        changed = True
+    new_defaults = [m for m in code_defaults if m not in applied]
+    if new_defaults:
+        enabled = list(provider_config.get("litellm_models_enabled") or [])
+        provider_config["litellm_models_enabled"] = enabled + [m for m in new_defaults if m not in enabled]
+        logger.info(f"Enabling new default models for {provider_config.get('name')}: {new_defaults}")
+        changed = True
+    merged_applied = list(dict.fromkeys(list(applied) + code_defaults))
+    if merged_applied != provider_config.get(DEFAULTS_APPLIED_KEY):
+        provider_config[DEFAULTS_APPLIED_KEY] = merged_applied
+        changed = True
+    return changed
+
+
 async def setup_llm_providers(analytiq_client):
     """Set up default LLM providers by upserting based on provider name"""
     
@@ -288,17 +324,26 @@ async def setup_llm_providers(analytiq_client):
             if provider_config is None:
                 logger.info(f"Creating provider config for {provider}")
                 provider_config = {**config}
+                provider_config[DEFAULTS_APPLIED_KEY] = list(config["litellm_models_enabled"])
                 update = True
             else:
-                # Merge config fields into provider_config, but preserve the token, user-set chat agent
-                # models, and whether the provider is enabled (defaults in code differ per provider;
-                # e.g. bedrock/vertex default to disabled while openai defaults to enabled — without this,
-                # startup merge would flip user-enabled providers back to the code default).
+                # Merge config fields into provider_config, but preserve the token, the models the admin
+                # enabled and the chat agent models (System > LLM), and whether the provider is enabled
+                # (defaults in code differ per provider; e.g. bedrock/vertex default to disabled while openai
+                # defaults to enabled — without this, startup merge would flip user-enabled providers back to
+                # the code default).
                 for key, value in config.items():
-                    if key not in ["token", "token_created_at", "litellm_models_chat_agent", "enabled"]:
+                    if key not in ["token", "token_created_at", "litellm_models_enabled", "litellm_models_chat_agent", "enabled"]:
                         if provider_config.get(key) != value:
                             provider_config[key] = value
                             update = True
+
+                # Enabled models: the admin's list is kept. Models newly added to the code's default enabled
+                # list (e.g. a new Claude version) are enabled once; the defaults already applied are recorded
+                # so a model the admin disabled stays disabled. Installs from before this record start with
+                # the current defaults as applied (their list was reset to those defaults at every startup).
+                if _merge_enabled_models(provider_config, config):
+                    update = True
                 
                 # Restore the preserved token
                 if existing_token is not None:
@@ -383,15 +428,6 @@ async def setup_llm_providers(analytiq_client):
                 logger.info(f"Provider config litellm_models_enabled: {provider_config['litellm_models_enabled']}")
                 provider_config["litellm_models_enabled"] = models_ordered
                 update = True
-
-            # Bedrock names stored with a region prefix (before computed IDs) map to the catalog names.
-            for key in ("litellm_models_enabled", "litellm_models_chat_agent"):
-                stored = provider_config.get(key)
-                if stored:
-                    mapped = list(dict.fromkeys(ad.llm.canonical_model(m) for m in stored))
-                    if mapped != stored:
-                        provider_config[key] = mapped
-                        update = True
 
             # litellm_models_chat_agent: subset of litellm_models_available for agent chat
             # Ensure the key exists in provider_config (may be missing in older DB documents)
