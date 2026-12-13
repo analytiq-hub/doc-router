@@ -113,7 +113,7 @@ cmd_check() {
   rcheck "AWS_REGION is the stack's region" "sudo grep -qx 'AWS_REGION=$REGION' /opt/docrouter/.env"
 
   echo "== Check AWS setup (the instance role, from the backend container)"
-  rsh "sudo docker exec docrouter-backend-1 python -c '
+  rsh "sudo docker exec -w /app/packages/python docrouter-backend-1 python3 -c '
 import asyncio, json
 import analytiq_data as ad
 r = asyncio.run(ad.aws.run_setup_check(ad.common.get_analytiq_client(), save=False))
@@ -125,7 +125,7 @@ for c in r[\"checks\"]:
   check "bucket location: the stack's bucket in $REGION" grep -q "^ok Bucket location - $BUCKET is in $REGION" "$S/setup-check.txt"
   check "bucket upload (with encryption)" grep -q "^ok Bucket upload" "$S/setup-check.txt"
   check "Textract answers in $REGION" grep -q "^ok Textract - Textract answers in $REGION" "$S/setup-check.txt"
-  check "no failed check" bash -c "! grep -q '^failed' '$S/setup-check.txt'"
+  check "the check ran, and no check failed" bash -c "grep -q ' Credentials ' '$S/setup-check.txt' && ! grep -q '^failed' '$S/setup-check.txt'"
   summary
 }
 
