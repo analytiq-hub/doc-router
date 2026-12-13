@@ -2,10 +2,10 @@
 FROM node:24 AS frontend
 WORKDIR /app
 COPY packages/typescript/sdk/ ./packages/typescript/sdk/
-RUN cd packages/typescript/sdk && npm install
+RUN cd packages/typescript/sdk && npm ci
 COPY packages/typescript/frontend/package*.json ./packages/typescript/frontend/
 COPY packages/typescript/frontend/scripts/ ./packages/typescript/frontend/scripts/
-RUN cd packages/typescript/frontend && npm install
+RUN cd packages/typescript/frontend && npm ci
 ARG NODE_ENV=production
 ARG PUBLIC_API_URL=/fastapi
 ARG APP_NAME="Smart Document Router"

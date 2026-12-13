@@ -297,6 +297,7 @@ export interface UploadedDocument {
   tag_ids: string[];
   type?: string;
   metadata: Record<string, string>;
+  case_id?: string | null;
 }
 
 export interface UploadDocumentResponse {
