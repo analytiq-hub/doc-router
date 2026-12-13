@@ -1,4 +1,11 @@
-import { MongoClient, Db } from 'mongodb';
+import { MongoClient, Db, MongoClientOptions } from 'mongodb';
+import * as os from 'os';
+
+// mongodb >= 7.10 loads its os adapter via dynamic import(), which Jest's VM sandbox rejects
+// without --experimental-vm-modules. The driver squashes that error and sends empty client
+// metadata, so the server refuses the handshake ("Missing required sub-document 'driver'").
+// Supplying the adapter explicitly avoids the dynamic import.
+export const TEST_MONGO_CLIENT_OPTIONS: MongoClientOptions = { runtimeAdapters: { os } };
 import { ObjectId } from 'mongodb';
 
 export interface TestDatabase {
@@ -12,7 +19,7 @@ export class MongoDBTestSetup {
   private databases: Db[] = [];
 
   async connect(mongodbUri: string): Promise<void> {
-    this.client = new MongoClient(mongodbUri);
+    this.client = new MongoClient(mongodbUri, TEST_MONGO_CLIENT_OPTIONS);
     await this.client.connect();
   }
 

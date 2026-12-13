@@ -2,6 +2,7 @@ import { spawn, ChildProcess, exec } from 'child_process';
 import { setTimeout } from 'timers/promises';
 import * as path from 'path';
 import * as fs from 'fs';
+import { TEST_MONGO_CLIENT_OPTIONS } from './mongodb-setup';
 
 export interface TestServerConfig {
   port: number;
@@ -238,7 +239,7 @@ export class TestServer {
 
   private async waitForAdminUser(maxRetries = 30): Promise<void> {
     const { MongoClient } = await import('mongodb');
-    const client = new MongoClient(this.config.mongodbUri);
+    const client = new MongoClient(this.config.mongodbUri, TEST_MONGO_CLIENT_OPTIONS);
 
     try {
       await client.connect();

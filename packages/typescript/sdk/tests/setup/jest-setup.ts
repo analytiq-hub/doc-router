@@ -1,4 +1,4 @@
-import { TEST_USER_ID, TEST_ORG_ID } from './mongodb-setup';
+import { TEST_USER_ID, TEST_ORG_ID, TEST_MONGO_CLIENT_OPTIONS } from './mongodb-setup';
 import { TestFixtures } from './test-fixtures';
 
 // Environment variables are set in global-setup.ts before the test server starts
@@ -15,7 +15,7 @@ async function getMongoClient() {
     const configPath = path.join(__dirname, '.test-server-config.json');
     const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
 
-    cachedMongoClient = new MongoClient(config.mongodbUri);
+    cachedMongoClient = new MongoClient(config.mongodbUri, TEST_MONGO_CLIENT_OPTIONS);
     await cachedMongoClient.connect();
   }
   return cachedMongoClient;
