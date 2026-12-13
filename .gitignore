@@ -197,3 +197,6 @@ packages/typescript/frontend/public/branded-favicon.ico
 
 # Local / scratch logs (do not commit)
 log4.txt
+
+# macOS Finder metadata
+.DS_Store
