@@ -3,6 +3,30 @@
   "files.associations": {
     "**/charts/**/templates/**/*.yaml": "helm"
   },
+  "yaml.customTags": [
+    "!And sequence",
+    "!Base64 scalar",
+    "!Base64 mapping",
+    "!Cidr sequence",
+    "!Condition scalar",
+    "!Equals sequence",
+    "!FindInMap sequence",
+    "!GetAtt scalar",
+    "!GetAtt sequence",
+    "!GetAZs scalar",
+    "!If sequence",
+    "!ImportValue scalar",
+    "!ImportValue mapping",
+    "!Join sequence",
+    "!Not sequence",
+    "!Or sequence",
+    "!Ref scalar",
+    "!Select sequence",
+    "!Split sequence",
+    "!Sub scalar",
+    "!Sub sequence",
+    "!Transform mapping"
+  ],
   "STARLIMS.servers": [
     {
       "name": "Frndev Server",
