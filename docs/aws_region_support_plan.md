@@ -1,7 +1,7 @@
 # AWS region support: S3, Textract, Bedrock, KMS, default model
 
-Status (2026-12-12): **phase 0 done** (merged to `main`); **phase 1 done** (branch `aws-regions`, checked on
-real AWS); **phase 2 done**; phase 3 in progress (template and `make tests-aws-cfn` written); phases 3–4
+Status (2026-12-13): **phases 0–2 done** (on `main`, checked on real AWS); **phase 3 done** (template, diagram, `make tests-aws-cfn` passed in `us-east-1` and
+`eu-west-1` with KMS, v55.0.7, 2026-12-13); phase 4
 not started. Upgrade note: no migration; with the setting unset, existing installs use the first enabled
 chat model as default (catalog order, Anthropic first) instead of the old implicit `gpt-4o-mini`: set the
 default in System > LLM after upgrading. Until phase 4 the AWS Marketplace listing is restricted to
@@ -227,8 +227,13 @@ architecture diagram; Marketplace test-launches the stack with the default param
   architecture diagram must be exactly 1560x878 px with the current AWS icons; the template must launch in
   every Region of the product. Not an Auto Scaling group (recommended by the guide even for one node): data
   is on the instance's root disk, a replacement would start empty. Stack termination protection is set at
-  create time (console or `--enable-termination-protection`), not in the template. Not yet launched:
-  `make tests-aws-cfn` (needs the v55.0.7 AMI). Architecture diagram: `deploy/ami/cloudformation/diagram/`
+  create time (console or `--enable-termination-protection`), not in the template.
+- **Tested** (v55.0.7, `make tests-aws-cfn`, 2026-12-13): `us-east-1` (SSE-S3) and `eu-west-1` (KMS key for the
+  bucket and the disk), each 22/22: outputs, termination protection, bucket public access block, lifecycle
+  and encryption, encrypted disk, HTTPS and admin sign-in, `override.env` and `AWS_REGION`, Check AWS setup
+  through the instance role (bucket in the stack's Region, encrypted upload, Textract in that Region); an
+  instance type update keeps the instance and its data; a `DiskSizeGiB` change set shows a replacement
+  (`Conditional`, `BlockDeviceMappings`). The `eu-west-1` test used a copy of the AMI (deregistered after). Architecture diagram: `deploy/ami/cloudformation/diagram/`
   (1560x878 PNG from the AWS Architecture Icons; the listing needs it at a public S3 URL).
 
 ### 7. Lifecycle

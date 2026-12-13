@@ -82,6 +82,32 @@ deploy/ami/test/instance-test.sh down                       # terminate, delete 
 It needs Docker and about 5 GB of free memory in the Docker VM. Backup / restore / upgrade need the
 instance (host `mongodump`, systemd) and are covered by the Phase 4 checklist.
 
+`test/cfn-test.sh` launches the CloudFormation template (`cloudformation/docrouter.yaml`, the "AMI with
+CloudFormation" delivery option) in the test account, in any Region, optionally with a KMS key for the
+bucket and the disk. It creates a stack as a buyer would (new VPC, termination protection, SSH and HTTPS from
+your IP) and checks:
+
+- the stack: outputs, termination protection, bucket public access block, lifecycle (only `textract/tmp/`
+  expires), bucket encryption (SSE-S3 or the KMS key), encrypted root disk;
+- the instance: HTTPS, admin sign-in with the instance ID, `override.env` written by the stack and the bucket
+  reaching DocRouter, `AWS_REGION` = the stack's Region;
+- Check AWS setup run in the backend container through the instance role ("IAM role from the environment"):
+  credentials, bucket in the stack's Region, encrypted upload, Textract in that Region;
+- an update: an instance type change keeps the instance, the data on its disk and the database; a
+  `DiskSizeGiB` change set shows a replacement (not executed).
+
+```bash
+make tests-aws-cfn AMI=ami-0123456789abcdef0                       # us-east-1: up, check, update, down (~20 min)
+make tests-aws-cfn AMI=ami-... REGION=eu-west-1 KMS=1              # another Region, with a KMS key
+deploy/ami/test/cfn-test.sh up ami-0123456789abcdef0 [region] [--kms]   # or step by step:
+deploy/ami/test/cfn-test.sh check | update | ssh | down
+```
+
+The make target always ends with `down` (termination protection off, bucket emptied, stack deleted, key
+pair removed, the test KMS key scheduled for deletion after 7 days). The AMI must exist in the Region and be
+shared with the test account; for a Region other than `us-east-1`, copy it from the seller account first
+(see the runbook, step 3).
+
 ## Release bundle
 
 `deploy/ami/build-bundle.sh <version>` → `dist/docrouter-ami-bundle-<version>.tar.gz` (+ `.sha256`).
@@ -139,6 +165,23 @@ a new one. `test/instance-test.sh up <ami-id>` and `check` do the launch and the
 Then work through the **Phase 4 checklist** in `docs/aws_marketplace_ami_plan.md` (image
 hygiene, first boot, ports, stop/start, security checks, backup/restore, upgrade from the previous
 version, load). Terminate the instances afterwards.
+
+Then the CloudFormation delivery option, in `us-east-1` and in a second Region with a KMS key:
+
+```bash
+make tests-aws-cfn AMI=<ami-id>
+
+# Second Region: copy the AMI in the seller account, wait, share it with the test account, test.
+AWS_PROFILE=analytiq-marketplace-admin aws ec2 copy-image --source-region us-east-1 \
+  --source-image-id <ami-id> --region eu-west-1 --name docrouter-ce-vX.Y.Z-eu-west-1-test
+AWS_PROFILE=analytiq-marketplace-admin aws ec2 wait image-available --region eu-west-1 --image-ids <copy-id>
+AWS_PROFILE=analytiq-marketplace-admin aws ec2 modify-image-attribute --region eu-west-1 \
+  --image-id <copy-id> --launch-permission "Add=[{UserId=930338548263}]"
+make tests-aws-cfn AMI=<copy-id> REGION=eu-west-1 KMS=1
+```
+
+Afterwards deregister the copy and delete its snapshot (seller account, `eu-west-1`): Marketplace makes its
+own copies in the listed Regions.
 
 ### 4. Submit (AWS Marketplace Management Portal, seller account)
 
