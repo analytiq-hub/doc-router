@@ -14,6 +14,7 @@ the unchanged `deploy/compose/docker-compose.embedded.yml` with an overlay, on o
 | `cleanup.sh` | Removes `/etc/docrouter`, containers, volumes, SSH keys, machine-id, cloud-init state and logs; fails if any remain |
 | `test/local-test.sh` | Runs first boot, the stack and post-start locally on Docker and checks the result |
 | `test/install-test.sh` | Runs `install.sh` + `cleanup.sh` in a systemd Ubuntu 24.04 container and checks the result |
+| `cloudformation/docrouter.yaml` | "AMI with CloudFormation" delivery: new VPC (or an existing one), S3 bucket (SSE-S3 or KMS, 1-day lifecycle on `textract/tmp/`), IAM role with `iam/docrouter-instance-policy.json`, security group (443/80 from `AllowedCidr`, 22 from `SshCidr`), the instance (encrypted disk, termination protection); writes the bucket, Bedrock scope and SES sender to `override.env`. `cfn-lint` clean; `tests/test_cloudformation_template.py` |
 | `test/disk-grow-test.sh` | Runs `docrouter-disk-grow` on enlarged loop-device disks (ext4, XFS) in a privileged container |
 | `test/check-nginx-sync.sh` | Fails when `files/nginx.ami.conf` drifts from `deploy/compose/nginx.conf` |
 

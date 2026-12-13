@@ -220,6 +220,16 @@ Parameters: `InstanceType` (dropdown; `AllowedValues` = the listing's priced ins
 `KeyName`, `KmsKeyArn` (optional), Bedrock scope, SES on/off. Validated with `cfn-lint`. The listing needs an
 architecture diagram; Marketplace test-launches the stack with the default parameters.
 
+- **Template written** (`deploy/ami/cloudformation/docrouter.yaml`, `cfn-lint` clean, policy tested against the
+  policy file). Per the Marketplace seller guide: the AMI is a parameter (`ImageId`, `AWS::EC2::Image::Id`)
+  that Marketplace replaces per Region; no default CIDR for SSH; parameters grouped with
+  `AWS::CloudFormation::Interface`; a new VPC by default (an existing VPC and subnet optional); the
+  architecture diagram must be exactly 1560x878 px with the current AWS icons; the template must launch in
+  every Region of the product. Not an Auto Scaling group (recommended by the guide even for one node): data
+  is on the instance's root disk, a replacement would start empty. Stack termination protection is set at
+  create time (console or `--enable-termination-protection`), not in the template. Not yet launched:
+  `make tests-aws-cfn` (needs the v55.0.7 AMI).
+
 ### 7. Lifecycle
 
 **Uninstall: delete the stack.** It removes the instance (and its root disk with all data), role, security

@@ -1,0 +1,379 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  DocRouter Community Edition (AWS Marketplace, AMI with CloudFormation): one EC2 instance running
+  DocRouter, its IAM role, an S3 bucket for Textract staging (and documents), and network access. Data
+  stays on the instance's root disk. Uninstall: delete the stack (back up first: sudo docrouter-backup).
+
+# Design notes (docs/aws_region_support_plan.md, sections 5-7):
+# - Updates are additive (new resources, permissions, parameters with defaults); nothing renamed or
+#   removed. Keep "Use existing value" for ImageId and DiskSizeGiB on Update stack: a different AMI or disk
+#   size would replace the instance. DocRouter itself is upgraded on the instance (docrouter-upgrade).
+# - The instance has UpdateReplacePolicy: Retain: if an update ever replaces it, the old instance and its
+#   data are kept, not deleted.
+# - The IAM policy is deploy/ami/iam/docrouter-instance-policy.json (a test keeps them identical).
+# - IMDSv2 and a metadata hop limit of 2 (containers) are set on the AMI.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Instance }
+        Parameters: [ImageId, InstanceType, DiskSizeGiB]
+      - Label: { default: Access }
+        Parameters: [AllowedCidr, SshCidr, KeyName]
+      - Label: { default: Network (leave empty to create a new VPC) }
+        Parameters: [VpcId, SubnetId]
+      - Label: { default: AWS services }
+        Parameters: [BedrockScope, SesFromEmail, KmsKeyArn]
+    ParameterLabels:
+      ImageId: { default: DocRouter AMI }
+      InstanceType: { default: Instance type }
+      DiskSizeGiB: { default: Disk size (GiB) }
+      AllowedCidr: { default: Who may open DocRouter (HTTPS) }
+      SshCidr: { default: Who may connect with SSH }
+      KeyName: { default: EC2 key pair for SSH }
+      VpcId: { default: Existing VPC }
+      SubnetId: { default: Existing public subnet }
+      BedrockScope: { default: Bedrock inference profiles }
+      SesFromEmail: { default: Amazon SES sender address }
+      KmsKeyArn: { default: KMS key for the bucket and the disk }
+
+Parameters:
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: The DocRouter AMI (set by AWS Marketplace).
+  InstanceType:
+    Type: String
+    Default: m6i.xlarge
+    AllowedValues: [t3.xlarge, m6i.xlarge, m6i.2xlarge, m7i.xlarge, m7i.2xlarge]
+    Description: At least 16 GB of memory. t3.xlarge is for evaluation; m6i.xlarge is recommended.
+  DiskSizeGiB:
+    Type: Number
+    Default: 100
+    MinValue: 30
+    MaxValue: 16384
+    Description: >-
+      Root disk, which holds the database and documents. Chosen at launch: to grow it later, use Modify
+      volume in the EC2 console, then sudo docrouter-disk-grow.
+  AllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: an IPv4 CIDR range, e.g. 203.0.113.0/24
+    Description: IPv4 range allowed to open DocRouter in a browser (ports 443 and 80).
+  SshCidr:
+    Type: String
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: an IPv4 CIDR range, e.g. 203.0.113.0/24
+    Description: >-
+      IPv4 range allowed to connect with SSH (port 22), e.g. your administrators' network. SSH is needed for
+      backups, restore, upgrades and settings.
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Name of an existing EC2 key pair for SSH (user ubuntu). Leave empty for no SSH key.
+  VpcId:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^vpc-([0-9a-f]{8}|[0-9a-f]{17})$
+    ConstraintDescription: empty, or a VPC ID (vpc-...)
+    Description: Existing VPC ID (vpc-...). Leave empty, with the subnet, to create a new VPC.
+  SubnetId:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^subnet-([0-9a-f]{8}|[0-9a-f]{17})$
+    ConstraintDescription: empty, or a subnet ID (subnet-...)
+    Description: Existing public subnet ID (subnet-...) in that VPC. The instance gets a public IP address.
+  BedrockScope:
+    Type: String
+    Default: global
+    AllowedValues: [global, geo]
+    Description: >-
+      global: requests may be served in any AWS Region; geo: only within the Region's geography (US, EU,
+      APAC), for data residency.
+  SesFromEmail:
+    Type: String
+    Default: ""
+    Description: >-
+      Sender address for email through Amazon SES (verified in SES in this Region). Leave empty to set up
+      email later (System > Email).
+  KmsKeyArn:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^arn:aws[a-z-]*:kms:[a-z0-9-]+:\d{12}:key/[0-9a-f-]+$
+    ConstraintDescription: empty, or a KMS key ARN (arn:aws:kms:REGION:ACCOUNT:key/ID)
+    Description: >-
+      Optional KMS key ARN to encrypt the bucket and the disk; its key policy must allow the instance role
+      and Amazon EC2. Leave empty for AWS-managed encryption.
+
+Rules:
+  VpcAndSubnetTogether:
+    RuleCondition: !Or
+      - !Not [!Equals [!Ref VpcId, ""]]
+      - !Not [!Equals [!Ref SubnetId, ""]]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref VpcId, ""]]
+          - !Not [!Equals [!Ref SubnetId, ""]]
+        AssertDescription: Give both the existing VPC and the subnet, or neither (a new VPC is created).
+
+Conditions:
+  CreateVpc: !Equals [!Ref VpcId, ""]
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+  UseKms: !Not [!Equals [!Ref KmsKeyArn, ""]]
+  UseSes: !Not [!Equals [!Ref SesFromEmail, ""]]
+
+Resources:
+  # --- Network (only when no existing VPC is given) ---------------------------------------------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Condition: CreateVpc
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true  # the instance gets a public DNS name (the site address)
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-vpc" }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Condition: CreateVpc
+    Properties:
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-igw" }]
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Condition: CreateVpc
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Condition: CreateVpc
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-public" }]
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Condition: CreateVpc
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-public" }]
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    Condition: CreateVpc
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PublicSubnetRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: CreateVpc
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: DocRouter - HTTPS and HTTP for users, SSH for administrators
+      VpcId: !If [CreateVpc, !Ref Vpc, !Ref VpcId]
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref AllowedCidr, Description: DocRouter (HTTPS) }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr, Description: Redirect to HTTPS }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH for administrators }
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-docrouter" }]
+
+  # --- S3 bucket: Textract's input is staged under textract/tmp/ (deleted after OCR); documents later ---
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete  # deleting the stack stops here if the bucket is not empty
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: !If
+              - UseKms
+              - { SSEAlgorithm: aws:kms, KMSMasterKeyID: !Ref KmsKeyArn }
+              - { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: !If [UseKms, true, !Ref AWS::NoValue]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: textract-staging
+            Status: Enabled
+            Prefix: textract/tmp/  # only the staging area: documents are never expired
+            ExpirationInDays: 1
+          - Id: incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-docrouter" }]
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: { Bool: { aws:SecureTransport: "false" } }
+
+  # --- IAM role of the instance: DocRouter makes every AWS call as this role ----------------------------
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: DocRouter on EC2 - Textract, its S3 bucket, Bedrock (and SES / KMS when used)
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: docrouter
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Textract
+                Effect: Allow
+                Action:
+                  - textract:StartDocumentTextDetection
+                  - textract:GetDocumentTextDetection
+                  - textract:StartDocumentAnalysis
+                  - textract:GetDocumentAnalysis
+                Resource: "*"
+              - Sid: BucketObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                  - s3:ListMultipartUploadParts
+                Resource: !Sub "arn:aws:s3:::${Bucket}/*"
+              - Sid: Bucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:GetEncryptionConfiguration
+                  - s3:ListBucketMultipartUploads
+                Resource: !Sub "arn:aws:s3:::${Bucket}"
+              - Sid: Bedrock
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - arn:aws:bedrock:*::foundation-model/*
+                  - arn:aws:bedrock:*:*:inference-profile/*
+                  - arn:aws:bedrock:*:*:application-inference-profile/*
+              - Sid: BedrockDiscovery
+                Effect: Allow
+                Action:
+                  - bedrock:ListInferenceProfiles
+                  - bedrock:GetFoundationModelAvailability
+                Resource: "*"
+              - Sid: BedrockModelSubscriptions
+                Effect: Allow
+                Action:
+                  - aws-marketplace:ViewSubscriptions
+                  - aws-marketplace:Subscribe
+                  - aws-marketplace:Unsubscribe
+                Resource: "*"
+              - !If
+                - UseSes
+                - Sid: SES
+                  Effect: Allow
+                  Action:
+                    - ses:SendEmail
+                    - ses:GetIdentityVerificationAttributes
+                  Resource: "*"
+                - !Ref AWS::NoValue
+              - !If
+                - UseKms
+                - Sid: BucketKmsKey
+                  Effect: Allow
+                  Action:
+                    - kms:GenerateDataKey
+                    - kms:Decrypt
+                  Resource: !Ref KmsKeyArn
+                - !Ref AWS::NoValue
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # --- The DocRouter instance ---------------------------------------------------------------------------
+  Instance:
+    Type: AWS::EC2::Instance
+    Metadata:
+      cfn-lint:
+        config:
+          # SubnetId is only used when given (with VpcId; Rules: VpcAndSubnetTogether); its empty default
+          # selects the new VPC's subnet instead.
+          ignore_checks: [W1030]
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain  # a replacement (e.g. another AMI) keeps the old instance and its data
+    DependsOn: BucketPolicy
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref AWS::NoValue]
+      IamInstanceProfile: !Ref InstanceProfile
+      DisableApiTermination: true  # termination protection: deleting needs a deliberate step
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !If [CreateVpc, !Ref PublicSubnet, !Ref SubnetId]
+          GroupSet: [!Ref SecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1  # the AMI's root device (Ubuntu 24.04)
+          Ebs:
+            VolumeSize: !Ref DiskSizeGiB
+            VolumeType: gp3
+            Encrypted: true
+            KmsKeyId: !If [UseKms, !Ref KmsKeyArn, !Ref AWS::NoValue]
+            DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #cloud-config
+          # DocRouter settings for this stack. cloud-init writes the file before the network is up, so
+          # before docrouter.service starts; firstboot.sh merges it into DocRouter's .env at every boot.
+          # The instance's Region (AWS_REGION) comes from instance metadata. The file belongs to the
+          # administrator afterwards (sudo nano /etc/docrouter/override.env, then restart docrouter).
+          write_files:
+            - path: /etc/docrouter/override.env
+              owner: root:root
+              permissions: "0600"
+              content: |
+                # Written by the CloudFormation stack ${AWS::StackName}
+                AWS_S3_BUCKET_NAME=${Bucket}
+                AWS_BEDROCK_SCOPE=${BedrockScope}
+                SES_FROM_EMAIL=${SesFromEmail}
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-docrouter" }]
+
+Outputs:
+  SiteUrl:
+    Description: DocRouter (self-signed certificate until you install your own)
+    Value: !Sub "https://${Instance.PublicDnsName}/"
+  SiteUrlByIp:
+    Description: DocRouter by IP address (if the VPC has no public DNS names)
+    Value: !Sub "https://${Instance.PublicIp}/"
+  FirstSignIn:
+    Description: First sign-in (you are asked to change the password)
+    Value: !Sub "user admin, password ${Instance} (the instance ID)"
+  InstanceId:
+    Value: !Ref Instance
+  BucketName:
+    Value: !Ref Bucket
+  InstanceRoleArn:
+    Value: !GetAtt InstanceRole.Arn
