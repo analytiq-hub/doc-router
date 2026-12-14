@@ -196,7 +196,7 @@ periodic. The page shows one line per check (OK, or the problem and the fix) and
   `ses:GetIdentityVerificationAttributes` on the verified identity.
 - **One identity**: with an IAM user's keys, DocRouter assumes the app role (`<name>-user` -> `<name>-role`)
   for every AWS call, Bedrock included (temporary credentials passed to LiteLLM). The policy goes on the
-  role; the user only needs `sts:AssumeRole`. Terraform (`analytiq-terraform/modules/docrouter`): move the
+  role; the user only needs `sts:AssumeRole`. Terraform (`analytiq-terraform/modules/docrouter-ce`): move the
   user's Bedrock and Marketplace statements to the role, replace `AmazonTextractFullAccess` and
   `AmazonSESFullAccess` with the actions above, narrow the bucket policy's `s3:*`; apply after the DocRouter
   version that passes the role's credentials to Bedrock is deployed.

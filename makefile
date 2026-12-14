@@ -332,7 +332,7 @@ build-vite:
 #   make ami VERSION=v54.0.0                       # bundle from the GitHub release (the normal case)
 #   make ami VERSION=v54.0.0 AMI_BUNDLE=local      # bundle from this checkout (testing; images must exist)
 AMI_DIR := deploy/ami
-AMI_VARS ?= $(abspath ../analytiq-terraform/applications/docrouter-marketplace/marketplace/ami.pkrvars.hcl)
+AMI_VARS ?= $(abspath ../analytiq-terraform/applications/marketplace/ami.pkrvars.hcl)
 AMI_BUNDLE ?= release
 # AWS CLI profile for the seller account (override: make ami AMI_AWS_PROFILE=...)
 AMI_AWS_PROFILE ?= analytiq-marketplace-admin

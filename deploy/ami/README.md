@@ -128,7 +128,7 @@ Not every release becomes a Marketplace version: pick the releases worth it and 
 - Packer: `brew tap hashicorp/tap && brew install hashicorp/tap/packer`, or the zip from
   <https://releases.hashicorp.com/packer/> (check it against `SHA256SUMS`) into `~/.local/bin`.
 - `analytiq-terraform` checked out next to this repository. Its
-  `applications/docrouter-marketplace/marketplace/` holds the AMI ingestion role (already applied;
+  `applications/marketplace/` holds the AMI ingestion role (already applied;
   `terraform output ami_ingestion_role_arn`) and `ami.pkrvars.hcl` (region, subnet, the test account
   the AMI is shared with). Override the path with `AMI_VARS=`.
 - AWS SSO access to the seller account (532494506947) through the profile `analytiq-marketplace-admin`
@@ -201,7 +201,7 @@ From v55.0.7 a version has two delivery options: the standalone AMI and the **AM
 The text for every field (release notes, both usage instructions, the CloudFormation option's title and
 descriptions, the Regions) is in `listing/vX.Y.Z.md`; `tests/test_listing_text.py` checks the
 character limits. Before adding the version, upload the template and the diagram (bucket from
-`analytiq-terraform/applications/docrouter-marketplace`, shared with DocRouter Delta, one folder per product):
+`analytiq-terraform/applications/marketplace`, shared with DocRouter Delta, one folder per product):
 
 ```bash
 deploy/ami/upload-listing-artifacts.sh vX.Y.Z   # into docrouter-ce/vX.Y.Z/; prints the template and diagram links and ImageId

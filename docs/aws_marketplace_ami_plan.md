@@ -952,7 +952,7 @@ Split by what each part is:
 | Part | Repository | Why |
 |---|---|---|
 | Instance files (first boot, compose overlay, nginx, systemd units, backup / restore / upgrade scripts) and the Packer template (`deploy/ami/`) | **`doc-router` (public)** | Buyers have root on the instance and can read `/opt/docrouter/` anyway; the files change with the app, so one git tag describes the app and the AMI built from it; buyers (insurance, healthcare) can audit what runs in their account; on-prem users get the same scripts |
-| AWS account specifics: Marketplace AMI ingestion role, build VPC / subnet if not the default VPC, the Packer variables file with account IDs, AMI sharing with the test account | **`analytiq-terraform` (private)**, as `applications/docrouter-marketplace/marketplace/` + a module | Account IDs and role ARNs stay out of the public repo |
+| AWS account specifics: Marketplace AMI ingestion role, build VPC / subnet if not the default VPC, the Packer variables file with account IDs, AMI sharing with the test account | **`analytiq-terraform` (private)**, as `applications/marketplace/` (was `applications/docrouter-marketplace/marketplace/`) + a module | Account IDs and role ARNs stay out of the public repo |
 
 The Packer template takes everything account-specific as variables (`-var-file` from the private
 side): no account IDs, ARNs or keys in `doc-router`. A separate private Packer repo was rejected:
@@ -1130,7 +1130,7 @@ cloud-init clean --logs
 brew install packer                                 # once
 cd deploy/ami
 packer init .                                       # downloads the amazon plugin (once)
-VARS=../../../analytiq-terraform/applications/docrouter-marketplace/marketplace/ami.pkrvars.hcl
+VARS=../../../analytiq-terraform/applications/marketplace/ami.pkrvars.hcl
 packer validate -var version=v54.0.0 -var-file=$VARS .
 AWS_PROFILE=analytiq-marketplace-admin packer build -var version=v54.0.0 -var-file=$VARS .   # ~10–15 min, prints AMI ID
 ```
@@ -1150,7 +1150,7 @@ instance is temporary.
 5. Install MongoDB Database Tools (`mongodump` / `mongorestore`, Apache 2.0) on the host in
    `install.sh`: the slim `mongodb-community-server` image has none, and `docrouter-backup` /
    `-restore` need them (Phase 1c finding).
-6. `analytiq-terraform`: `applications/docrouter-marketplace/marketplace/` with the AMI ingestion
+6. `analytiq-terraform`: `applications/marketplace/` with the AMI ingestion
    role (trusted service AWS Marketplace, managed policy `AWSMarketplaceAmiIngestion`; its ARN
    goes into the listing's version step) and `ami.pkrvars.hcl` (subnet,
    `ami_users = ["930338548263"]` for testing).

@@ -67,7 +67,7 @@ Credentials are stored encrypted in MongoDB (`cloud_config` for deployment-wide 
 
 ## Step 2 — Provision AWS resources
 
-You can provision infrastructure manually (console) or with the reference Terraform in the [analytiq-terraform](https://github.com/analytiq-hub/analytiq-terraform) sandbox ([applications/docrouter](https://github.com/analytiq-hub/analytiq-terraform/tree/main/applications/docrouter)), which wraps [modules/docrouter](https://github.com/analytiq-hub/analytiq-terraform/tree/main/modules/docrouter).
+You can provision infrastructure manually (console) or with the reference Terraform in the [analytiq-terraform](https://github.com/analytiq-hub/analytiq-terraform) sandbox ([applications/docrouter-ce/code](https://github.com/analytiq-hub/analytiq-terraform/tree/main/applications/docrouter-ce/code)), which wraps [modules/docrouter-ce](https://github.com/analytiq-hub/analytiq-terraform/tree/main/modules/docrouter-ce).
 
 ### Option A — Terraform (recommended)
 
@@ -75,7 +75,7 @@ Clone the sandbox and apply from the DocRouter application module:
 
 ```bash
 git clone https://github.com/analytiq-hub/analytiq-terraform.git
-cd analytiq-terraform/applications/docrouter
+cd analytiq-terraform/applications/docrouter-ce/code
 terraform init
 terraform apply -var='prefix=docrouter' -var='bucket_name=your-company-docrouter-data'
 ```
@@ -99,7 +99,7 @@ Follow the IAM layout below so it matches what the application expects.
 
 ## Step 3 — IAM roles, users, and permissions
 
-The reference Terraform module [modules/docrouter]([https://github.com/analytiq-hub/analytiq-terraform/tree/main/modules/docrouter](https://github.com/analytiq-hub/analytiq-terraform/tree/main/modules/docrouter)) in [analytiq-terraform](https://github.com/analytiq-hub/analytiq-terraform)) creates a **user + role** pattern. DocRouter authenticates with the IAM **user** access keys, then **assumes an IAM role** for S3 and Textract. Bedrock is invoked with the **user** credentials directly (not the assumed role).
+The reference Terraform module [modules/docrouter-ce](https://github.com/analytiq-hub/analytiq-terraform/tree/main/modules/docrouter-ce) in [analytiq-terraform](https://github.com/analytiq-hub/analytiq-terraform)) creates a **user + role** pattern. DocRouter authenticates with the IAM **user** access keys, then **assumes an IAM role** for S3 and Textract. Bedrock is invoked with the **user** credentials directly (not the assumed role).
 
 ### Naming convention (required)
 
@@ -465,7 +465,7 @@ Use this ordered checklist for a typical on-prem deployment.
 
 The canonical IAM and S3 layout lives in the [analytiq-terraform](https://github.com/analytiq-hub/analytiq-terraform) GitHub sandbox:
 
-- [applications/docrouter/main.tf](https://github.com/analytiq-hub/analytiq-terraform/blob/main/applications/docrouter/main.tf) — application entrypoint
-- [modules/docrouter/main.tf](https://github.com/analytiq-hub/analytiq-terraform/blob/main/modules/docrouter/main.tf) — IAM user, role, policies, S3 bucket
+- [applications/docrouter-ce/code/main.tf](https://github.com/analytiq-hub/analytiq-terraform/blob/main/applications/docrouter-ce/code/main.tf) — application entrypoint
+- [modules/docrouter-ce/main.tf](https://github.com/analytiq-hub/analytiq-terraform/blob/main/modules/docrouter-ce/main.tf) — IAM user, role, policies, S3 bucket
 
-When in doubt, clone the sandbox, run `terraform apply` from `applications/docrouter`, and use the outputs in DocRouter `.env`.
+When in doubt, clone the sandbox, run `terraform apply` from `applications/docrouter-ce/code`, and use the outputs in DocRouter `.env`.

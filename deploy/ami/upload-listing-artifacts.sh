@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upload the CloudFormation template and the architecture diagram of a product version to the listing
-# artifacts bucket (seller account; analytiq-terraform/applications/docrouter-marketplace), and print the
+# artifacts bucket (seller account; analytiq-terraform/applications/marketplace), and print the
 # links for the AWS Marketplace version form ("AMI with CloudFormation" delivery option).
 #
 #   deploy/ami/upload-listing-artifacts.sh vX.Y.Z [product]
