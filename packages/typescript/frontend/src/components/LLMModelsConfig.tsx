@@ -10,6 +10,7 @@ import { LLMChatModel, LLMEmbeddingModel } from '@docrouter/sdk';
 import LLMTestModal from './LLMTestModal';
 import LLMEmbeddingTestModal from './LLMEmbeddingTestModal';
 import { useLlmMaxConcurrentSettings } from './useLlmMaxConcurrentSettings';
+import { perMillion } from '@/lib/llmCost';
 
 const LLMModelsConfig: React.FC = () => {
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
@@ -153,8 +154,8 @@ const LLMModelsConfig: React.FC = () => {
     maxConcurrentColumn,
     { field: 'max_input_tokens', headerName: 'Max Input Tokens', width: 140, minWidth: 140 },
     { field: 'max_output_tokens', headerName: 'Max Output Tokens', width: 140, minWidth: 140 },
-    { field: 'input_cost_per_token', headerName: 'Input Cost', width: 100, minWidth: 100 },
-    { field: 'output_cost_per_token', headerName: 'Output Cost', width: 100, minWidth: 100 },
+    { field: 'input_cost_per_token', headerName: 'Input $/1M tokens', width: 140, minWidth: 140, valueFormatter: (v: number) => perMillion(v) },
+    { field: 'output_cost_per_token', headerName: 'Output $/1M tokens', width: 150, minWidth: 150, valueFormatter: (v: number) => perMillion(v) },
   ];
 
   // Embedding models columns (with test button)
@@ -195,8 +196,8 @@ const LLMModelsConfig: React.FC = () => {
     maxConcurrentColumn,
     { field: 'max_input_tokens', headerName: 'Max Input Tokens', width: 140, minWidth: 140 },
     { field: 'dimensions', headerName: 'Dimensions', width: 120, minWidth: 120 },
-    { field: 'input_cost_per_token', headerName: 'Input Cost', width: 100, minWidth: 100 },
-    { field: 'input_cost_per_token_batches', headerName: 'Input Cost (Batches)', width: 150, minWidth: 150 },
+    { field: 'input_cost_per_token', headerName: 'Input $/1M tokens', width: 140, minWidth: 140, valueFormatter: (v: number) => perMillion(v) },
+    { field: 'input_cost_per_token_batches', headerName: 'Batch input $/1M tokens', width: 180, minWidth: 180, valueFormatter: (v: number) => perMillion(v) },
   ];
 
   if (loading) return <div>Loading...</div>;
