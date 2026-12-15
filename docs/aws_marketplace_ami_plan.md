@@ -593,7 +593,9 @@ Changes from the design below (Phase 1c came later):
   base file already runs Community Server + Search with pinned tags.
 - `post-start.sh` signs in to MongoDB as root (password through the environment, not argv).
 - `docrouter-restore` takes ENV / APP_SECRET / ADMIN_EMAIL from the backup but keeps this instance's
-  MongoDB passwords (its database users were created with them); restoring excludes `admin.*`,
+  MongoDB passwords (its database users were created with them) and its `ADMIN_PASSWORD` (the
+  instance ID: an admin who has not yet changed the bootstrap password gets it at the next start, so
+  the sign-in page's "EC2 instance ID" stays true on a fresh instance); restoring excludes `admin.*`,
   `config.*`, `local.*` and `__mdb_internal_search.*` (migrate recreates the search indexes).
 - The overlay also requires PUBLIC_URL and removes the `build:` sections; nginx is pinned to
   `nginx:1.30.8-alpine` (stable line).
@@ -848,7 +850,7 @@ Scripts (in `deploy/ami/files/`, symlinked into `/usr/local/bin/` by `install.sh
 |---|---|
 | `docrouter-backup [dest]` | `mongodump --archive --gzip` via the `mongodb` container + `secrets.env`, `override.env`, `tls/`, `IMAGE_TAG` → `dest/docrouter-<UTC timestamp>.tar` (mode 600; default `/var/backups/docrouter`). Prints the path. |
 | `docrouter-upgrade <version>` | Download bundle + verify SHA-256 → `docrouter-backup` → `docker compose pull` the new images (with `IMAGE_TAG=<version>` and the existing `.env`) → `systemctl stop docrouter` → install new files into `/opt/docrouter` → write `IMAGE_TAG` → `systemctl start docrouter` (the `migrate` job runs schema migrations). Nothing is stopped until the download and pull succeed. |
-| `docrouter-restore <backup.tar>` | `systemctl stop docrouter` → restore `secrets.env` / `override.env` / `tls/`, touch `admin-initialized` → `firstboot.sh` → start only `mongodb`, wait healthy → `mongorestore --drop --archive --gzip` → `systemctl start docrouter`. Works on the same or a fresh instance. |
+| `docrouter-restore <backup.tar>` | `systemctl stop docrouter` → restore `secrets.env` / `override.env` / `tls/`, remove `admin-initialized` (post-start sets it again) → `firstboot.sh` → start only `mongodb`, wait healthy → `mongorestore --drop --archive --gzip` → `systemctl start docrouter`. Works on the same or a fresh instance. |
 
 Plus `docrouter-backup.timer` (daily, keeps the last 7). Local backups protect against a bad
 upgrade or operator error, **not** against losing the volume: usage instructions tell buyers to

@@ -59,7 +59,17 @@ async def setup_admin(analytiq_client):
         db = analytiq_client.mongodb_async[env]
         users = db.users
 
-        if await users.find_one({"email": admin_email}):
+        existing = await users.find_one({"email": admin_email})
+        if existing:
+            if admin_password_change_required() and existing.get("password_change_required"):
+                # Until the admin replaces the bootstrap password, it is this server's instance ID,
+                # as the sign-in page says: docrouter-restore onto a fresh instance brings back an
+                # admin created with the old instance's ID.
+                await users.update_one(
+                    {"_id": existing["_id"], "password_change_required": True},
+                    {"$set": {"password": hashpw(admin_password.encode(), gensalt(12)).decode()}},
+                )
+                logger.info(f"Admin {admin_email}: bootstrap password is this server's")
             return
 
         await run_pending_schema_migrations_if_needed(analytiq_client)

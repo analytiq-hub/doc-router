@@ -4,7 +4,9 @@
 # Restores a docrouter-backup archive onto this instance (the same one or a fresh one):
 #   1. stop DocRouter
 #   2. restore secrets.env (ENV, APP_SECRET, ADMIN_EMAIL from the backup; this instance keeps its own
-#      MongoDB passwords, which its database users were created with), override.env and tls/
+#      MongoDB passwords, which its database users were created with, and its ADMIN_PASSWORD, the
+#      instance ID: an admin who has not yet changed the bootstrap password gets it at the next
+#      start, as the sign-in page says), override.env and tls/
 #   3. start only the database, mongorestore --drop
 #   4. start DocRouter (migrate recreates the knowledge base search indexes)
 set -euo pipefail
@@ -31,12 +33,14 @@ install -d -m 700 "$CONF"
 merged=$(mktemp "$CONF/.secrets.XXXXXX")
 grep -vE '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD|ADMIN_PASSWORD)=' "$WORK/secrets.env" > "$merged"
 if [ -f "$CONF/secrets.env" ]; then
-  grep -E '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD)=' "$CONF/secrets.env" >> "$merged" || true
+  grep -E '^(MONGODB_ROOT_PASSWORD|MONGODB_APP_PASSWORD|MONGOT_PASSWORD|ADMIN_PASSWORD)=' "$CONF/secrets.env" >> "$merged" || true
 fi
 mv "$merged" "$CONF/secrets.env"           # firstboot.sh adds any missing MongoDB password
 if [ -f "$WORK/override.env" ]; then cp "$WORK/override.env" "$CONF/override.env"; fi
 if [ -d "$WORK/tls" ]; then rm -rf "$CONF/tls"; cp -r "$WORK/tls" "$CONF/tls"; chmod 644 "$CONF/tls/cert.pem"; fi
-touch "$CONF/admin-initialized"            # the admin user comes with the data
+# The admin user comes with the data. ADMIN_PASSWORD goes to the app for one start (an unchanged
+# bootstrap password becomes this instance's ID); post-start.sh then drops it again.
+rm -f "$CONF/admin-initialized"
 
 "$APP/firstboot.sh"
 cd "$APP"

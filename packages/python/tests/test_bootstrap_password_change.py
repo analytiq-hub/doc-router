@@ -81,6 +81,26 @@ async def test_setup_admin_never_flags_an_existing_admin(test_db, monkeypatch):
     assert "password_change_required" not in await test_db.users.find_one({"_id": ObjectId(uid)})
 
 
+@pytest.mark.asyncio
+async def test_setup_admin_gives_an_unchanged_admin_this_servers_password(test_db, monkeypatch):
+    # docrouter-restore onto a fresh instance: the admin was created with the old instance's ID.
+    flagged = await _user(test_db, "restored-admin@example.com", sysadmin=True)
+    monkeypatch.setenv("ADMIN_EMAIL", "restored-admin@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD", "i-0fedcba9876543210")
+    monkeypatch.setenv("ADMIN_PASSWORD_CHANGE_REQUIRED", "true")
+    await startup.setup_admin(ad.common.get_analytiq_client())
+    admin = await test_db.users.find_one({"_id": ObjectId(flagged)})
+    assert bcrypt.checkpw(b"i-0fedcba9876543210", admin["password"].encode())
+    assert admin["password_change_required"] is True
+
+    # A changed password is the admin's: it stays.
+    changed = await _user(test_db, "changed-admin@example.com", flagged=False, sysadmin=True)
+    monkeypatch.setenv("ADMIN_EMAIL", "changed-admin@example.com")
+    await startup.setup_admin(ad.common.get_analytiq_client())
+    admin = await test_db.users.find_one({"_id": ObjectId(changed)})
+    assert bcrypt.checkpw(BOOTSTRAP.encode(), admin["password"].encode())
+
+
 # --- session reports the flag; nothing is blocked -------------------------------------------------
 
 
