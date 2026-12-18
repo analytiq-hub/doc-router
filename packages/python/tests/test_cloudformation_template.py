@@ -114,6 +114,8 @@ def test_parameters_for_aws_marketplace(template):
     assert grouped == set(params)
     for name in ("AllowedCidr", "SshCidr"):
         assert re.match(params[name]["AllowedPattern"], "203.0.113.0/24")
+    assert not re.match(params["AllowedCidr"]["AllowedPattern"], "")
+    assert re.match(params["SshCidr"]["AllowedPattern"], "")  # empty: no SSH rule
 
 
 CFN_LINT = shutil.which("cfn-lint") or str(Path(sys.executable).parent / "cfn-lint")

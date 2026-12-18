@@ -63,12 +63,12 @@ Parameters:
       IP address, to your users' network (e.g. 203.0.113.0/24), or to 0.0.0.0/0 to allow all IP addresses.
   SshCidr:
     Type: String
-    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
-    ConstraintDescription: an IPv4 CIDR range, e.g. 203.0.113.0/24
+    AllowedPattern: ^$|^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: empty, or an IPv4 CIDR range, e.g. 203.0.113.0/24
     Description: >-
       IPv4 range allowed to connect with SSH (port 22). Set it to x.x.x.x/32 to allow one IP address or to
       your administrators' network (e.g. 203.0.113.0/24). SSH is needed for backups, restore, upgrades and
-      settings.
+      settings; leave it empty for no SSH access, and add it later by updating the stack.
   KeyName:
     Type: String
     Default: ""
@@ -121,6 +121,7 @@ Rules:
 Conditions:
   CreateVpc: !Equals [!Ref VpcId, ""]
   HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+  HasSshCidr: !Not [!Equals [!Ref SshCidr, ""]]
   UseKms: !Not [!Equals [!Ref KmsKeyArn, ""]]
   UseSes: !Not [!Equals [!Ref SesFromEmail, ""]]
 
@@ -182,7 +183,10 @@ Resources:
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref AllowedCidr, Description: DocRouter (HTTPS) }
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr, Description: Redirect to HTTPS }
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH for administrators }
+        - !If
+          - HasSshCidr
+          - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH for administrators }
+          - !Ref AWS::NoValue
       Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-docrouter" }]
 
   # --- S3 bucket: Textract's input is staged under textract/tmp/ (deleted after OCR); documents later ---
