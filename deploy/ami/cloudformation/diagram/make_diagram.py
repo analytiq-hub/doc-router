@@ -109,7 +109,7 @@ def build(icons: Path) -> str:
     d.group(424, 296, 640, 482, "#7AA116", "Public subnet", icon="architecture-group/Publicsubnet.svg",
             fill="#F2F6E8")
     d.group(456, 352, 580, 400, "#DD344C",
-            "Security group: 443 and 80 from AllowedCidr, 22 from SshCidr", dashed=True, fill="#ffffff")
+            "Security group: 443 and 80 from HttpsCidr, 22 from SshCidr", dashed=True, fill="#ffffff")
 
     d.icon("architecture-service/AmazonEC2.svg", 490, 400, 64)
     d.text(570, 418, ["Amazon EC2 instance (DocRouter AMI)",

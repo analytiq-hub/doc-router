@@ -106,16 +106,16 @@ def test_instance_settings(template):
 def test_parameters_for_aws_marketplace(template):
     params = template["Parameters"]
     assert params["ImageId"]["Type"] == "AWS::EC2::Image::Id"
-    for name in ("AllowedCidr", "SshCidr"):  # Marketplace review: no default CIDR, the buyer chooses
+    for name in ("HttpsCidr", "SshCidr"):  # Marketplace review: no default CIDR, the buyer chooses
         assert "Default" not in params[name]
     assert params["InstanceType"]["Default"] == "m6i.xlarge"
     assert params["DiskSizeGiB"]["Default"] == 100
     grouped = {p for g in template["Metadata"]["AWS::CloudFormation::Interface"]["ParameterGroups"] for p in g["Parameters"]}
     assert grouped == set(params)
-    for name in ("AllowedCidr", "SshCidr"):
+    for name in ("HttpsCidr", "SshCidr"):
         assert re.match(params[name]["AllowedPattern"], "203.0.113.0/24")
-    assert not re.match(params["AllowedCidr"]["AllowedPattern"], "")
-    assert re.match(params["SshCidr"]["AllowedPattern"], "")  # empty: no SSH rule
+    assert not re.match(params["HttpsCidr"]["AllowedPattern"], "")
+    assert not re.match(params["SshCidr"]["AllowedPattern"], "")  # required
 
 
 CFN_LINT = shutil.which("cfn-lint") or str(Path(sys.executable).parent / "cfn-lint")

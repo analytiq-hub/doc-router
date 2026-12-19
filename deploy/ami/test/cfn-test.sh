@@ -71,7 +71,7 @@ cmd_up() {
   aws cloudformation create-stack --stack-name "$STACK" --template-body "file://$TEMPLATE" \
     --capabilities CAPABILITY_IAM --enable-termination-protection \
     --parameters ParameterKey=ImageId,ParameterValue="$AMI" ParameterKey=SshCidr,ParameterValue="$MYIP/32" \
-      ParameterKey=AllowedCidr,ParameterValue="$MYIP/32" ParameterKey=KeyName,ParameterValue="$KEY" \
+      ParameterKey=HttpsCidr,ParameterValue="$MYIP/32" ParameterKey=KeyName,ParameterValue="$KEY" \
       ${KMS:+ParameterKey=KmsKeyArn,ParameterValue=$KMS} >/dev/null
   echo "stack $STACK in $REGION from $AMI${KMS:+ (KMS key $KMS)}; waiting for it..."
   aws cloudformation wait stack-create-complete --stack-name "$STACK" || {
@@ -139,7 +139,7 @@ cmd_update() {
   rsh "echo $STACK | sudo tee /var/lib/docrouter-cfn-test-marker >/dev/null"
   # Every parameter keeps its value (an omitted parameter would take its default), except the one changed.
   PARAMS=()
-  for p in ImageId DiskSizeGiB AllowedCidr SshCidr KeyName VpcId SubnetId BedrockScope SesFromEmail KmsKeyArn; do
+  for p in ImageId DiskSizeGiB HttpsCidr SshCidr KeyName VpcId SubnetId BedrockScope SesFromEmail KmsKeyArn; do
     PARAMS+=("ParameterKey=$p,UsePreviousValue=true")
   done
   aws cloudformation update-stack --stack-name "$STACK" --template-body "file://$TEMPLATE" --capabilities CAPABILITY_IAM \

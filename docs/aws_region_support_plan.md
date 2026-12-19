@@ -209,14 +209,14 @@ region (= instance region = bucket region):
 - S3 bucket: SSE-S3 (or SSE-KMS with `KmsKeyArn`, Bucket Key on), public access blocked, ownership
   enforced, lifecycle rule deleting `textract/tmp/` after 1 day;
 - IAM role and instance profile with the section 5 policy (KMS / SES parts by parameter);
-- security group: 443 and 80 from `AllowedCidr`; **SSH (22) always open**, from `SshCidr` (defaults to
-  `AllowedCidr`; set it to the admins' network to narrow it); `KeyName` (EC2 key pair) for SSH logins;
+- security group: 443 and 80 from `HttpsCidr`, 22 from `SshCidr` (both required, no
+  default: Marketplace review rejects a default CIDR open to the world, also for HTTPS); `KeyName` (EC2 key pair) for SSH logins;
 - EC2 instance: IMDSv2, encrypted root volume (customer key optional), role attached; bucket name (and
   KMS header settings if needed) written to `/etc/docrouter/override.env` through user data;
 - outputs: site URL, instance ID (first password), bucket name.
 
 Parameters: `InstanceType` (dropdown; `AllowedValues` = the listing's priced instance types, default
-`m6i.xlarge`), `DiskSizeGiB` (root disk, default 100, min 30), VPC and subnet, `AllowedCidr`, `SshCidr`,
+`m6i.xlarge`), `DiskSizeGiB` (root disk, default 100, min 30), VPC and subnet, `HttpsCidr`, `SshCidr`,
 `KeyName`, `KmsKeyArn` (optional), Bedrock scope, SES on/off. Validated with `cfn-lint`. The listing needs an
 architecture diagram; Marketplace test-launches the stack with the default parameters.
 

@@ -1,28 +1,31 @@
-# AWS Marketplace version v55.0.8: listing text
+---
+# The product: deploy/ami/aws_marketplace.py reads these settings ({version} is the release, vX.Y.Z).
+product: DocRouter Community Edition
+product-id: prod-y5v5joehhccfs
+artifacts-folder: docrouter-ce
+template: deploy/ami/cloudformation/docrouter.yaml
+diagram: deploy/ami/cloudformation/diagram/architecture.png
+ami-name: docrouter-ce-{version}-*
+instance-type: m6i.xlarge
+build: make ami VERSION={version}
+---
 
-Text for the version form of **DocRouter Community Edition** (seller account 532494506947), product version
-**v55.0.8**, AMI `ami-001b2f5fb4ba4a4fd` (us-east-1). Two delivery options in the same version: the
-standalone AMI and the AMI with CloudFormation. Character limits from the AWS Marketplace Seller Guide are
-noted per field; `tests/test_listing_text.py` checks them. Each field is a `text` block: copy its content
-as is (one line per paragraph or list item).
+# DocRouter Community Edition: AWS Marketplace listing
 
-Before submitting: apply `analytiq-terraform/applications/marketplace` (the listing artifacts
-bucket, shared by the DocRouter products), then `deploy/ami/upload-listing-artifacts.sh v55.0.8` (product
-folder `docrouter-ce/`), which prints the template and diagram links.
+The text of the version form, as it is now: `make aws-marketplace-submit VERSION=vX.Y.Z` sends it with every
+new version, with that version's section of [release-notes.md](release-notes.md). Edit it here when the
+product changes; `make aws-marketplace-diff VERSION=vX.Y.Z` shows what changes against the live version. Git
+history and the product's versions on Marketplace keep the earlier text. Each field is a `text` block (one
+line per paragraph or list item); `tests/test_listing_text.py` checks the Seller Guide's limits.
 
-## Version
+Derived, not written here: the version title (the tag), the AMI (the seller account's AMI named for the
+version), the template and diagram links (the tag's files, uploaded to the version's folder of the listing
+artifacts bucket). Fixed in `aws_marketplace.py`: the IAM access role
+(`arn:aws:iam::532494506947:role/DocRouterMarketplaceAmiIngestion`), Ubuntu 24.04 LTS, user `ubuntu`,
+scanning port 22, the standalone AMI's security group (443 and 80 for users, 22 for administrators), the AMI
+parameter name `ImageId`.
 
-**Version title** (64): `v55.0.8`
-
-**Release notes** (30,000):
-
-<!-- field: release-notes -->
-```text
-- CloudFormation: SSH is optional. Leave "Who may connect with SSH" empty and the stack opens no SSH port; add it later by updating the stack.
-- After a restore, the admin password is the instance's ID until it is changed, as after the first start.
-- System > LLM: model costs are shown in $ per 1M tokens.
-```
-<!-- end -->
+Two delivery options: the standalone AMI and the AMI with CloudFormation.
 
 ## Delivery option 1: AMI (standalone)
 
@@ -41,10 +44,6 @@ Administration over SSH (user ubuntu): back up with sudo docrouter-backup and co
 ```
 <!-- end -->
 
-**Recommended instance type**: m6i.xlarge
-
-**Security group**: 443 and 80 (users), 22 (administrators)
-
 ## Delivery option 2: AMI with CloudFormation
 
 **Delivery option title** (72):
@@ -55,7 +54,7 @@ DocRouter with VPC, S3 bucket and IAM role (CloudFormation)
 ```
 <!-- end -->
 
-**Short description** (1,000; buyers see the first 188 characters without "show more"):
+**Short description** (1,000; buyers see the first 188 characters without "show more", the limit kept here):
 
 <!-- field: cfn-short -->
 ```text
@@ -72,7 +71,7 @@ The CloudFormation stack creates everything DocRouter needs in your account, in 
 - A VPC with a public subnet, or the VPC and subnet you give.
 - An Amazon S3 bucket for Textract's input (encrypted, public access blocked, staged files deleted after a day).
 - An IAM role for the instance with only the permissions DocRouter uses: Amazon Textract, the bucket, Amazon Bedrock, and Amazon SES and your KMS key when you choose them. No access keys are stored.
-- A security group: HTTPS for your users, and SSH only if you give a network for it.
+- A security group: HTTPS for your users and SSH for your administrators, each from the network you give.
 - The DocRouter instance with an encrypted disk that holds the database and documents, and termination protection.
 
 DocRouter starts with the bucket and the role already configured: sign in, run Check AWS setup, and start processing documents. Upgrades are done on the instance (docrouter-upgrade), so updating the stack never replaces it.
@@ -84,7 +83,7 @@ DocRouter starts with the bucket and the role already configured: sign in, run C
 <!-- field: cfn-usage -->
 ```text
 1. Choose this delivery option and launch the CloudFormation template. In "Configure stack options", turn on termination protection.
-2. Parameters: set "Who may open DocRouter" to your users' network (for example 203.0.113.0/24, or 0.0.0.0/0 for all IP addresses) and "Who may connect with SSH" to your administrators' network with an EC2 key pair (SSH is needed for backups and upgrades; leave it empty for none and add it later by updating the stack). Optionally change the instance type (m6i.xlarge recommended) or the disk size (100 GiB by default; it can be grown later). Leave the VPC and subnet empty to create a new VPC. Optional: Bedrock inference profiles (global, or geo for data residency), an Amazon SES sender address verified in this Region, a KMS key ARN to encrypt the bucket and the disk (its key policy must allow the instance role and Amazon EC2).
+2. Parameters: set "Who may open DocRouter" (HTTPS) to your users' network (for example 203.0.113.0/24, or 0.0.0.0/0 for all IP addresses). Set "Who may connect with SSH" to your administrators' network with an EC2 key pair (required; SSH is needed for backups and upgrades). Optionally change the instance type (m6i.xlarge recommended) or the disk size (100 GiB by default; it can be grown later). Leave the VPC and subnet empty to create a new VPC. Optional: Bedrock inference profiles (global, or geo for data residency), an Amazon SES sender address verified in this Region, a KMS key ARN to encrypt the bucket and the disk (its key policy must allow the instance role and Amazon EC2).
 3. Acknowledge that the stack creates IAM resources and create it. It takes about 10 minutes.
 4. Open the SiteUrl output and accept the self-signed certificate warning. Sign in as admin with the password shown in the FirstSignIn output (the instance ID), then set a new password.
 5. In System > AWS, click Check AWS setup: the bucket, Textract and Bedrock should all be ready. To use Bedrock models, enable the AWS Bedrock provider in System > LLM and grant model access in the Bedrock console for this Region. If Check AWS setup says a model's AWS Marketplace subscription is not active, run the model once in the Bedrock console (Playground).
@@ -94,14 +93,6 @@ Administration over SSH (user ubuntu): back up with sudo docrouter-backup and co
 Uninstall: back up first. Turn off termination protection on the stack and on the instance (EC2 > Actions > Instance settings > Change termination protection), empty the S3 bucket, then delete the stack. Deleting the stack deletes the instance and its disk.
 ```
 <!-- end -->
-
-**Recommended instance type**: m6i.xlarge
-
-**CloudFormation template link**: `https://docrouter-marketplace-artifacts-532494506947.s3.amazonaws.com/docrouter-ce/v55.0.8/docrouter.yaml`
-
-**Architecture diagram link**: `https://docrouter-marketplace-artifacts-532494506947.s3.amazonaws.com/docrouter-ce/v55.0.8/architecture.png`
-
-**AMI parameter name** (100): `ImageId`
 
 ## Regions
 

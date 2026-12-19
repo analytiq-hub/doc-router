@@ -51,6 +51,8 @@ help:
 	@echo "  make tests-ci                - Run the CI sample of Python tests (marked ci, no Word cases; ~1 min)"
 	@echo "  make tests-ami               - Check the AMI scripts locally on Docker (first boot, install, cleanup)"
 	@echo "  make ami VERSION=vX.Y.Z      - Build the AWS Marketplace AMI with Packer (seller account)"
+	@echo "  make aws-marketplace-release VERSION=vX.Y.Z - Release a version on AWS Marketplace (also -check, -diff, -submit, ...)"
+	@echo "  make aws-marketplace-status  - The AWS Marketplace product's versions and change sets in progress"
 	@echo "  make tests-flow              - Run flow engine tests only"
 	@echo "  make flow-node-dump          - Dump upstream integration nodes to tools/flow_node_dump.jsonl (override UPSTREAM_NODES_ROOT, FLOW_DUMP_SUBDIRS)"
 	@echo "  make flow-node-port          - Emit DocRouter packages from tools/flow_node_dump.jsonl"
@@ -355,6 +357,18 @@ ami-validate: ami-bundle
 
 ami: ami-validate
 	cd $(AMI_DIR) && AWS_PROFILE=$(AMI_AWS_PROFILE) packer build -var version=$(VERSION) -var bundle=$(AMI_BUNDLE_FILE) -var-file=$(AMI_VARS) .
+
+# AWS Marketplace releases (deploy/ami/aws_marketplace.py; deploy/ami/README.md, "Releasing an AMI"). Each step
+# is safe to rerun and asks before changing anything in AWS (ARGS=--yes skips the question):
+#   make aws-marketplace-release VERSION=vX.Y.Z   (check, build, stack tests, upload, diff, submit)
+#   make aws-marketplace-<check|build|upload|diff|validate|submit|restrict> VERSION=vX.Y.Z [ARGS=...]
+#   make aws-marketplace-status
+aws-marketplace-status:
+	python3 $(AMI_DIR)/aws_marketplace.py status
+
+aws-marketplace-%:
+	@test -n "$(VERSION)" || { echo "usage: make aws-marketplace-$* VERSION=vX.Y.Z" >&2; exit 2; }
+	AMI_AWS_PROFILE=$(AMI_AWS_PROFILE) python3 $(AMI_DIR)/aws_marketplace.py $* $(VERSION) $(ARGS)
 
 # Local checks of the AMI scripts on Docker, no AWS: first boot + stack, then the Packer provisioners.
 tests-ami:
