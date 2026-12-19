@@ -30,13 +30,13 @@ jobs:
       # A hanging test fails after 5 minutes with a stack trace instead of stalling the job.
       PYTEST_ADDOPTS: --timeout=300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'   # same as the backend image (deploy/shared/docker/Dockerfile)
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install LibreOffice (document conversion tests; Word cases are excluded)
         run: |
@@ -65,20 +65,20 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       # The SDK integration tests start a real backend in their own Python virtualenv, installed
       # with uv. SDK_TEST_PYTHON makes them use this Python (the runner image also has 3.14).
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         id: python
         with:
           python-version: '3.12'
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Wait for MongoDB search
         run: |
