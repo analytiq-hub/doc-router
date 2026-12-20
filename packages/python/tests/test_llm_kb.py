@@ -118,7 +118,7 @@ async def create_mock_kb_search_results(num_results=3):
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_agentic_loop_single_tool_call(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test LLM with KB enabled - single tool call iteration"""
@@ -227,7 +227,7 @@ async def test_llm_with_kb_agentic_loop_single_tool_call(mock_embedding, mock_ge
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_multiple_tool_calls(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test LLM with KB enabled - multiple tool call iterations"""
@@ -325,7 +325,7 @@ async def test_llm_with_kb_multiple_tool_calls(mock_embedding, mock_get_model_in
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_model_no_function_calling(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test LLM with KB enabled but model doesn't support function calling - should disable KB"""
@@ -408,7 +408,7 @@ async def test_llm_with_kb_model_no_function_calling(mock_embedding, mock_get_mo
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_search_error_handling(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test LLM with KB - error handling when KB search fails"""
@@ -504,7 +504,7 @@ async def test_llm_with_kb_search_error_handling(mock_embedding, mock_get_model_
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_max_iterations(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test LLM with KB - max iterations limit"""
@@ -588,7 +588,7 @@ async def test_llm_with_kb_max_iterations(mock_embedding, mock_get_model_info, t
 
 
 @pytest.mark.asyncio
-@patch('litellm.get_model_info', return_value={"provider": "openai"})
+@patch('litellm.get_model_info', return_value={"provider": "openai", "mode": "chat"})
 @patch('litellm.aembedding')
 async def test_llm_with_kb_token_accumulation(mock_embedding, mock_get_model_info, test_db, mock_auth, setup_test_models):
     """Test that tokens are accumulated across agentic loop iterations"""
