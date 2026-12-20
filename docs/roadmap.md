@@ -18,31 +18,44 @@ are built.
 
 ## At a glance
 
-| # | Item | Size | Delta reference |
-|---|---|---|---|
-| 1 | [Organizations renamed to teams](#1-organizations-renamed-to-teams-l) | L | `docs/api_deviations.md` ("Organizations") |
-| 2 | [uv instead of make](#2-uv-instead-of-make-sm) | S–M | `pyproject.toml` (`[project.scripts]`), `packages/python/devtasks/` |
-| 3 | [Blob storage](#3-blob-storage-ml) | M–L | `design/blob-stores.md`, `design/blob-storage.md` |
-| 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L | `design/knowledge-base.md` |
-| 5 | [Server-side bulk runs and the Jobs page](#5-server-side-bulk-runs-and-the-jobs-page-m) | M | `design/bulk-runs.md` |
-| 6 | [Stale results](#6-stale-results-sm) | S–M | `design/llm.md` |
-| 7 | [Page counts](#7-page-counts-s) | S | `design/bulk-runs.md` 3.1 |
-| 8 | [History retention](#8-history-retention-s) | S | `design/history-retention.md` |
-| 9 | [Filters panel and metadata columns](#9-filters-panel-and-metadata-columns-sm) | S–M | `design/tag-rules.md` 3.1 |
-| 10 | [Tag rules](#10-tag-rules-m) | M | `design/tag-rules.md` |
-| 11 | [More webhook events](#11-more-webhook-events-sm) | S–M | `design/webhooks.md` |
-| 12 | [Retention per team and tag](#12-retention-per-team-and-tag-m) | M | `design/retention.md` |
-| 13 | [OCR boxes and click-to-find](#13-ocr-boxes-and-click-to-find-m) | M | `design/ocr-boxes.md` |
-| 14 | [PDF viewer: range requests, linearized PDFs, annotations](#14-pdf-viewer-m) | M | `design/pdf-viewer.md` |
-| 15 | [A diagnostics file for support](#15-a-diagnostics-file-for-support-s) | S | roadmap item 22 |
-| 16 | [Live updates](#16-live-updates-m) | M | roadmap item 17 |
-| 17 | [API access with an identity provider's token](#17-api-access-with-an-identity-providers-token-m) | M | `design/oidc-m2m.md` |
-| 18 | [OpenTelemetry](#18-opentelemetry-sm) | S–M | `design/opentelemetry.md` |
+| # | Item | Size | State | Delta reference |
+|---|---|---|---|---|
+| 1 | [Organizations renamed to teams](#1-organizations-renamed-to-teams-l) | L | Built 2026-12-20 | `docs/api_deviations.md` ("Organizations") |
+| 2 | [uv instead of make](#2-uv-instead-of-make-sm) | S–M | Built 2026-12-20 | `pyproject.toml` (`[project.scripts]`), `packages/python/devtasks/` |
+| 3 | [Blob storage](#3-blob-storage-ml) | M–L | Next | `design/blob-stores.md`, `design/blob-storage.md` |
+| 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L |  | `design/knowledge-base.md` |
+| 5 | [Server-side bulk runs and the Jobs page](#5-server-side-bulk-runs-and-the-jobs-page-m) | M |  | `design/bulk-runs.md` |
+| 6 | [Stale results](#6-stale-results-sm) | S–M |  | `design/llm.md` |
+| 7 | [Page counts](#7-page-counts-s) | S |  | `design/bulk-runs.md` 3.1 |
+| 8 | [History retention](#8-history-retention-s) | S |  | `design/history-retention.md` |
+| 9 | [Filters panel and metadata columns](#9-filters-panel-and-metadata-columns-sm) | S–M |  | `design/tag-rules.md` 3.1 |
+| 10 | [Tag rules](#10-tag-rules-m) | M |  | `design/tag-rules.md` |
+| 11 | [More webhook events](#11-more-webhook-events-sm) | S–M |  | `design/webhooks.md` |
+| 12 | [Retention per team and tag](#12-retention-per-team-and-tag-m) | M |  | `design/retention.md` |
+| 13 | [OCR boxes and click-to-find](#13-ocr-boxes-and-click-to-find-m) | M |  | `design/ocr-boxes.md` |
+| 14 | [PDF viewer: range requests, linearized PDFs, annotations](#14-pdf-viewer-m) | M |  | `design/pdf-viewer.md` |
+| 15 | [A diagnostics file for support](#15-a-diagnostics-file-for-support-s) | S |  | roadmap item 22 |
+| 16 | [Live updates](#16-live-updates-m) | M |  | roadmap item 17 |
+| 17 | [API access with an identity provider's token](#17-api-access-with-an-identity-providers-token-m) | M |  | `design/oidc-m2m.md` |
+| 18 | [OpenTelemetry](#18-opentelemetry-sm) | S–M |  | `design/opentelemetry.md` |
 
-Items 1 to 4 come first, in that order. The rest are ordered by value and not yet committed to.
+Items 1 to 4 come first, in that order: 1 and 2 are built, 3 is next. The rest are ordered by value and
+not yet committed to.
 
 Already in doc-router, nothing to port: LLM and Textract concurrency limits, worker counts per queue,
 the queues page, case prompts, the TanStack `DataTable`.
+
+**Also done (2026-12-20), outside the numbered items:**
+
+- `uv run db backup dev` and `uv run db restore dev backups/dev-<time>`: dumps of the local database
+  (gzipped BSON per collection, with options and indexes) in the git-ignored `backups/`, as delta's
+  `uv run db backup|restore`. Restore refuses a remote database, a running backend and a dump newer than
+  the checkout, asks first, offers a backup, then runs the migrations.
+- Settings: the API reference links to Swagger UI, ReDoc and the OpenAPI schema, as delta's API tokens
+  page does.
+- Dependabot alerts fixed: vite 6.4.6 (dev server remote code execution) and semver 7.8.6. `npm audit`
+  still reports `quill` and `i18next` through `formiojs` (no fix available).
+- The KB LLM tests (`kb_slow`) mock a chat model as the default model check requires.
 
 ## 1. Organizations renamed to teams (L)
 
@@ -145,7 +158,13 @@ one locked file instead of `requirements.txt`, `setup.py` and `packages/python/p
   backend the same way; CI runs `uv run tests ci` and `uv run tests ts`; the listing's AMI build command
   is `uv run ami build {version}`. Docs, `CLAUDE.md` and comments name the `uv run` commands; dated plan
   documents keep the make targets they recorded.
-- **Still to do:** the website's install instructions, with the release.
+- **Kept as `uv run deploy compose|kind`** (decided 2026-12-20), as delta keeps `deploy docker|kind`: a
+  project script named `kind` would come first on PATH inside `uv run` and shadow the real `kind`, which
+  the kind scripts call.
+- The README has a Development section (`uv run init`, `dev`, `tests`), the current tech stack and the
+  migrations guide's path.
+- **Still to do:** the website's install instructions, with the release; CI's first run with
+  `uv run tests ci` and `uv run tests ts` (the next pull request or release tag).
 
 ## 3. Blob storage (M–L)
 
