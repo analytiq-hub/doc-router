@@ -1,6 +1,6 @@
 """
 Fast KB API tests — index creation is mocked so these run in seconds.
-For real-index integration tests see test_kb_indexing.py (make tests-kb).
+For real-index integration tests see test_kb_indexing.py (uv run tests kb).
 """
 
 import pytest

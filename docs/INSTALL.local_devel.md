@@ -7,37 +7,31 @@
   * Create a `dev` database
 * Create a `.env` file at the project root, taking [.env.example.local](.env.example.local) as a template
   * For production, point MONGODB_URI to your production MongoDB server, and set ENV to `prod`.
-* Create `venv` for doc-router, install `packages/requirements.txt`
-  * During setup
+* Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node.js 24 (with `npm`)
+* Set up, from the top of the project directory:
   ```bash
-  mkdir ~/.venv
-  python -m venv ~/.venv/doc-router
-  . ~/.venv/doc-router/bin/activate
-  pip install -r packages/python/requirements.txt
+  uv run init
   ```
-* Install `NodeJS` and `npm`
-* Install the frontend
-  ```bash
-  cd packages/typescript/frontend
-  npm install
-  ```
-* The Next.js gets its config from the top-level `.env` not `packages/typescript/frontend/.env.local`
+  `uv run` installs the Python dependencies (`uv.lock`) into `.venv` at the project root before every
+  command; `init` adds the TypeScript packages and the flows Code node runtime.
+* The frontend gets its config from the top-level `.env` (`uv run dev` copies it to
+  `packages/typescript/frontend/.env.local`)
 
-### Using `start-all.sh`
-* Cd to the top of the project directory, and run `./start-all.sh`
+### Using `uv run dev`
+* From the top of the project directory, run `uv run dev`: it runs the migrations, then FastAPI, the
+  worker and Vite (`start-all.sh`)
 
 ### Manually starting each process
 * Open three terminals
-* In the two terminals you will run the fastapi and worker, activate the virtual environment: `. ~/.venv/doc-router/bin/activate`
 * Start the back end
   ```bash
   cd packages/python
-  uvicorn app.main:app --host 0.0.0.0 --port 8000
+  uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
   ```
 * In a separate shell, start the workers
   ```bash
   cd packages/python/worker
-  python worker.py
+  uv run python worker.py
   ```
 * Open [http://localhost:8000/docs](http://localhost:8000/docs) to experiment with the FastAPI
 
@@ -53,13 +47,8 @@ Under construction.
   * [Install MongoDB](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-os-x/)
   * [Install MongoDB Compass](https://www.mongodb.com/try/download/compass)
   * Create a `dev` database
-* Backend and venv
-  * Install python 3.11 - 3.12 and use it to create the venv
-    * `brew install python@3.11`
-    * `mkdir ~/.venv`
-    * `python3.11 -m venv ~/.venv/doc-router`
-    * `. ~/.venv/doc-router/bin/activate`
-    * `pip install -r packages/python/requirements.txt`
+* Backend
+  * `brew install uv` (uv installs a Python 3.12 to 3.14 if none is found)
   * The rest is the same as for Linux
 * Frontend
   * Same as for Linux

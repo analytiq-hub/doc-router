@@ -1,6 +1,6 @@
 """The CPython WebAssembly (WASI) build the ``wasi`` runner uses: pinned download and cache.
 
-``python -m analytiq_data.flows.code_runner.python_wasi`` (also run by ``make setup-python``) downloads the
+``python -m analytiq_data.flows.code_runner.python_wasi`` (also run by ``uv sync``) downloads the
 pinned release, checks its SHA-256 and extracts only ``python.wasm``, ``lib/**`` and ``LICENSE``
 into ``FLOW_CODE_WASI_DIR`` (default: the repository's git-ignored ``.cache/python-wasi/<version>``).
 

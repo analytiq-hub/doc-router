@@ -7,14 +7,14 @@ template: deploy/ami/cloudformation/docrouter.yaml
 diagram: deploy/ami/cloudformation/diagram/architecture.png
 ami-name: docrouter-ce-{version}-*
 instance-type: m6i.xlarge
-build: make ami VERSION={version}
+build: uv run ami build {version}
 ---
 
 # DocRouter Community Edition: AWS Marketplace listing
 
-The text of the version form, as it is now: `make aws-marketplace-submit VERSION=vX.Y.Z` sends it with every
+The text of the version form, as it is now: `uv run aws-marketplace submit vX.Y.Z` sends it with every
 new version, with that version's section of [release-notes.md](release-notes.md). Edit it here when the
-product changes; `make aws-marketplace-diff VERSION=vX.Y.Z` shows what changes against the live version. Git
+product changes; `uv run aws-marketplace diff vX.Y.Z` shows what changes against the live version. Git
 history and the product's versions on Marketplace keep the earlier text. Each field is a `text` block (one
 line per paragraph or list item); `tests/test_listing_text.py` checks the Seller Guide's limits.
 
@@ -102,7 +102,7 @@ support off.
 
 Not yet: eu-south-2 (an opt-in Region, not enabled in the test account, so the template has not been launched
 there; no Amazon SES). Add it in a later version after enabling it in the test account and running
-`make tests-aws-cfn AMI=... REGION=eu-south-2`.
+`uv run tests aws-cfn ami-... --region eu-south-2`.
 
 Checked for every listed Region (2026-12-13): Amazon Textract is offered; all five instance types of the
 template (t3.xlarge, m6i.xlarge, m6i.2xlarge, m7i.xlarge, m7i.2xlarge) are offered in the first Availability

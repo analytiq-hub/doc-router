@@ -17,7 +17,7 @@ from analytiq_data.net_guard import GuardedTransport, HostUnresolved, UrlRefused
 from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from .webhook_receiver import Receiver
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 assert os.environ["ENV"] == "pytest"
 

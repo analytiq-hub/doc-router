@@ -87,7 +87,7 @@ def main() -> int:
     if not pkgs and not args.allow_empty:
         print(
             "error: no packages emitted — JSONL dump is empty, invalid, "
-            "or --only-prefix excluded every row. Run `make flow-node-dump` first.",
+            "or --only-prefix excluded every row. Run `uv run flow-port node-dump` first.",
             file=sys.stderr,
         )
         return 4

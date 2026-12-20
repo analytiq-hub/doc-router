@@ -41,7 +41,7 @@ class WasiRunner:
         if not is_installed(self._root):
             raise CodeExecutionError(
                 f"The Code node's Python (WebAssembly) is not installed in {self._root}: run "
-                "`python -m analytiq_data.flows.code_runner.python_wasi` (or `make setup-python`)"
+                "`python -m analytiq_data.flows.code_runner.python_wasi` (or `uv sync`)"
             )
         config = wasmtime.Config()
         config.epoch_interruption = True

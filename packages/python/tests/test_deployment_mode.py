@@ -15,7 +15,7 @@ from app.routes.payments import (
 )
 from tests.conftest_utils import client, get_auth_headers
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 MARKETPLACE = "aws-marketplace"
 

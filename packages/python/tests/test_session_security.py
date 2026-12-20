@@ -23,7 +23,7 @@ from app.session_jwt import (
     require_app_secret,
 )
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 assert os.environ["ENV"] == "pytest"
 

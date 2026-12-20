@@ -5,7 +5,7 @@
 * Clone sandbox `https://github.com/analytiq-hub/doc-router`
 * Create a `.env` file at the root based on `.env.example`
   * You will update `.env` with the Mongo, LLM, AWS settings below
-  * Then, you run `make deploy` from the top of the sandbox.
+  * Then, you run `uv run deploy compose up` from the top of the sandbox (`uv run deploy -h` lists the other targets).
 
 * Install Mongo locally. Enable user/password access. 
   * Mongo URI will be of the form `mongodb://admin:<pw>@<ip>:27017/?authSource=admin`

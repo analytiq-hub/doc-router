@@ -20,7 +20,7 @@ from analytiq_data.team_permissions import (
 )
 from analytiq_data.team_permissions import builtin_permission_groups_document
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 def test_viewer_cannot_write_config():

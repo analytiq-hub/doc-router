@@ -17,7 +17,7 @@ set +a
 if helm status "$RELEASE" -n "$NAMESPACE" &>/dev/null; then
     echo "Uninstalling Helm release '$RELEASE' from namespace '$NAMESPACE'..."
     helm uninstall "$RELEASE" -n "$NAMESPACE"
-    echo "Done. Kind cluster is still running — use 'make destroy-kind' to delete it."
+    echo "Done. Kind cluster is still running — use 'uv run deploy kind destroy' to delete it."
 else
     echo "Helm release '$RELEASE' not found in namespace '$NAMESPACE'"
 fi

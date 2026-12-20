@@ -4,13 +4,13 @@ React 18 + TypeScript UI for Smart Document Router. **Vite** dev server on port 
 
 ## Getting started
 
-From this directory (repo root `make setup` installs deps):
+From this directory (repo root `uv run init` installs deps):
 
 ```bash
 npm run dev
 ```
 
-Or from repo root: `make dev` (FastAPI :8000 + Vite :5173).
+Or from repo root: `uv run dev` (FastAPI :8000 + Vite :5173).
 
 - App: http://localhost:5173  
 - API proxy: `/fastapi` → backend (see `vite.config.ts`)

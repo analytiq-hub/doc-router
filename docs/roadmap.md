@@ -127,9 +127,25 @@ one locked file instead of `requirements.txt`, `setup.py` and `packages/python/p
 - **The virtual environment** stays `.venv` at the repository root (uv's default for a root
   `pyproject.toml`).
 - **Decide:** whether the makefile is kept for one release as thin wrappers over `uv run`, or removed at once.
-- **Started 2026-12-20:** a root `pyproject.toml` (no dependencies yet; the `.venv` from `make setup`
-  provides them) and `uv.lock`, with the first command, `uv run db backup dev` and `uv run db restore dev
-  backups/dev-<time>` (`packages/python/devtasks/db.py`, dumps in the git-ignored `backups/`).
+- **Decided 2026-12-20:** the makefile is removed at once (no wrappers).
+
+**Built 2026-12-20:**
+
+- The root `pyproject.toml` declares the dependencies (what the code imports, plus uvicorn,
+  python-multipart and openpyxl) and a `dev` group (pytest and its plugins, cfn-lint, the in-repo Python
+  SDK, editable); `uv.lock` was made from the versions installed by the old `requirements.txt`, so no
+  version changed. Python 3.12 to 3.14. Packages nothing imports were dropped (passlib, mongomock-motor,
+  typer, httpx-sse, legacy-cgi); the full suite passes in an environment made from `uv.lock` alone.
+- Commands (`packages/python/devtasks/`, `uv run <command> -h`): `init`, `dev`, `tests` (python, ci, kb,
+  flow, scale, all, ts, vitest, ui, ami, aws-cfn), `build` (vite, images), `deploy` (compose, kind), `ami`,
+  `aws-marketplace`, `db`, `flow-port`, `sdk` (the Python SDK: test, build, publish).
+- Removed: the makefile, `packages/python/sdk/makefile`, `requirements.txt`, `setup.py`,
+  `packages/python/pyproject.toml` (its pytest settings moved to the root), `list_modules.py`.
+- The backend image installs `uv export --no-dev` of `uv.lock`; the SDK integration tests build their
+  backend the same way; CI runs `uv run tests ci` and `uv run tests ts`; the listing's AMI build command
+  is `uv run ami build {version}`. Docs, `CLAUDE.md` and comments name the `uv run` commands; dated plan
+  documents keep the make targets they recorded.
+- **Still to do:** the website's install instructions, with the release.
 
 ## 3. Blob storage (M–L)
 

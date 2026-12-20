@@ -11,8 +11,7 @@
     aws-marketplace restrict vX.Y.Z   hide an old version from new buyers (skipped when hidden)
     aws-marketplace status            the product's versions and change sets in progress
 
-Run as `uv run aws-marketplace ...` (DocRouter Delta) or
-`make aws-marketplace-<step> VERSION=vX.Y.Z` (DocRouter Community Edition). The same file in both
+Run as `uv run aws-marketplace ...` (DocRouter Delta and DocRouter Community Edition). The same file in both
 repositories: the product comes from
 deploy/ami/listing.md (its front matter: the product, the artifacts folder, the template, the AMI
 name, the build command; its field blocks: the delivery options' text). The only text written per

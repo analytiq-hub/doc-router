@@ -1,16 +1,84 @@
 [project]
-name = "docrouter-devtasks"
+name = "docrouter"
 version = "0.1.0"
-description = "Developer commands for DocRouter, run with uv: `uv run db backup dev`"
-requires-python = ">=3.11"
-# No dependencies yet: the commands use the .venv that `make setup` fills from
-# packages/python/requirements.txt (pymongo, python-dotenv). Moving those here, with a lock that
-# replaces requirements.txt, is roadmap item 2 (docs/roadmap.md).
-dependencies = []
+description = "Smart Document Router: FastAPI backend, worker and developer commands"
+requires-python = ">=3.12,<3.15"
+# What the backend and worker import (plus uvicorn, python-multipart and openpyxl, which they load
+# without importing). Exact versions are in uv.lock; `uv lock --upgrade-package NAME` moves one.
+dependencies = [
+    "aiobotocore>=3.10.0",
+    "amazon-textract-textractor[pdfium]>=1.9.2",
+    "azure-core>=1.41.0",
+    "azure-identity>=1.25.3",
+    "bcrypt>=5.0.0",
+    "boto3>=1.43.117",
+    "botocore>=1.43.117",
+    "chonkie==1.5.2",
+    "croniter>=6.0.0",
+    "cryptography>=50.0.2",
+    "fastapi>=0.143.0",
+    "filelock>=4.3.3",
+    "google-auth>=2.49.0",
+    "httpcore>=1.0.9",
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "jsonschema>=4.23.0",
+    "litellm>=1.112.2",
+    "markdown-it-py>=4.0.0",
+    # LiteLLM loads its MCP handler for calls with tools.
+    "mcp==2.3.0",
+    "motor>=3.7.1",
+    "openai>=2.24.0",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.1",
+    "pillow>=13.0.0",
+    "pydantic>=2.12.5",
+    "pyjwt>=2.15.1",
+    "pymongo>=4.18.3",
+    "pymupdf>=1.27.2.3",
+    "pymupdf4llm>=1.27.2.3",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.32",
+    "stamina>=25.2.0",
+    "starlette>=1.7.0",
+    "stripe>=14.2.0",
+    "tiktoken>=0.12.0",
+    "uvicorn>=0.40.0",
+    # The flows Code node's sandbox runtime (analytiq_data/flows/code_runner).
+    "wasmtime==50.0.1",
+]
+
+[dependency-groups]
+# Installed by `uv run` / `uv sync` (not in the backend image).
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.3.0",
+    "pytest-cov>=7.0.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0.4",
+    "requests>=2.34.2",
+    # The Python SDK from this checkout (packages/python/sdk), as the tests use it.
+    "docrouter-sdk",
+    "cfn-lint>=1.0",
+]
+
+[tool.uv.sources]
+docrouter-sdk = { path = "packages/python/sdk", editable = true }
 
 [project.scripts]
-# `uv run db backup dev`, `uv run db restore dev backups/dev-<time>` (packages/python/devtasks/db.py).
-db = "devtasks.db:main"
+# Developer commands, run with `uv run <command>` (packages/python/devtasks/). `uv run <command> -h`
+# lists each one's options.
+init = "devtasks.cli:init_main"          # first-time setup: TypeScript packages, the Code node runtime
+dev = "devtasks.cli:dev_main"            # FastAPI + worker + Vite (start-all.sh)
+tests = "devtasks.cli:tests_main"        # tests: Python (default), ci, kb, flow, scale, all, ts, vitest, ui, ami, aws-cfn
+build = "devtasks.cli:build_main"        # build vite | images [--push]
+deploy = "devtasks.deploy:deploy_main"   # deploy compose up|down|clean|logs [--embedded]; deploy kind setup|up|down|destroy
+ami = "devtasks.deploy:ami_main"         # the AWS Marketplace AMI: bundle | validate | build VERSION
+aws-marketplace = "devtasks.deploy:aws_marketplace_main"  # Marketplace releases (deploy/ami/aws_marketplace.py)
+db = "devtasks.db:main"                  # db backup dev | db restore dev backups/dev-<time>
+flow-port = "devtasks.porting:main"      # flow-port node-dump | node-port | credential-dump | credential-port
+sdk = "devtasks.sdk:main"                # the Python SDK: sdk test | build | publish [--test]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -18,3 +86,34 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["packages/python/devtasks"]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+
+[tool.pytest.ini_options]
+# Moved from packages/python/pyproject.toml. Tests import app, analytiq_data and tests from packages/python.
+pythonpath = ["packages/python"]
+testpaths = ["packages/python/tests"]
+filterwarnings = [
+    "ignore:enable_cleanup_closed ignored because:DeprecationWarning",
+    # PyMuPDF (SWIG) registers builtin proxy types without __module__ — noisy on Python 3.13+
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+    # LiteLLM's TypedDicts (GitHub Copilot auth, thinking blocks) use typing.ReadOnly, which
+    # Pydantic cannot enforce; it warns once per class when building their schemas.
+    "ignore:Items? .* on TypedDict class .* (is|are) using the `ReadOnly` qualifier:UserWarning",
+]
+markers = [
+    "mongot: tests that require MongoDB vector search ($vectorSearch) / mongot",
+    "kb_slow: Slow KB tests — real search indexes, mongot integration, and test_llm_kb (uv run tests kb)",
+    "doc_retrieval_benchmark: upload/download timing benchmarks (pytest -s ... 2>/dev/null)",
+    "real_ssrf: HTTP Request tests that exercise real SSRF validation (no guard bypass)",
+    "ci: representative fast sample run by uv run tests ci and CI (whole files, via pytestmark)",
+    "word: Microsoft Word (.doc / .docx) cases, slow (LibreOffice); excluded from uv run tests ci",
+]
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

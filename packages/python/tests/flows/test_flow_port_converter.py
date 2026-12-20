@@ -151,7 +151,7 @@ def test_python_class_stub(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(
-    not Path(__file__).resolve().parents[3].joinpath(
+    not Path(__file__).resolve().parents[4].joinpath(
         "schemas", "flow-node-manifest-v1.json"
     ).is_file(),
     reason="schemas/ not at repo root",

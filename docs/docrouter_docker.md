@@ -18,7 +18,7 @@ DocRouter is a **multi-service** app (Vite SPA frontend in nginx, FastAPI backen
 | Item | Location / detail |
 |------|-------------------|
 | Multi-stage build | `deploy/shared/docker/Dockerfile` — `frontend` (`npm run build`), `runner` (nginx alpine, port 80), `backend` (Python 3.12 slim, LibreOffice, uv-installed deps, port 8000) |
-| Published tags (typical) | `ghcr.io/analytiq-hub/doc-router-frontend:${IMAGE_TAG}` and `doc-router-backend:${IMAGE_TAG}` (see repo `makefile` `REGISTRY` / `IMAGE_TAG`) |
+| Published tags (typical) | `ghcr.io/analytiq-hub/doc-router-frontend:${IMAGE_TAG}` and `doc-router-backend:${IMAGE_TAG}` (`uv run build images --registry … --tag …`; `REGISTRY` / `IMAGE_TAG`) |
 
 ### Compose: external MongoDB
 
@@ -46,7 +46,7 @@ DocRouter is a **multi-service** app (Vite SPA frontend in nginx, FastAPI backen
   also recreates missing knowledge base search indexes on every run.
 - **Ordering**: `migrate` waits for `mongodb-init` to finish and `mongot` to be healthy.
 - **Upgrading an install that used atlas-local**: its data is in the old volumes
-  (`<project>_doc-router-local-mongodb`, `-configdb`). `make deploy-compose-embedded` stops if it
+  (`<project>_doc-router-local-mongodb`, `-configdb`). `uv run deploy compose up --embedded` stops if it
   finds them without the new data volume. Stop the stack, then run
   `deploy/compose/mongodb/migrate-from-atlas-local.sh` from the repository root: it copies the data
   (`mongodump | mongorestore`) into the new database and runs `migrate`. Remove the old volumes once
@@ -54,13 +54,13 @@ DocRouter is a **multi-service** app (Vite SPA frontend in nginx, FastAPI backen
 - **Database-only stack** for running the Python tests against the shipped database:
   `deploy/compose/mongodb/docker-compose.yml` (port `127.0.0.1:27019`; instructions at the top).
 
-### Make targets (build + run)
+### Commands (build + run)
 
-From repo root `makefile`:
+From the repo root (`packages/python/devtasks/deploy.py`):
 
-- **`make deploy-compose`** — merges root `.env` with `.env.compose` (see below) into `deploy/compose/.env`, then `docker compose -f docker-compose.yml ... up -d --build`.
-- **`make deploy-compose-embedded`** — same with `.env.compose.embedded` and `docker-compose.embedded.yml`.
-- **`make down-compose`** / **`make down-compose-clean`** — stop stacks; **clean** removes volumes (and attempts removal of a legacy volume name).
+- **`uv run deploy compose up`** — merges root `.env` with `.env.compose` (see below) into `deploy/compose/.env`, then `docker compose -f docker-compose.yml ... up -d --build`.
+- **`uv run deploy compose up --embedded`** — same with `.env.compose.embedded` and `docker-compose.embedded.yml`.
+- **`uv run deploy compose down`** / **`uv run deploy compose clean`** — stop stacks; **clean** removes volumes (and attempts removal of a legacy volume name).
 
 **Note:** `.env.compose` and `.env.compose.embedded` are **gitignored**; users are expected to maintain them locally (overrides for compose-specific variables).
 
@@ -87,7 +87,7 @@ Add a prominent **Quickstart** section (this file plus a short pointer from `CLA
 cd /path/to/doc-router
 cp .env.example .env   # then edit secrets and keys
 # Create deploy/compose overrides if needed: .env.compose.embedded (gitignored)
-make deploy-compose-embedded
+uv run deploy compose up --embedded
 ```
 
 Access: frontend **http://localhost:3000**, API **http://localhost:8000/docs**, Mongo from host **`mongodb://root:<MONGODB_ROOT_PASSWORD>@127.0.0.1:27018/?directConnection=true&authSource=admin`**.
@@ -101,13 +101,13 @@ cd deploy/compose
 docker compose -f docker-compose.embedded.yml down -v
 ```
 
-Optionally add a **`make down-compose-embedded-clean`** (or enhance `down-compose-clean`) that **only** targets `docker-compose.embedded.yml` with `-v` so users do not accidentally wipe external-DB volumes from the non-embedded file.
+Optionally add a **`uv run deploy compose clean --embedded`** (or change `clean`) that **only** targets `docker-compose.embedded.yml` with `-v` so users do not accidentally wipe external-DB volumes from the non-embedded file.
 
 **External Mongo (no embedded container)**
 
 ```bash
 export MONGODB_URI='mongodb://host:27017/?directConnection=true'
-make deploy-compose
+uv run deploy compose up
 ```
 
 ### Phase 2 — Optional: pre-built images without `--build`
@@ -138,7 +138,7 @@ Treat as a **separate deliverable**:
 
 ### Phase 5 — CI / local parity checks
 
-- CI (`.github/workflows/tests.yml`: `make tests` and `make tests-ts`) still uses `mongodb/mongodb-atlas-local` (allowed for testing); the shipped database is Community Server + Search. Consider running CI against `deploy/compose/mongodb/docker-compose.yml` so tests cover what ships.
+- CI (`.github/workflows/tests.yml`: `uv run tests` and `uv run tests ts`) still uses `mongodb/mongodb-atlas-local` (allowed for testing); the shipped database is Community Server + Search. Consider running CI against `deploy/compose/mongodb/docker-compose.yml` so tests cover what ships.
 - To run **pytest** against the shipped database, use `deploy/compose/mongodb/docker-compose.yml` (instructions at the top of that file).
 
 ---
@@ -160,4 +160,4 @@ Treat as a **separate deliverable**:
 | Image build | `deploy/shared/docker/Dockerfile` |
 | Compose how-to | `deploy/shared/docs/compose.md` |
 | CI Mongo service | `.github/workflows/tests.yml` |
-| Deploy make targets | `makefile` (`deploy-compose`, `deploy-compose-embedded`, `down-compose*`) |
+| Deploy commands | `packages/python/devtasks/deploy.py` (`uv run deploy compose up [--embedded]`, `down`, `clean`) |

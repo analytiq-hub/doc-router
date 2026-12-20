@@ -1,8 +1,9 @@
 name: Tests
 
-# The same targets a developer runs locally: `make tests-ci` (a representative Python sample, marked
-# `ci`, about a minute; the full suite is `make tests`) and `make tests-ts` (TypeScript SDK and MCP
-# server). Called by ci.yml (pull requests) and release.yml (tags, before images are built).
+# The same commands a developer runs locally: `uv run tests ci` (a representative Python sample, marked
+# `ci`, about a minute; the full suite is `uv run tests`) and `uv run tests ts` (TypeScript SDK and MCP
+# server). `uv run` installs the Python dependencies from uv.lock first. Called by ci.yml (pull
+# requests) and release.yml (tags, before images are built).
 
 on:
   workflow_dispatch:
@@ -27,6 +28,7 @@ jobs:
       ENV: pytest
       MONGODB_URI: mongodb://localhost:27017/?directConnection=true
       APP_SECRET: test_secret_key_for_ci_32bytes_min!!
+      UV_PYTHON: '3.12'   # the Python set up below, as in the backend image
       # A hanging test fails after 5 minutes with a stack trace instead of stalling the job.
       PYTEST_ADDOPTS: --timeout=300
     steps:
@@ -48,8 +50,8 @@ jobs:
           python -m pip install --quiet pymongo
           python .github/scripts/wait-for-mongodb-search.py
 
-      - name: make tests-ci
-        run: make tests-ci
+      - name: uv run tests ci
+        run: uv run tests ci
 
   typescript:
     runs-on: ubuntu-latest
@@ -85,7 +87,8 @@ jobs:
           python -m pip install --quiet pymongo
           python .github/scripts/wait-for-mongodb-search.py
 
-      - name: make tests-ts
+      - name: uv run tests ts
         env:
           SDK_TEST_PYTHON: ${{ steps.python.outputs.python-path }}
-        run: make tests-ts
+          UV_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: uv run tests ts

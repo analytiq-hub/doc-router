@@ -1,6 +1,6 @@
 # DocRouter Community Edition: AWS Marketplace release notes
 
-One section per version submitted, newest first: `make aws-marketplace-submit VERSION=vX.Y.Z` sends the text
+One section per version submitted, newest first: `uv run aws-marketplace submit vX.Y.Z` sends the text
 under `## vX.Y.Z` as is (30,000 characters at most). Write the section before submitting. Versions before
 v55.0.7 were entered in the portal.
 

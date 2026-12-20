@@ -7,7 +7,7 @@ from .conftest_utils import (
     get_auth_headers,
 )
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 logger = logging.getLogger(__name__)
 

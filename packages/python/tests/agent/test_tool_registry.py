@@ -16,7 +16,7 @@ from analytiq_data.agent.tool_registry import (
 )
 from analytiq_data.team_permissions import ALL_CAPABILITIES
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 def _context_with_all_capabilities(**extra: object) -> dict:

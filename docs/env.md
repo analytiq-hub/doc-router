@@ -35,7 +35,7 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   (MongoDB Community Server + Community Search, access control on): the `root` admin user, the
   `docrouter` user the app connects as, and the `mongot` search sync user.
 - **Required**: only for the embedded compose; compose refuses to start without them. Generate them
-  with `deploy/compose/mongodb/generate-env.sh <env file>` (`make deploy-compose-embedded` does this
+  with `deploy/compose/mongodb/generate-env.sh <env file>` (`uv run deploy compose up --embedded` does this
   in `.env.compose.embedded`). Alphanumeric, so they need no URL-encoding in `MONGODB_URI`.
 - **Changing them**: a new `MONGODB_APP_PASSWORD` or `MONGOT_PASSWORD` takes effect on the next
   `up` (`mongodb-init` updates the users). `MONGODB_ROOT_PASSWORD` is fixed at first start; change it
@@ -87,7 +87,7 @@ The DocRouter project uses a single `.env` file at the project root that is shar
 - **Usage**:
   - Session JWT mint/verify (`packages/python/app/session_jwt.py`, `packages/python/app/auth.py`)
   - Token encryption/decryption (`packages/python/analytiq_data/crypto/encryption.py`)
-- **Local dev / compose deploy**: `scripts/check-app-secret-env.sh` runs from `start-all.sh` and `make deploy-compose` if `.env` still defines `NEXTAUTH_SECRET` or omits `APP_SECRET`.
+- **Local dev / compose deploy**: `scripts/check-app-secret-env.sh` runs from `start-all.sh` and `uv run deploy compose up` if `.env` still defines `NEXTAUTH_SECRET` or omits `APP_SECRET`.
 
 ### `ADMIN_PASSWORD_CHANGE_REQUIRED`
 - **Purpose**: The admin created at first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` must set a new
@@ -294,7 +294,7 @@ The following environment variables are used for various LLM providers:
 ## Worker Configuration
 
 ### `DOCROUTER_WORKERS_ENABLED`
-- **Purpose**: Whether the FastAPI process starts asyncio queue consumers (OCR, LLM, KB index, webhook, flow_run). Set to `0` or `false` on the API when queue work runs only in `worker/worker.py` (for example Docker Compose `queue-worker`). Unset defaults to enabled for local combined dev (`make deploy`).
+- **Purpose**: Whether the FastAPI process starts asyncio queue consumers (OCR, LLM, KB index, webhook, flow_run). Set to `0` or `false` on the API when queue work runs only in `worker/worker.py` (for example Docker Compose `queue-worker`). Unset defaults to enabled for local combined dev (`uv run deploy`).
 - **Default**: enabled when unset
 - **Usage**: `packages/python/app/main.py` lifespan. Does not affect stored worker counts in `system_settings` (see Worker settings in the admin UI).
 
@@ -322,7 +322,7 @@ The following environment variables are used for various LLM providers:
 
 ### `BASE_URL`
 - **Purpose**: Base URL for UI testing
-- **Default**: `"http://localhost:5173"` (`make dev` Vite); use `http://localhost:3000` for compose edge
+- **Default**: `"http://localhost:5173"` (`uv run dev` Vite); use `http://localhost:3000` for compose edge
 - **Usage**: UI test configuration (`tests-ui/utils/test-helpers.ts`)
 
 ### `API_URL`

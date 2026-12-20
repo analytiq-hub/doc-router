@@ -52,9 +52,12 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir uv
 
-# Install Python deps before copying source (better layer caching)
-COPY packages/python/requirements.txt ./packages/python/
-RUN uv pip install --system --no-cache-dir -r packages/python/requirements.txt
+# Install Python deps before copying source (better layer caching): the versions in uv.lock,
+# without the dev group (tests, the in-repo SDK) or the project itself (the developer commands).
+COPY pyproject.toml uv.lock ./
+RUN uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt && \
+    uv pip install --system --no-cache-dir -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 # Copy the packages and repo-root schemas (credential kinds, etc.)
 COPY packages/ ./packages/

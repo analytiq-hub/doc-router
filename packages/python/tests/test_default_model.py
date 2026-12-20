@@ -8,7 +8,7 @@ import analytiq_data as ad
 from analytiq_data.llm import llm as llm_module
 from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 async def _providers(db, *rows):

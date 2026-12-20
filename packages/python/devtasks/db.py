@@ -65,7 +65,7 @@ class Target:
             from dotenv import dotenv_values
             from pymongo.uri_parser import parse_uri
         except ImportError as e:
-            _fail(f"{e.name} is not installed in .venv; run `make setup` first.")
+            _fail(f"{e.name} is not installed in .venv; run `uv run init` first.")
         values = dotenv_values(ROOT / ".env")
         self.environment = environment
         self.uri = os.environ.get("MONGODB_URI") or values.get("MONGODB_URI") or "mongodb://localhost:27017"

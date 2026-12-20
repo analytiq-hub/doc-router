@@ -11,7 +11,7 @@
 //   node tools/dump_nodes.js --upstream-root DIR --subdir REL/PATH [--subdir REL2]
 //
 // If Node prints DEP0040 (deprecated built-in `punycode`), that comes from upstream
-// bundles — use `node --disable-warning=DEP0040 …` (see makefile `flow-node-dump`).
+// bundles — use `node --disable-warning=DEP0040 …` (see `uv run flow-port node-dump`, packages/python/devtasks/porting.py).
 "use strict";
 
 const fs = require("fs");

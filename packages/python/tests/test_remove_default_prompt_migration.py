@@ -5,7 +5,7 @@ from bson import ObjectId
 
 from analytiq_data.migrations.migration import RemoveDefaultPrompt
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 @pytest.mark.asyncio

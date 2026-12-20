@@ -1,6 +1,6 @@
 # Credential kinds porting status
 
-Bulk-generated JSON under this directory comes from `make credential-dump` → `make credential-port` (see `docs/docrouter_credentials.md` §10).
+Bulk-generated JSON under this directory comes from `uv run flow-port credential-dump` → `uv run flow-port credential-port` (see `docs/docrouter_credentials.md` §10).
 
 Track kinds that are intentionally **not** declarative JSON here:
 

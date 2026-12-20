@@ -32,7 +32,7 @@ that drives the real UI against a local stack and shows the voice-over as captio
 
 ## Prerequisites
 
-- `make dev` running (FastAPI on :8000 with its in-process workers, Vite on :5173).
+- `uv run dev` running (FastAPI on :8000 with its in-process workers, Vite on :5173).
 - `tests-ui` dependencies installed: `cd tests-ui && npm install`.
 - `ffmpeg` on `PATH` for recording.
 - `.env` in this folder (git-ignored) with `DEMO_EMAIL`, `DEMO_PASSWORD`, `DEMO_NAME`.

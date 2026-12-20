@@ -5,7 +5,7 @@ import pytest
 import analytiq_data as ad
 from analytiq_data.common.public_url import DEV_PUBLIC_URL, PublicUrlError
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 # DocRouter Community Edition AMI.
 #
-#   make ami VERSION=v54.0.0 AMI_VARS=<path to ami.pkrvars.hcl>
+#   uv run ami build v54.0.0 [--vars <path to ami.pkrvars.hcl>]
 #
 # Installs the release bundle (docrouter-ami-bundle-<version>.tar.gz) on Ubuntu 24.04 with Docker,
 # pre-pulls the images and enables DocRouter without starting it. First boot generates the
@@ -27,7 +27,7 @@ variable "version" {
 
 variable "bundle" {
   type        = string
-  description = "Local path of docrouter-ami-bundle-<version>.tar.gz (make ami downloads it from the release)"
+  description = "Local path of docrouter-ami-bundle-<version>.tar.gz (uv run ami downloads it from the release)"
 }
 
 variable "region" {

@@ -1,6 +1,6 @@
 """Wait until the CI MongoDB service accepts connections and can create search indexes (mongot up).
 
-Used by .github/workflows/tests.yml before `make tests` / `make tests-ts`. Exits non-zero after
+Used by .github/workflows/tests.yml before `uv run tests` / `uv run tests ts`. Exits non-zero after
 about two minutes.
 """
 

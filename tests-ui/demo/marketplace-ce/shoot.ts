@@ -1,7 +1,7 @@
 /**
  * Screenshots for the DocRouter Community Edition AWS Marketplace listing.
  *
- * Drives the real UI (make dev: Vite :5173, FastAPI :8000) in the `insurance` team of the Datos demo
+ * Drives the real UI (uv run dev: Vite :5173, FastAPI :8000) in the `insurance` team of the Datos demo
  * (tests-ui/demo/datos-2026/steps.yaml) and saves full-window PNGs into out/:
  *   01-documents.png         document list
  *   02-config-agent.png      the chat agent building a tag, schema and prompt, then running it

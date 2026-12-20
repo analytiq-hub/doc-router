@@ -434,7 +434,7 @@ README.md             # This file
 
 ### SDK Dependency
 
-The MCP server depends on `@docrouter/sdk` by semver range (e.g. `^2.0.0`), and the SDK is published separately from `../sdk`. For local development, `make setup` installs the in-repo SDK with `npm install --no-save ../sdk`, so the MCP server builds against the current SDK source even before that SDK version is on npm.
+The MCP server depends on `@docrouter/sdk` by semver range (e.g. `^2.0.0`), and the SDK is published separately from `../sdk`. For local development, `uv run init` installs the in-repo SDK with `npm install --no-save ../sdk`, so the MCP server builds against the current SDK source even before that SDK version is on npm.
 
 When the MCP server uses SDK features that are not yet published:
 

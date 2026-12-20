@@ -11,7 +11,7 @@ from analytiq_data.kb_search_index_ensure import (
     list_kb_search_index_names,
 )
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 def test_is_kb_search_index_command_unsupported():

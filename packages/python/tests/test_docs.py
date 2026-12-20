@@ -34,7 +34,7 @@ from analytiq_data.common.doc import EXTENSION_TO_MIME
 from PIL import Image, ImageDraw, ImageFont
 from analytiq_data.common.file import libreoffice_filelock, get_libreoffice_cmd
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@ Manual regression on `main`. Re-run after large router, auth, deploy, or UI migr
 
 **Prereqs:** FastAPI :8000 + Vite :5173, signed-in session.
 
-- **Default:** `make dev` → FastAPI + **http://localhost:5173** (Vite only)
+- **Default:** `uv run dev` → FastAPI + **http://localhost:5173** (Vite only)
 - **Docker compose:** edge **http://localhost:3000** → Vite nginx frontend (see `deploy/compose/nginx.conf`). Rebuild **both** `frontend` and `backend` (`docker compose build --no-cache frontend backend`). SPA must use **`/fastapi`** (not `http://localhost:8000`) so session cookies work.
 
 ## Session / API
@@ -39,7 +39,7 @@ Register in Google/GitHub OAuth apps when using Vite:
 
 | Check | Result |
 |-------|--------|
-| `make build-vite` (`npm run typecheck` + `npm run build`) | ✅ (CI: compiled by the frontend image build in `.github/workflows/release.yml`) |
+| `uv run build vite` (`npm run typecheck` + `npm run build`) | ✅ (CI: compiled by the frontend image build in `.github/workflows/release.yml`) |
 | `npm run preview:vite` + spot-check a route | manual (serves `dist-vite/`; API still needs FastAPI or proxy) |
 
 Build notes (non-blocking): esbuild CSS nesting warnings from Formio styles; main chunk &gt;500 kB (code-split later).

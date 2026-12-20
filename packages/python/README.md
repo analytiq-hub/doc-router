@@ -1,19 +1,17 @@
-# Steps to upgrade `requirements.txt` python versions to latest
+# Python packages
+
+The backend (`app/`), the worker (`worker/`), the shared library (`analytiq_data/`), the developer
+commands (`devtasks/`) and the Python SDK (`sdk/`).
+
+Dependencies are declared in the repository's `pyproject.toml` and locked in `uv.lock`. `uv run` (any
+command) installs them into `.venv` at the repository root; the backend image installs the same
+versions (`deploy/shared/docker/Dockerfile`).
 
 ```bash
-# Create the venv, if not already created
-mkdir ~/.venv
-python -m venv ~/.venv/doc-router
-. ~/.venv/bin/activate
-pip install -r packages/requirements.txt
-
-# Upgrade all modules
-for i in `./packages/list_modules.py`; do pip install --upgrade $i; done
-
-# Get all upgraded module versions
-for i in `./packages/list_modules.py`; do pip freeze|grep $i; done
-
-# Save the output in packages/requirements.txt
-# Keep in mind legacy-cgi is only available on python 3.13 or newer:
-legacy-cgi==2.6.2; python_version >= "3.13"
+uv add 'somepackage>=1.2'          # add a dependency (updates pyproject.toml and uv.lock)
+uv add --dev 'somepackage>=1.2'    # a test or development dependency
+uv lock --upgrade-package litellm  # upgrade one package within its range
+uv lock --upgrade                  # upgrade everything (then run uv run tests)
 ```
+
+Commit `pyproject.toml` and `uv.lock` together.

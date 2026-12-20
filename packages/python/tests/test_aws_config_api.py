@@ -6,7 +6,7 @@ import analytiq_data as ad
 
 from tests.conftest_utils import client, get_auth_headers
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 URL = "/v0/account/aws_config"
 # Fake values in the right format, built at run time so secret scanners do not flag the source.

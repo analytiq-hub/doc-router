@@ -9,7 +9,7 @@ import pytest
 
 import analytiq_data as ad
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 class _PassThroughNode:

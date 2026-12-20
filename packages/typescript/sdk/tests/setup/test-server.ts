@@ -181,10 +181,17 @@ export class TestServer {
       throw new Error(`No suitable Python version found. Tried: ${pythonVersions.join(', ')}`);
     }
 
-    // Install requirements from packages directory using uv pip install with virtual environment
+    // Install the backend's dependencies at the versions in the repository's uv.lock (without the
+    // dev group: the backend needs none of it).
     console.log('Installing Python dependencies...');
     const venvPython = path.join(sdkDir, '.venv/bin/python');
-    await this.execCommand(`uv pip install --python ${venvPython} -r ${path.join(packagesDir, 'requirements.txt')}`, packagesDir);
+    const repoRoot = path.join(packagesDir, '../..');
+    const requirements = path.join(sdkDir, '.venv/backend-requirements.txt');
+    await this.execCommand(
+      `uv export --frozen --no-dev --no-emit-project --no-hashes --project ${repoRoot} -o ${requirements}`,
+      repoRoot,
+    );
+    await this.execCommand(`uv pip install --python ${venvPython} -r ${requirements}`, repoRoot);
   }
 
   private async execCommand(command: string, cwd: string): Promise<void> {

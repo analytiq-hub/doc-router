@@ -35,7 +35,7 @@ set +a
 
 "$PROJECT_ROOT/scripts/check-app-secret-env.sh" "$PROJECT_ROOT/.env"
 
-# IMAGE_TAG can be provided from the environment (e.g. IMAGE_TAG=abc123 make deploy-kind).
+# IMAGE_TAG can be provided from the environment (e.g. IMAGE_TAG=abc123 uv run deploy kind up).
 # If not provided, default to a timestamp-based tag so every deploy gets a unique image tag.
 IMAGE_TAG="${IMAGE_TAG:-$(date +%Y%m%d%H%M%S)}"
 echo "Using image tag: $IMAGE_TAG"

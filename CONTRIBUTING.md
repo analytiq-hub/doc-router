@@ -21,7 +21,7 @@ Thank you for your interest in contributing to Smart Document Router! This docum
 
 ### Local Development
 1. Follow the [Local Development Setup](./docs/INSTALL.local_devel.md) guide
-2. Run the backend tests: `make test`
+2. Run the backend tests: `uv run tests`
 3. Run the frontend: `cd packages/typescript/frontend && npm run dev`
 
 ## Code Style Guidelines

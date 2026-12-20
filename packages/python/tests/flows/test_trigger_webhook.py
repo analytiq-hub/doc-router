@@ -14,7 +14,7 @@ from starlette.testclient import TestClient
 
 import analytiq_data as ad
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 def test_filename_from_content_disposition_quoted() -> None:

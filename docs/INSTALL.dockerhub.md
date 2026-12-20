@@ -20,11 +20,6 @@ docker compose -f docker-compose.dockerhub.embedded.yml pull
 docker compose -f docker-compose.dockerhub.embedded.yml up -d
 ```
 
-Or use the makefile:
-```bash
-make deploy-compose-dockerhub-embedded
-```
-
 This will:
 - Pull the latest frontend and backend images from DockerHub
 - Start MongoDB in a container
@@ -83,11 +78,6 @@ docker compose -f docker-compose.dockerhub.embedded.yml up -d
 ```bash
 cd deploy/compose
 docker compose -f docker-compose.dockerhub.embedded.yml down
-```
-
-Or use the makefile:
-```bash
-make down-compose
 ```
 
 ## Viewing Logs
@@ -152,13 +142,13 @@ If you want to build the images yourself:
 
 ```bash
 # Build both images with default settings
-make dockerhub-build
+uv run build images
 
 # Build with custom backend URL
-make dockerhub-build PUBLIC_API_URL=https://<mydomain>/fastapi
+uv run build images --public-api-url https://<mydomain>/fastapi
 
 # Build and push both images to DockerHub
-make dockerhub-build-push
+uv run build images --push
 ```
 
 See [DOCKERHUB_SETUP.md](./DOCKERHUB_SETUP.md) for more details on building and publishing images.

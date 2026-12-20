@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.conftest_utils import TEST_TEAM_ID, get_auth_headers
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 @pytest.mark.asyncio

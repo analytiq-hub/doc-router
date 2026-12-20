@@ -2,7 +2,7 @@ import pytest
 from tests.conftest_utils import client, get_token_headers
 import logging
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 logger = logging.getLogger(__name__)
 

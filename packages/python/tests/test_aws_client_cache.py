@@ -7,7 +7,7 @@ import pytest
 import analytiq_data as ad
 from analytiq_data.aws import aws_client as awsmod
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 class _Clock:

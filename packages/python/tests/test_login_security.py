@@ -14,7 +14,7 @@ from app.main import app
 from app.password_policy import password_problem, validate_password
 from app.session_jwt import mint_session_jwt, SESSION_COOKIE_NAME
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 assert os.environ["ENV"] == "pytest"
 

@@ -7,7 +7,7 @@ from bson import ObjectId
 
 from analytiq_data.migrations.migration import RenameOrganizationsToTeams
 
-pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
+pytestmark = pytest.mark.ci  # uv run tests ci: representative fast sample
 
 
 async def _seed(db) -> tuple[ObjectId, str]:

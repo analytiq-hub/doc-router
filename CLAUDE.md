@@ -5,11 +5,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Development Commands
 
 ### Setup and Installation
-- The Python virtual environment is **`.venv` at the repository root**. Activate it from the repo top: `. .venv/bin/activate` (not from `packages/python` alone).
-- `make setup` - Set up Python virtual environment and install all dependencies
-- `make dev` - Start all development services (equivalent to `./start-all.sh`)
-- `make tests` - Run Python tests in packages/python/tests/
-- `make clean` - Remove virtual environment
+- Python is managed with **uv**: dependencies are declared in the root `pyproject.toml` and locked in `uv.lock`. `uv run <command>` installs them into **`.venv` at the repository root** before running. There is no makefile.
+- `uv run init` - First-time setup: the TypeScript packages and the flows Code node runtime (`--ui` adds the UI tests, `--kind` the kind cluster)
+- `uv run dev` - Start all development services: migrations, FastAPI, worker, Vite (`./start-all.sh`)
+- `uv run <command> -h` - Each command's options. Commands live in `packages/python/devtasks/` and are listed under `[project.scripts]` in `pyproject.toml`
+- `uv add 'pkg>=x'` / `uv add --dev 'pkg>=x'` - Add a dependency; `uv lock --upgrade-package pkg` upgrades one (commit `pyproject.toml` and `uv.lock` together)
 
 ### Frontend (Vite SPA)
 Navigate to `packages/typescript/frontend/` directory:
@@ -18,15 +18,27 @@ Navigate to `packages/typescript/frontend/` directory:
 - `npm run preview` - Serve production build locally
 - `npm run typecheck` - TypeScript check
 - `npm run lint` - ESLint
+- `uv run build vite` - Typecheck and build from the repository root
 
 ### Backend (FastAPI)
-From `packages/` directory with activated virtual environment:
-- `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000` - Start development server
-- `python worker/worker.py` - Start background worker process
+From `packages/python/`:
+- `uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000` - Start development server
+- `uv run python worker/worker.py` - Start background worker process
+- `uv run python migrate.py` - Run the database migrations
 
 ### Testing
-- `. .venv/bin/activate; pytest -n auto packages/python/tests/` - Run all Python tests with parallel execution
+- `uv run tests` - Python tests in parallel, without the slow KB ones; extra arguments go to pytest (`uv run tests -k webhooks`)
+- `uv run tests ci|kb|flow|scale|all` - Other Python sets (`ci` is what CI runs)
+- `uv run tests ts` / `uv run tests vitest` / `uv run tests ui` - TypeScript SDK and MCP / frontend Vitest / Puppeteer UI tests
+- `uv run pytest packages/python/tests/test_x.py` - pytest directly
 - Tests are located in `packages/python/tests/` with comprehensive coverage of API endpoints
+
+### Deploy and release
+- `uv run deploy compose up [--embedded]` / `down` / `clean` / `logs` - Docker Compose
+- `uv run deploy kind setup|up|down|destroy` - Local Kubernetes (kind)
+- `uv run build images [frontend|backend] [--push]` - Container images
+- `uv run ami build vX.Y.Z` / `uv run aws-marketplace <step> vX.Y.Z` - AWS Marketplace AMI and releases
+- `uv run db backup dev` / `uv run db restore dev backups/dev-<time>` - Local database dumps
 
 ## Architecture Overview
 
@@ -81,14 +93,14 @@ The Smart Document Router is a full-stack document processing platform with huma
 ## Development Workflow
 
 ### Starting Development Environment
-1. Run `make setup` to install dependencies
+1. Run `uv run init` to install dependencies
 2. Configure the top-level `.env` file
 3. Start MongoDB locally or use cloud instance
-4. Run `make dev` or `./start-all.sh` to start all services
+4. Run `uv run dev` or `./start-all.sh` to start all services
 
 ### Services Running
 - FastAPI backend: http://localhost:8000 (API docs at /docs)
-- Vite SPA: http://localhost:5173 — `make dev` starts FastAPI + Vite (`DOCROUTER_DEV_VITE=0` to skip UI only). Public env: `VITE_*` (see `src/config/publicEnv.ts`).
+- Vite SPA: http://localhost:5173 — `uv run dev` starts FastAPI + Vite (`DOCROUTER_DEV_VITE=0` to skip UI only). Public env: `VITE_*` (see `src/config/publicEnv.ts`).
 - Compose/K8s/release frontend image: **Vite** only (`Dockerfile` targets `frontend` + `runner` nginx, `dist-vite/`)
 - Background worker: processes queue tasks
 - Static file server: http://localhost:8080 (for public assets)
