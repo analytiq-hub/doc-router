@@ -66,10 +66,15 @@ export function fastApiBrowserBase(): string {
   return raw.replace(/\/$/, '') || '/fastapi';
 }
 
-/** OpenAPI / Swagger UI (same origin in dev, compose, and kind). */
-export function fastApiDocsHref(): string {
+/** A page the backend serves itself, such as `docs` (same origin in dev, compose, and kind). */
+export function fastApiHref(path: string): string {
   const base = fastApiBrowserBase().replace(/\/$/, '') || '/fastapi';
-  return `${base}/docs`;
+  return `${base}/${path.replace(/^\//, '')}`;
+}
+
+/** OpenAPI / Swagger UI. */
+export function fastApiDocsHref(): string {
+  return fastApiHref('docs');
 }
 
 const fastApiBrowserBaseUrl = fastApiBrowserBase();
