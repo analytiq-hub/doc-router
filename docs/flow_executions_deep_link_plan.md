@@ -11,7 +11,7 @@ Plan to fix **“Last run”** links from the document Flows sidebar and add **e
 ## Problem
 
 1. **Document sidebar → flow run:** `PDFFlowsSidebar` links “Last run …” to  
-   `/orgs/{orgId}/flows/{flowId}?tab=executions`  
+   `/teams/{teamId}/flows/{flowId}?tab=executions`  
    even when `resultRow.execution_id` is known. The Executions tab opens on the **latest page-1 row** (auto-selects first list item), not the run that produced the document result.
 
 2. **No filters on per-flow executions:** `FlowExecutionsView` loads `GET …/executions?flow_id=…` with pagination only. The API already accepts `status` and `mode` query params; the UI does not expose them.
@@ -33,13 +33,13 @@ Plan to fix **“Last run”** links from the document Flows sidebar and add **e
 
 | Area | Today |
 |------|--------|
-| Flow detail URL | `/orgs/{orgId}/flows/{flowId}?tab=editor\|executions` (`FlowDetailPageClient`, `tabFromQuery`). |
+| Flow detail URL | `/teams/{teamId}/flows/{flowId}?tab=editor\|executions` (`FlowDetailPageClient`, `tabFromQuery`). |
 | Document “Last run” link | `PDFFlowsSidebar.tsx` → `?tab=executions` only (ignores `execution_id`). |
 | Executions list | `FlowExecutionsView` → `listExecutions({ flowId, limit, offset })`. |
 | Selection | On load, auto-selects first row unless user cleared selection. |
 | Execution detail | `getExecution(flowId, executionId)` — works regardless of list page. |
-| List API | `GET /v0/orgs/{orgId}/executions` with optional `flow_id`, `status`, `mode`, `limit`, `offset` (`flows.py` `list_executions`). |
-| Org-wide executions | `FlowExecutionsAll` — same list API, no filters in UI. |
+| List API | `GET /v0/teams/{teamId}/executions` with optional `flow_id`, `status`, `mode`, `limit`, `offset` (`flows.py` `list_executions`). |
+| Team-wide executions | `FlowExecutionsAll` — same list API, no filters in UI. |
 
 ### Execution modes (for filters)
 
@@ -68,7 +68,7 @@ Patterns worth mirroring (neutral summary):
 ### DocRouter delta (intentional simplifications)
 
 - Use **query param** `execution` on the existing flow detail URL instead of a nested route segment (smaller Next.js change):  
-  `/orgs/{orgId}/flows/{flowId}?tab=executions&execution={executionId}`
+  `/teams/{teamId}/flows/{flowId}?tab=executions&execution={executionId}`
 - Phase 1 filters: **status** + **mode** only (API already supports both).
 - Defer workflow-version filter until we expose revision labels in list API (n8n’s `workflowVersionId` filter).
 - Defer custom metadata / annotation filters (not in our execution model today).
@@ -87,7 +87,7 @@ Patterns worth mirroring (neutral summary):
 Helper (new): `utils/flowPageUrl.ts`
 
 ```ts
-flowPageHref(orgId, flowId, { tab?, execution? }, searchParams?)
+flowPageHref(teamId, flowId, { tab?, execution? }, searchParams?)
 ```
 
 - Preserves unrelated query keys when updating tab/execution.
@@ -164,7 +164,7 @@ if document_id:
     query["trigger.document_id"] = document_id
 ```
 
-Ensure index on `(organization_id, flow_id, trigger.document_id, started_at)` or reuse existing `started_at` sort with partial filter.
+Ensure index on `(team_id, flow_id, trigger.document_id, started_at)` or reuse existing `started_at` sort with partial filter.
 
 ### Phase 2 — date range
 
@@ -200,7 +200,7 @@ if started_before:
 |------|--------|
 | `FlowExecutionsView.tsx` | Filter controls; pass `status`/`mode` to `listExecutions`; URL sync. |
 | `flowPageUrl.ts` | Include filter params. |
-| `FlowExecutionsAll.tsx` | (Optional) same status/mode filters for org-wide list. |
+| `FlowExecutionsAll.tsx` | (Optional) same status/mode filters for team-wide list. |
 
 **Acceptance**
 
@@ -248,7 +248,7 @@ if started_before:
 ## Open questions
 
 1. **Param name:** `execution` vs `executionId` — prefer short `execution` for URLs; align with existing `logsFocusExecutionId` state naming internally.
-2. **Org-wide executions page:** apply same filter UX in `FlowExecutionsAll` in phase 1 or defer?
+2. **Team-wide executions page:** apply same filter UX in `FlowExecutionsAll` in phase 1 or defer?
 3. **Document filter discoverability:** should “Last run” also pass `mode=event` or `document_id` in the URL for context, or only `execution`?
 
 ---

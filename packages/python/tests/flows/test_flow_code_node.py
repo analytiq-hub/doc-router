@@ -45,10 +45,10 @@ class FakeStore:
         self.written: dict[str, bytes] = {}
         self.reads: list[tuple[str, str]] = []
 
-    async def get(self, ref: ad.flows.BinaryRef, _client: Any, *, organization_id: str) -> bytes:
+    async def get(self, ref: ad.flows.BinaryRef, _client: Any, *, team_id: str) -> bytes:
         if ref.data is not None:
             return ref.data
-        self.reads.append((ref.storage_id or "", organization_id))
+        self.reads.append((ref.storage_id or "", team_id))
         return self.files[ref.storage_id or ""]
 
     async def save(self, _client: Any, **kw: Any) -> ad.flows.BinaryRef:
@@ -72,7 +72,7 @@ def store(monkeypatch) -> FakeStore:
 
 def _ctx() -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -200,11 +200,11 @@ async def test_context_and_logs(runner, store):
         "def run(items, context):\n"
         "  print('hello', {'a': 1})\n"
         "  log('world')\n"
-        "  return [{'json': {'node': context['node_id'], 'org': context['organization_id'],"
+        "  return [{'json': {'node': context['node_id'], 'team': context['team_id'],"
         " 'trigger': context['trigger']}}]\n"
     )
     out, ctx = await _run(code, [_item({})])
-    assert out[0].json == {"node": "c1", "org": "org1", "trigger": {"source": "test"}}
+    assert out[0].json == {"node": "c1", "team": "team1", "trigger": {"source": "test"}}
     assert ctx.node_logs["c1"] == ['hello {"a": 1}', "world"]
 
 
@@ -314,8 +314,8 @@ async def test_read_input_file_and_store_a_new_one(runner, store):
     assert upper.storage_id == "flow_blobs:e1/c1/0/upper"
     assert store.written["flow_blobs:e1/c1/0/upper"] == b"HELLO"
     assert upper.mime_type == "text/plain" and upper.file_name == "b.txt"
-    # Input files are read through the organization-scoped reader.
-    assert store.reads == [("flow_blobs:e0/n/0/doc", "org1")]
+    # Input files are read through the team-scoped reader.
+    assert store.reads == [("flow_blobs:e0/n/0/doc", "team1")]
 
 
 @pytest.mark.asyncio
@@ -333,7 +333,7 @@ async def test_inline_input_file_is_readable(runner, store):
 
 @pytest.mark.asyncio
 async def test_read_binary_refuses_other_ids(runner, store):
-    code = "def run(items, context):\n  read_binary('files:other-org.pdf')\n  return items\n"
+    code = "def run(items, context):\n  read_binary('files:other-team.pdf')\n  return items\n"
     with pytest.raises(CodeExecutionError, match="not a file of this node's input items"):
         await _run(code, [_item({})])
     assert store.reads == []
@@ -344,7 +344,7 @@ async def test_output_may_not_reference_other_files(runner, store):
     code = (
         "def run(items, context):\n"
         "  return [{'json': {}, 'binary': {'x': {'mime_type': 'application/pdf',"
-        " 'storage_id': 'files:other-org.pdf'}}}]\n"
+        " 'storage_id': 'files:other-team.pdf'}}}]\n"
     )
     with pytest.raises(CodeExecutionError, match="neither an input file"):
         await _run(code, [_item({})])

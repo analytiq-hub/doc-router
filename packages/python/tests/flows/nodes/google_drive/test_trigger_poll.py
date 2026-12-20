@@ -76,7 +76,7 @@ def _poll_ctx(
     static: dict | None = None,
 ) -> ad.flows.PollContext:
     return ad.flows.PollContext(
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow1",
         flow_revid="rev1",
         node_id="gd1",
@@ -109,7 +109,7 @@ async def test_poll_specific_folder_enqueues_items() -> None:
         }
     )
     files = [{"id": "f1", "name": "New doc"}]
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request_all_items", new_callable=AsyncMock, return_value=files) as m:
             out = await poll_google_drive_trigger(ctx, node)
     assert out is not None
@@ -135,7 +135,7 @@ async def test_poll_specific_file_filters_to_watched_file() -> None:
         {"id": "other", "name": "Other"},
         {"id": "target-file", "name": "Target"},
     ]
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request_all_items", new_callable=AsyncMock, return_value=files):
             out = await poll_google_drive_trigger(ctx, node)
     assert out is not None
@@ -153,7 +153,7 @@ async def test_poll_empty_schedule_returns_none() -> None:
             "folderToWatch": "folder-1",
         }
     )
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request_all_items", new_callable=AsyncMock, return_value=[]):
             out = await poll_google_drive_trigger(ctx, node)
     assert out is None
@@ -169,7 +169,7 @@ async def test_poll_manual_no_data_raises() -> None:
             "folderToWatch": "folder-1",
         }
     )
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request", new_callable=AsyncMock, return_value={"files": []}):
             with pytest.raises(ad.flows.FlowValidationError, match="No data"):
                 await poll_google_drive_trigger(ctx, node)
@@ -185,7 +185,7 @@ async def test_poll_activation_testing_verifies_resource() -> None:
             "folderToWatch": "folder-1",
         }
     )
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request", new_callable=AsyncMock, return_value={"id": "folder-1"}) as m:
             with patch(f"{_GD}.google_api_request_all_items", new_callable=AsyncMock) as list_m:
                 out = await poll_google_drive_trigger(ctx, node)
@@ -219,14 +219,14 @@ async def test_poll_activation_testing_allows_empty() -> None:
             "folderToWatch": "folder-1",
         }
     )
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GD}.google_api_request", new_callable=AsyncMock, return_value={"id": "folder-1"}):
             out = await poll_google_drive_trigger(ctx, node)
     assert out is None
 
 
 @pytest.mark.asyncio
-async def test_poll_resolves_token_via_for_org_not_execution_context() -> None:
+async def test_poll_resolves_token_via_for_team_not_execution_context() -> None:
     """Poll hooks use ``PollContext``; token resolution must not require ``ExecutionContext``."""
     ctx = _poll_ctx(testing=True)
     node = _node(
@@ -236,16 +236,16 @@ async def test_poll_resolves_token_via_for_org_not_execution_context() -> None:
             "folderToWatch": "folder-1",
         }
     )
-    for_org = AsyncMock(return_value="tok")
+    for_team = AsyncMock(return_value="tok")
     exec_ctx_resolve = AsyncMock()
-    with patch(f"{_GD}.resolve_oauth_access_token_for_org", for_org):
+    with patch(f"{_GD}.resolve_oauth_access_token_for_team", for_team):
         with patch(
             "analytiq_data.flows.nodes.google_drive.api.resolve_oauth_access_token",
             exec_ctx_resolve,
         ):
             with patch(f"{_GD}.google_api_request", new_callable=AsyncMock, return_value={"id": "folder-1"}):
                 await poll_google_drive_trigger(ctx, node)
-    for_org.assert_awaited_once_with("org1", node)
+    for_team.assert_awaited_once_with("team1", node)
     exec_ctx_resolve.assert_not_awaited()
 
 
@@ -254,7 +254,7 @@ async def test_trigger_node_execute_replays_items() -> None:
     ad.flows.register_builtin_nodes()
     nt = ad.flows.get("flows.trigger.google_drive")
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",

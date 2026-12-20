@@ -40,7 +40,7 @@ async def test_download_message_attachments_uses_content_bytes() -> None:
         execution_id="x",
         flow_id="f",
         flow_revid="r",
-        organization_id="org",
+        team_id="team",
         mode="manual",
         trigger_data={},
         run_data={},

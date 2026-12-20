@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 import analytiq_data as ad
 
-async def get_llm_model(analytiq_client, prompt_revid: str, organization_id: str | None = None) -> str:
+async def get_llm_model(analytiq_client, prompt_revid: str, team_id: str | None = None) -> str:
     """
     Get the LLM model for a prompt
 
@@ -31,7 +31,7 @@ async def get_llm_model(analytiq_client, prompt_revid: str, organization_id: str
     prompt_model = prompt.get("model") if prompt else None
     # The prompt's model if it is an enabled model, otherwise the default model (logged).
     return await ad.llm.resolve_model(
-        prompt_model, organization_id=organization_id, context=f"prompt {prompt_revid}"
+        prompt_model, team_id=team_id, context=f"prompt {prompt_revid}"
     )
 
 def is_chat_model(llm_model: str) -> bool:  

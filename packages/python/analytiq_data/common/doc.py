@@ -49,17 +49,17 @@ def get_mime_type(file_name: str) -> str:
         return EXTENSION_TO_MIME[ext]
     raise ValueError(f"Unsupported file extension {ext}: {file_name}")
 
-async def get_doc(analytiq_client, document_id: str, organization_id: str | None = None) -> dict:
+async def get_doc(analytiq_client, document_id: str, team_id: str | None = None) -> dict:
     """
-    Get a document by its ID within an organization
+    Get a document by its ID within a team
     
     Args:
         analytiq_client: AnalytiqClient
             The analytiq client
         document_id: str
             Document ID
-        organization_id: str | None
-            Organization ID. If None, will not filter by organization.
+        team_id: str | None
+            Team ID. If None, will not filter by team.
 
     Returns:
         dict
@@ -69,16 +69,16 @@ async def get_doc(analytiq_client, document_id: str, organization_id: str | None
     db = analytiq_client.mongodb_async[db_name]
     collection = db["docs"]
     
-    # Build query based on whether organization_id is provided
+    # Build query based on whether team_id is provided
     query = {"_id": ObjectId(document_id)}
-    if organization_id:
-        query["organization_id"] = organization_id
+    if team_id:
+        query["team_id"] = team_id
     
     return await collection.find_one(query)
 
 async def save_doc(analytiq_client, document: dict) -> str:
     """
-    Save a document (organization_id should be included in document)
+    Save a document (team_id should be included in document)
     
     Args:
         analytiq_client: AnalytiqClient
@@ -96,13 +96,13 @@ async def save_doc(analytiq_client, document: dict) -> str:
     if "_id" not in document:
         document["_id"] = ObjectId()
     
-    if "organization_id" not in document:
-        raise ValueError("organization_id is required")
+    if "team_id" not in document:
+        raise ValueError("team_id is required")
     
     await db.docs.replace_one(
         {
             "_id": document["_id"],
-            "organization_id": document["organization_id"]
+            "team_id": document["team_id"]
         },
         document,
         upsert=True
@@ -113,7 +113,7 @@ async def save_doc(analytiq_client, document: dict) -> str:
     return str(document["_id"])
 
 async def _delete_flow_executions_for_document(
-    analytiq_client, db, document_id: str, organization_id: str
+    analytiq_client, db, document_id: str, team_id: str
 ) -> None:
     """
     Delete finished flow executions triggered by this document, with their ``flow_blobs``.
@@ -121,7 +121,7 @@ async def _delete_flow_executions_for_document(
     Queued or running executions are asked to stop and left in place; the flow
     cleanup worker removes them after ``FLOW_EXECUTION_RETENTION_DAYS``.
     """
-    query = {"organization_id": organization_id, "trigger.document_id": document_id}
+    query = {"team_id": team_id, "trigger.document_id": document_id}
     active = list(ACTIVE_FLOW_DOCUMENT_STATUSES)
     await db.flow_executions.update_many(
         {**query, "status": {"$in": active}},
@@ -138,9 +138,9 @@ async def _delete_flow_executions_for_document(
         await db.flow_executions.delete_one({"_id": execution["_id"]})
 
 
-async def delete_doc(analytiq_client, document_id: str, organization_id: str):
+async def delete_doc(analytiq_client, document_id: str, team_id: str):
     """
-    Delete a document within an organization and everything stored for it: files,
+    Delete a document within a team and everything stored for it: files,
     flow results and executions, form submissions, chat threads, webhook deliveries,
     LLM and OCR results, and KB index entries.
 
@@ -150,10 +150,10 @@ async def delete_doc(analytiq_client, document_id: str, organization_id: str):
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     collection = db["docs"]
-    scope = {"document_id": document_id, "organization_id": organization_id}
+    scope = {"document_id": document_id, "team_id": team_id}
 
     document = await collection.find_one(
-        {"_id": ObjectId(document_id), "organization_id": organization_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if document:
         mongo_file_name = document.get("mongo_file_name")
@@ -164,7 +164,7 @@ async def delete_doc(analytiq_client, document_id: str, organization_id: str):
             await ad.common.delete_file_async(analytiq_client, file_name=pdf_file_name)
 
     await ad.docrouter_flows.delete_flow_results_for_document(db, document_id=document_id)
-    await _delete_flow_executions_for_document(analytiq_client, db, document_id, organization_id)
+    await _delete_flow_executions_for_document(analytiq_client, db, document_id, team_id)
     await db.form_submissions.delete_many(scope)
     await db.chat_threads.delete_many(scope)
     # Pending deliveries are dropped too; their queued messages find no delivery and are skipped.
@@ -187,7 +187,7 @@ async def delete_doc(analytiq_client, document_id: str, organization_id: str):
                 analytiq_client,
                 kb_id,
                 document_id,
-                organization_id
+                team_id
             )
         except Exception as e:
             logger.warning(f"Error removing document {document_id} from KB {kb_id} during deletion: {e}")
@@ -195,7 +195,7 @@ async def delete_doc(analytiq_client, document_id: str, organization_id: str):
 
     await collection.delete_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
 
     logger.info(f"Document {document_id} has been deleted with all stored data.")
@@ -215,7 +215,7 @@ _LIST_DOCS_FIELD_MAP: dict[str, str | None] = {
 
 async def build_docs_match_query(
     db,
-    organization_id: str,
+    team_id: str,
     tag_ids: list[str] | None = None,
     name_search: str | None = None,
     metadata_search: dict[str, str] | None = None,
@@ -223,7 +223,7 @@ async def build_docs_match_query(
     filter_model: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a MongoDB match query for documents (same filters as list_docs)."""
-    query: dict[str, Any] = {"organization_id": organization_id}
+    query: dict[str, Any] = {"team_id": team_id}
     if case_id is not None:
         query["case_id"] = case_id
     if tag_ids:
@@ -236,7 +236,7 @@ async def build_docs_match_query(
 
     grid_match = await build_filter_match(
         filter_model, _LIST_DOCS_FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields={"upload_date"},
         tag_id_fields={"tag_ids"},
         id_field=None,
@@ -248,7 +248,7 @@ async def build_docs_match_query(
 
 async def list_all_matching_docs(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     tag_ids: list[str] | None = None,
     name_search: str | None = None,
     metadata_search: dict[str, str] | None = None,
@@ -261,7 +261,7 @@ async def list_all_matching_docs(
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     query = await build_docs_match_query(
-        db, organization_id,
+        db, team_id,
         tag_ids=tag_ids,
         name_search=name_search,
         metadata_search=metadata_search,
@@ -277,7 +277,7 @@ async def list_all_matching_docs(
 
 async def list_docs(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     skip: int = 0,
     limit: int = 10,
     tag_ids: list[str] = None,
@@ -288,13 +288,13 @@ async def list_docs(
     filter_model: dict[str, Any] | None = None,
 ) -> tuple[list, int]:
     """
-    List documents with pagination within an organization
+    List documents with pagination within a team
 
     Args:
         analytiq_client: AnalytiqClient
             The analytiq client
-        organization_id: str
-            Organization ID to filter documents by
+        team_id: str
+            Team ID to filter documents by
         skip: int
             Number of documents to skip
         limit: int
@@ -319,7 +319,7 @@ async def list_docs(
     collection = db["docs"]
 
     query = await build_docs_match_query(
-        db, organization_id,
+        db, team_id,
         tag_ids=tag_ids,
         name_search=name_search,
         metadata_search=metadata_search,

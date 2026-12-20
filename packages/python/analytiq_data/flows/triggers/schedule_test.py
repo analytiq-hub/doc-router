@@ -16,7 +16,7 @@ from .static_data import load_node_static_data, save_node_static_data
 async def enqueue_schedule_trigger_test_run(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid_lineage: str,
     revision_snapshot: dict[str, Any],
@@ -39,7 +39,7 @@ async def enqueue_schedule_trigger_test_run(
     db = ad.common.get_async_db(analytiq_client)
     static_data = await load_node_static_data(db, flow_id, trigger_node_id)
     ctx = ad.flows.PollContext(
-        organization_id=organization_id,
+        team_id=team_id,
         flow_id=flow_id,
         flow_revid=flow_revid_lineage,
         node_id=trigger_node_id,
@@ -78,7 +78,7 @@ async def enqueue_schedule_trigger_test_run(
         "_id": exec_oid,
         "flow_id": flow_id,
         "flow_revid": flow_revid_lineage,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "mode": "schedule",
         "status": "queued",
         "started_at": datetime.now(UTC),
@@ -108,7 +108,7 @@ async def enqueue_schedule_trigger_test_run(
             "flow_id": flow_id,
             "flow_revid": flow_revid_lineage or "",
             "execution_id": exec_id,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "trigger": trigger,
         },
     )

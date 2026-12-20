@@ -1,6 +1,6 @@
 # DocRouter TypeScript SDK
 
-A TypeScript SDK for the DocRouter API, providing type-safe access to document processing, OCR, LLM, and organization management features.
+A TypeScript SDK for the DocRouter API, providing type-safe access to document processing, OCR, LLM, and team management features.
 
 ## Publishing to npm
 
@@ -88,30 +88,30 @@ const client = new DocRouterAccount({
   accountToken: 'your-account-token-here'
 });
 
-// List organizations
-const orgs = await client.organizations.list();
+// List teams
+const teams = await client.teams.list();
 
-// Create organization tokens
-const token = await client.tokens.createOrganizationToken({
+// Create team tokens
+const token = await client.tokens.createTeamToken({
   name: 'My App Token',
   lifetime: 86400 // 24 hours
-}, 'org-123');
+}, 'team-123');
 ```
 
-### Using Organization Token
+### Using Team Token
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://api.docrouter.com',
-  orgToken: 'your-org-token-here',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token-here',
+  teamId: 'team-123'
 });
 
-// Upload documents (organizationId is automatically included)
+// Upload documents (teamId is automatically included)
 const result = await client.documents.upload({
-  organizationId: 'org-123',
+  teamId: 'team-123',
   documents: [
     {
       name: 'document.pdf',
@@ -128,12 +128,12 @@ const documents = await client.documents.list();
 ### Using JWT Token (Browser)
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://api.docrouter.com',
-  orgToken: 'your-jwt-token-here',
-  organizationId: 'your-org-id'
+  teamToken: 'your-jwt-token-here',
+  teamId: 'your-team-id'
 });
 
 // Run LLM chat with streaming
@@ -148,12 +148,12 @@ await client.llm.chatStream({
 ## Features
 
 - **Type-safe**: Full TypeScript support with generated types
-- **Multiple auth strategies**: Support for account, organization, and JWT tokens
+- **Multiple auth strategies**: Support for account, team, and JWT tokens
 - **Streaming support**: Real-time LLM chat streaming with fetch streams
 - **Node.js & Browser**: Works in both environments with proper polyfills
 - **Error handling**: Comprehensive error handling with retry logic and auth callbacks
 - **Modular**: Import only what you need, or use the full SDK
-- **Two client types**: `DocRouterAccount` and `DocRouterOrg` for different use cases
+- **Two client types**: `DocRouterAccount` and `DocRouterTeam` for different use cases
 
 ## API Reference
 
@@ -167,27 +167,27 @@ const client = new DocRouterAccount({
 });
 
 // Available APIs:
-client.organizations.* // Full organization management
+client.teams.* // Full team management
 client.llm.*          // Account-level LLM operations
 client.tokens.*       // Token management
 client.users.*        // User management
 ```
 
-### DocRouterOrg (Organization-Scoped)
-Use when you have an organization token and want to work within that org.
+### DocRouterTeam (Team-Scoped)
+Use when you have a team token and want to work within that team.
 
 ```typescript
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://api.docrouter.com',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token',
+  teamId: 'team-123'
 });
 
 // Available APIs:
-client.documents.*    // Document management (scoped to org)
-client.llm.*          // LLM operations (scoped to org)
-client.ocr.*          // OCR operations (scoped to org)
-client.tags.*         // Tag management (scoped to org)
+client.documents.*    // Document management (scoped to team)
+client.llm.*          // LLM operations (scoped to team)
+client.ocr.*          // OCR operations (scoped to team)
+client.tags.*         // Tag management (scoped to team)
 ```
 
 ### Core APIs
@@ -207,12 +207,12 @@ client.tags.*         // Tag management (scoped to org)
 - `updateResult(params)` - Update LLM result
 - `deleteResult(params)` - Delete LLM result
 
-#### Organizations
-- `list(params?)` - List organizations
-- `get(id)` - Get organization details
-- `create(request)` - Create organization
-- `update(id, request)` - Update organization
-- `delete(id)` - Delete organization
+#### Teams
+- `list(params?)` - List teams
+- `get(id)` - Get team details
+- `create(request)` - Create team
+- `update(id, request)` - Update team
+- `delete(id)` - Delete team
 
 #### OCR
 - `getBlocks(params)` - Get OCR blocks
@@ -230,9 +230,9 @@ client.tags.*         // Tag management (scoped to org)
 - `createAccountToken(request)` - Create account token
 - `getAccountTokens()` - List account tokens
 - `deleteAccountToken(id)` - Delete account token
-- `createOrganizationToken(request, orgId)` - Create org token
-- `getOrganizationTokens(orgId)` - List org tokens
-- `deleteOrganizationToken(id, orgId)` - Delete org token
+- `createTeamToken(request, teamId)` - Create team token
+- `getTeamTokens(teamId)` - List team tokens
+- `deleteTeamToken(id, teamId)` - Delete team token
 
 #### Users
 - `list(params?)` - List users

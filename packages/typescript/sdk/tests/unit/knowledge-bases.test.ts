@@ -1,14 +1,14 @@
-import { DocRouterOrg } from '../../src';
+import { DocRouterTeam } from '../../src';
 import { HttpClient } from '../../src/http-client';
 
 // Mock the HttpClient
 jest.mock('../../src/http-client');
 const MockedHttpClient = HttpClient as jest.MockedClass<typeof HttpClient>;
 
-describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
-  let client: DocRouterOrg;
+describe('DocRouterTeam Knowledge Bases Unit Tests', () => {
+  let client: DocRouterTeam;
   let mockHttpClient: jest.Mocked<HttpClient>;
-  const testOrgId = 'org-123';
+  const testTeamId = 'team-123';
 
   beforeEach(() => {
     // Reset all mocks
@@ -27,10 +27,10 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
     MockedHttpClient.mockImplementation(() => mockHttpClient);
 
     // Create the client
-    client = new DocRouterOrg({
+    client = new DocRouterTeam({
       baseURL: 'https://api.example.com',
-      orgToken: 'test-token',
-      organizationId: testOrgId
+      teamToken: 'test-token',
+      teamId: testTeamId
     });
   });
 
@@ -63,7 +63,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.createKnowledgeBase({ kb: kbConfig });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases`,
+        `/v0/teams/${testTeamId}/knowledge-bases`,
         kbConfig
       );
       expect(result).toEqual(expectedResponse);
@@ -97,7 +97,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.createKnowledgeBase({ kb: kbConfig });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases`,
+        `/v0/teams/${testTeamId}/knowledge-bases`,
         kbConfig
       );
       expect(result).toEqual(expectedResponse);
@@ -134,7 +134,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.listKnowledgeBases();
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases`,
+        `/v0/teams/${testTeamId}/knowledge-bases`,
         {
           params: {
             skip: 0,
@@ -158,7 +158,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.listKnowledgeBases(params);
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases`,
+        `/v0/teams/${testTeamId}/knowledge-bases`,
         {
           params: {
             skip: 10,
@@ -200,7 +200,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.listKnowledgeBases(params);
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases`,
+        `/v0/teams/${testTeamId}/knowledge-bases`,
         {
           params: {
             skip: 0,
@@ -239,7 +239,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.getKnowledgeBase({ kbId });
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}`
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}`
       );
       expect(result).toEqual(expectedResponse);
     });
@@ -278,7 +278,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.updateKnowledgeBase({ kbId, update });
 
       expect(mockHttpClient.put).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}`,
         update
       );
       expect(result).toEqual(expectedResponse);
@@ -313,7 +313,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.updateKnowledgeBase({ kbId, update });
 
       expect(mockHttpClient.put).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}`,
         update
       );
       expect(result).toEqual(expectedResponse);
@@ -332,7 +332,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.deleteKnowledgeBase({ kbId });
 
       expect(mockHttpClient.delete).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}`
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}`
       );
       expect(result).toEqual(expectedResponse);
     });
@@ -364,7 +364,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.listKBDocuments({ kbId });
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/documents`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/documents`,
         {
           params: {
             skip: 0,
@@ -388,7 +388,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.listKBDocuments(params);
 
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/documents`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/documents`,
         {
           params: {
             skip: 5,
@@ -438,7 +438,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.searchKnowledgeBase({ kbId, search });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/search`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/search`,
         search
       );
       expect(result).toEqual(expectedResponse);
@@ -472,7 +472,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.searchKnowledgeBase({ kbId, search });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/search`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/search`,
         search
       );
       expect(result).toEqual(expectedResponse);
@@ -496,7 +496,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.reconcileKnowledgeBase({ kbId });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/reconcile`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/reconcile`,
         {},
         {
           params: { dry_run: false }
@@ -521,7 +521,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.reconcileKnowledgeBase({ kbId, dry_run: true });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/${kbId}/reconcile`,
+        `/v0/teams/${testTeamId}/knowledge-bases/${kbId}/reconcile`,
         {},
         {
           params: { dry_run: true }
@@ -563,7 +563,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.reconcileAllKnowledgeBases();
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/reconcile-all`,
+        `/v0/teams/${testTeamId}/knowledge-bases/reconcile-all`,
         {},
         {
           params: { dry_run: false }
@@ -595,7 +595,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const result = await client.reconcileAllKnowledgeBases({ dry_run: true });
 
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/reconcile-all`,
+        `/v0/teams/${testTeamId}/knowledge-bases/reconcile-all`,
         {},
         {
           params: { dry_run: true }
@@ -610,7 +610,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       mockHttpClient.get.mockResolvedValue([]);
       await client.listKbChatThreads('kb-1', { limit: 10 });
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/kb-1/chat/threads`,
+        `/v0/teams/${testTeamId}/knowledge-bases/kb-1/chat/threads`,
         { params: { limit: 10 } }
       );
     });
@@ -620,7 +620,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const r = await client.createKbChatThread('kb-1', { title: 'T' });
       expect(r.thread_id).toBe('tid');
       expect(mockHttpClient.post).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/kb-1/chat/threads`,
+        `/v0/teams/${testTeamId}/knowledge-bases/kb-1/chat/threads`,
         { title: 'T' }
       );
     });
@@ -638,7 +638,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       const r = await client.getKbChatThread('kb-1', 't1');
       expect(r).toEqual(detail);
       expect(mockHttpClient.get).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/kb-1/chat/threads/t1`
+        `/v0/teams/${testTeamId}/knowledge-bases/kb-1/chat/threads/t1`
       );
     });
 
@@ -646,7 +646,7 @@ describe('DocRouterOrg Knowledge Bases Unit Tests', () => {
       mockHttpClient.delete.mockResolvedValue({ ok: true });
       await client.deleteKbChatThread('kb-1', 't1');
       expect(mockHttpClient.delete).toHaveBeenCalledWith(
-        `/v0/orgs/${testOrgId}/knowledge-bases/kb-1/chat/threads/t1`
+        `/v0/teams/${testTeamId}/knowledge-bases/kb-1/chat/threads/t1`
       );
     });
   });

@@ -1,7 +1,7 @@
 import { start, dump, sleep, OUT, base, clickText } from './probe-lib.ts';
 
 const { browser, page } = await start();
-await page.goto(`${base}/orgs/6afe2e5ec0d7f78066bd49dd/docs/6afe30c2c0d7f78066bd4a09`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/6afe2e5ec0d7f78066bd49dd/docs/6afe30c2c0d7f78066bd4a09`, { waitUntil: 'networkidle0' });
 await sleep(1500);
 await clickText(page, '[role=tab],button', 'Chat');
 await sleep(1500);

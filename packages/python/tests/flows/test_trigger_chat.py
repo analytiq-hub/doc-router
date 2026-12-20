@@ -85,7 +85,7 @@ def test_resolve_chat_input(
 async def test_execute_manual_run_uses_manual_chat_input() -> None:
     node = FlowsChatTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",

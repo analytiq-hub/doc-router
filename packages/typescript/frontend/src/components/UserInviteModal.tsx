@@ -2,7 +2,7 @@
 
 import debounce from 'lodash/debounce'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Organization } from '@docrouter/sdk'
+import type { Team } from '@docrouter/sdk'
 import { toast } from 'sonner'
 
 import { FormDialog } from '@/components/FormDialog'
@@ -21,9 +21,9 @@ interface UserInviteModalProps {
 
 const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvited }) => {
   const [email, setEmail] = useState('')
-  const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null)
+  const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<Organization[]>([])
+  const [searchResults, setSearchResults] = useState<Team[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -31,7 +31,7 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
   const [shareLink, setShareLink] = useState<{ email: string; url: string } | null>(null)
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
 
-  const searchOrganizations = useCallback(
+  const searchTeams = useCallback(
     (query: string) => {
       if (!query) {
         setSearchResults([])
@@ -39,15 +39,15 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
       }
       setIsSearching(true)
       void docRouterAccountApi
-        .listOrganizations({ nameSearch: query, limit: 20 })
+        .listTeams({ nameSearch: query, limit: 20 })
         .then((response) => {
           setSearchResults(
-            response.organizations.filter((org) => org.type === 'team' || org.type === 'enterprise'),
+            response.teams.filter((team) => team.type === 'business' || team.type === 'enterprise'),
           )
         })
         .catch((err) => {
-          console.error('Failed to search organizations:', err)
-          toastActionError('Failed to search organizations', err)
+          console.error('Failed to search teams:', err)
+          toastActionError('Failed to search teams', err)
         })
         .finally(() => setIsSearching(false))
     },
@@ -55,15 +55,15 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
   )
 
   useEffect(() => {
-    const debouncedSearch = debounce(searchOrganizations, 300)
+    const debouncedSearch = debounce(searchTeams, 300)
     debouncedSearch(searchQuery)
     return () => debouncedSearch.cancel()
-  }, [searchQuery, searchOrganizations])
+  }, [searchQuery, searchTeams])
 
   useEffect(() => {
     if (!open) {
       setEmail('')
-      setSelectedOrg(null)
+      setSelectedTeam(null)
       setSearchQuery('')
       setError(null)
     }
@@ -81,7 +81,7 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
     try {
       const invitation = await docRouterAccountApi.createInvitation({
         email,
-        organization_id: selectedOrg?.id,
+        team_id: selectedTeam?.id,
       })
       if (invitation.email_sent === false && invitation.invitation_url) {
         setShareLink({ email, url: invitation.invitation_url })
@@ -135,46 +135,46 @@ const UserInviteModal: React.FC<UserInviteModalProps> = ({ open, onClose, onInvi
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor="invite-org-search">Add to organization (optional)</FieldLabel>
+        <FieldLabel htmlFor="invite-team-search">Add to team (optional)</FieldLabel>
         <Input
-          id="invite-org-search"
+          id="invite-team-search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search organizations…"
+          placeholder="Search teams…"
         />
         {searchQuery ? (
           <p className="mt-2 max-h-40 overflow-y-auto rounded-md border text-sm">
             {isSearching ? (
               <span className="block p-2 text-muted-foreground">Searching…</span>
             ) : searchResults.length > 0 ? (
-              searchResults.map((org) => (
+              searchResults.map((team) => (
                 <button
-                  key={org.id}
+                  key={team.id}
                   type="button"
                   onClick={() => {
-                    setSelectedOrg(org)
+                    setSelectedTeam(team)
                     setSearchQuery('')
                   }}
                   className="flex w-full items-center justify-between border-b px-3 py-2 text-left last:border-0 hover:bg-muted/60"
                 >
-                  <span>{org.name}</span>
-                  <span className="text-xs text-muted-foreground">{org.type}</span>
+                  <span>{team.name}</span>
+                  <span className="text-xs text-muted-foreground">{team.type}</span>
                 </button>
               ))
             ) : (
-              <span className="block p-2 text-muted-foreground">No organizations found</span>
+              <span className="block p-2 text-muted-foreground">No teams found</span>
             )}
           </p>
         ) : null}
-        {selectedOrg ? (
+        {selectedTeam ? (
           <div className="mt-2 flex items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm">
-            <span>{selectedOrg.name}</span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedOrg(null)}>
+            <span>{selectedTeam.name}</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedTeam(null)}>
               Remove
             </Button>
           </div>
         ) : (
-          <FieldDescription>Only team and enterprise organizations are listed.</FieldDescription>
+          <FieldDescription>Only business and enterprise teams are listed.</FieldDescription>
         )}
       </Field>
     </FormDialog>

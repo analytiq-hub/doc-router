@@ -13,8 +13,8 @@ from bson import ObjectId
 
 # Local imports
 import analytiq_data as ad
-from analytiq_data.common.prompt_list import list_prompts_for_org
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from analytiq_data.common.prompt_list import list_prompts_for_team
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 # Configure logger
@@ -178,14 +178,14 @@ async def validate_and_resolve_schema(prompt: PromptConfig) -> Optional[dict]:
     return schema
 
 # Prompt management endpoints
-@prompts_router.post("/v0/orgs/{organization_id}/prompts", response_model=Prompt)
+@prompts_router.post("/v0/teams/{team_id}/prompts", response_model=Prompt)
 async def create_prompt(
-    organization_id: str,
+    team_id: str,
     prompt: PromptConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Create a prompt"""
-    logger.info(f"create_prompt() start: organization_id: {organization_id}, prompt: {prompt}")
+    logger.info(f"create_prompt() start: team_id: {team_id}, prompt: {prompt}")
     db = ad.common.get_async_db()
 
     # Verify schema if specified
@@ -194,7 +194,7 @@ async def create_prompt(
     # No model given: the deployment's default model.
     if not prompt.model:
         try:
-            prompt.model = await ad.llm.default_model(organization_id)
+            prompt.model = await ad.llm.default_model(team_id)
         except ad.llm.NoLLMModelError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
@@ -214,7 +214,7 @@ async def create_prompt(
     if prompt.tag_ids:
         tags_cursor = db.tags.find({
             "_id": {"$in": [ObjectId(tag_id) for tag_id in prompt.tag_ids]},
-            "organization_id": organization_id
+            "team_id": team_id
         })
         existing_tags = await tags_cursor.to_list(None)
         existing_tag_ids = {str(tag["_id"]) for tag in existing_tags}
@@ -234,7 +234,7 @@ async def create_prompt(
     # Does the prompt name already exist?
     existing_prompt = await db.prompts.find_one({
         "name": prompt_name,
-        "organization_id": organization_id
+        "team_id": team_id
     })
 
     if existing_prompt:
@@ -244,22 +244,22 @@ async def create_prompt(
     else:
         prompt_id, new_prompt_version = await get_prompt_id_and_version(None)
     
-    # Update the prompts collection with name and organization_id
+    # Update the prompts collection with name and team_id
     await db.prompts.update_one(
         {"_id": ObjectId(prompt_id)},
         {"$set": {
             "name": prompt.name,
-            "organization_id": organization_id
+            "team_id": team_id
         }},
         upsert=True
     )
     
     # Validate kb_id if provided
     if prompt.kb_id:
-        # Verify KB exists and belongs to org
+        # Verify KB exists and belongs to team
         kb = await db.knowledge_bases.find_one({
             "_id": ObjectId(prompt.kb_id),
-            "organization_id": organization_id
+            "team_id": team_id
         })
         if not kb:
             raise HTTPException(
@@ -283,7 +283,7 @@ async def create_prompt(
         "created_by": current_user.user_id,
         "tag_ids": prompt.tag_ids,
         "model": prompt.model,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "kb_id": prompt.kb_id,  # Store KB ID for RAG
         "include": prompt.include.model_dump() if prompt.include else DEFAULT_INCLUDE_DUMP,
     }
@@ -296,9 +296,9 @@ async def create_prompt(
     prompt_dict["prompt_revid"] = str(result.inserted_id)
     return Prompt(**prompt_dict)
 
-@prompts_router.get("/v0/orgs/{organization_id}/prompts", response_model=ListPromptsResponse)
+@prompts_router.get("/v0/teams/{team_id}/prompts", response_model=ListPromptsResponse)
 async def list_prompts(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     document_id: str = Query(None, description="Filter prompts by document's tags"),
@@ -306,9 +306,9 @@ async def list_prompts(
     name_search: str = Query(None, description="Search term for prompt names"),
     sort: str = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: str = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """List prompts within an organization"""
+    """List prompts within a team"""
     sort_model = None
     filter_model = None
     if sort:
@@ -323,7 +323,7 @@ async def list_prompts(
             raise HTTPException(status_code=400, detail="Invalid filters JSON")
 
     logger.info(
-        f"list_prompts(): org={organization_id} skip={skip} limit={limit} "
+        f"list_prompts(): team={team_id} skip={skip} limit={limit} "
         f"document_id={document_id} tag_ids={tag_ids} name_search={name_search} "
         f"sort_model={sort_model} filter_model={filter_model}"
     )
@@ -336,7 +336,7 @@ async def list_prompts(
         document = await db.docs.find_one(
             {
                 "_id": ObjectId(document_id),
-                "organization_id": organization_id,
+                "team_id": team_id,
             }
         )
         if not document:
@@ -349,9 +349,9 @@ async def list_prompts(
             # No tags: no prompt applies to this document.
             pre_grid_stages.append({"$match": {"_id": {"$exists": False}}})
 
-    prompts, total_count = await list_prompts_for_org(
+    prompts, total_count = await list_prompts_for_team(
         db,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -367,14 +367,14 @@ async def list_prompts(
         skip=skip,
     )
 
-@prompts_router.get("/v0/orgs/{organization_id}/prompts/{prompt_revid}", response_model=Prompt)
+@prompts_router.get("/v0/teams/{team_id}/prompts/{prompt_revid}", response_model=Prompt)
 async def get_prompt(
-    organization_id: str,
+    team_id: str,
     prompt_revid: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Get a prompt"""
-    logger.info(f"get_prompt() start: organization_id: {organization_id}, prompt_revid: {prompt_revid}")
+    logger.info(f"get_prompt() start: team_id: {team_id}, prompt_revid: {prompt_revid}")
     db = ad.common.get_async_db()
     
     # Get the prompt revision
@@ -384,32 +384,32 @@ async def get_prompt(
     if not revision:
         raise HTTPException(status_code=404, detail="Prompt not found")
     
-    # Get the prompt name and verify organization
+    # Get the prompt name and verify team
     prompt = await db.prompts.find_one({
         "_id": ObjectId(revision["prompt_id"]),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not prompt:
-        raise HTTPException(status_code=404, detail="Prompt not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Prompt not found or not in this team")
     
     # Combine the data
     return _revision_to_prompt(revision, prompt["name"])
 
-@prompts_router.put("/v0/orgs/{organization_id}/prompts/{prompt_id}", response_model=Prompt)
+@prompts_router.put("/v0/teams/{team_id}/prompts/{prompt_id}", response_model=Prompt)
 async def update_prompt(
-    organization_id: str,
+    team_id: str,
     prompt_id: str,
     prompt: PromptConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Update a prompt"""
-    logger.info(f"update_prompt() start: organization_id: {organization_id}, prompt_id: {prompt_id}")
+    logger.info(f"update_prompt() start: team_id: {team_id}, prompt_id: {prompt_id}")
     db = ad.common.get_async_db()
 
     # Check if the prompt exists
     existing_prompt = await db.prompts.find_one({
         "_id": ObjectId(prompt_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not existing_prompt:
         raise HTTPException(status_code=404, detail="Prompt not found")
@@ -420,7 +420,7 @@ async def update_prompt(
     # No model given: the deployment's default model.
     if not prompt.model:
         try:
-            prompt.model = await ad.llm.default_model(organization_id)
+            prompt.model = await ad.llm.default_model(team_id)
         except ad.llm.NoLLMModelError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
@@ -440,7 +440,7 @@ async def update_prompt(
     if prompt.tag_ids:
         tags_cursor = db.tags.find({
             "_id": {"$in": [ObjectId(tag_id) for tag_id in prompt.tag_ids]},
-            "organization_id": organization_id
+            "team_id": team_id
         })
         existing_tags = await tags_cursor.to_list(None)
         existing_tag_ids = {str(tag["_id"]) for tag in existing_tags}
@@ -458,7 +458,7 @@ async def update_prompt(
         sort=[("prompt_version", -1)]
     )
     if not latest_prompt_revision:
-        raise HTTPException(status_code=404, detail="Prompt not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Prompt not found or not in this team")
 
     # Check if only the name has changed
     only_name_changed = (
@@ -503,7 +503,7 @@ async def update_prompt(
         "created_by": current_user.user_id,
         "tag_ids": prompt.tag_ids,
         "model": prompt.model,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "kb_id": prompt.kb_id,  # Store KB ID for RAG
         "include": prompt.include.model_dump() if prompt.include else DEFAULT_INCLUDE_DUMP,
     }
@@ -516,14 +516,14 @@ async def update_prompt(
     new_prompt["name"] = prompt.name  # Add name from the prompts collection
     return Prompt(**new_prompt)
 
-@prompts_router.delete("/v0/orgs/{organization_id}/prompts/{prompt_id}")
+@prompts_router.delete("/v0/teams/{team_id}/prompts/{prompt_id}")
 async def delete_prompt(
-    organization_id: str,
+    team_id: str,
     prompt_id: str,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Delete a prompt"""
-    logger.info(f"delete_prompt() start: organization_id: {organization_id}, prompt_id: {prompt_id}")
+    logger.info(f"delete_prompt() start: team_id: {team_id}, prompt_id: {prompt_id}")
     db = ad.common.get_async_db()
     
     # Get the prompt revision   
@@ -533,13 +533,13 @@ async def delete_prompt(
     if not prompt_revision:
         raise HTTPException(status_code=404, detail="Prompt not found")
     
-    # Get the prompt and verify organization
+    # Get the prompt and verify team
     prompt = await db.prompts.find_one({
         "_id": ObjectId(prompt_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not prompt:
-        raise HTTPException(status_code=404, detail="Prompt not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Prompt not found or not in this team")
   
     # Delete all revisions of this prompt
     result = await db.prompt_revisions.delete_many({
@@ -554,23 +554,23 @@ async def delete_prompt(
         
     return {"message": "Prompt deleted successfully"}
 
-@prompts_router.get("/v0/orgs/{organization_id}/prompts/{prompt_id}/versions", response_model=ListPromptsResponse)
+@prompts_router.get("/v0/teams/{team_id}/prompts/{prompt_id}/versions", response_model=ListPromptsResponse)
 async def list_prompt_versions(
-    organization_id: str,
+    team_id: str,
     prompt_id: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """List all versions of a prompt by prompt_id"""
-    logger.info(f"list_prompt_versions() start: organization_id: {organization_id}, prompt_id: {prompt_id}")
+    logger.info(f"list_prompt_versions() start: team_id: {team_id}, prompt_id: {prompt_id}")
     db = ad.common.get_async_db()
     
-    # Verify the prompt belongs to the organization
+    # Verify the prompt belongs to the team
     prompt = await db.prompts.find_one({
         "_id": ObjectId(prompt_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not prompt:
-        raise HTTPException(status_code=404, detail="Prompt not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Prompt not found or not in this team")
     
     # Get all revisions for this prompt_id, sorted by version descending
     revisions = await db.prompt_revisions.find(

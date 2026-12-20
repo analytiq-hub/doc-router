@@ -24,7 +24,7 @@ Plan for a **Bulk Run Flows** action in the document Actions modal. Operators ca
 
 | Area | Today |
 |------|--------|
-| Document page URL | `/orgs/{orgId}/docs/{documentId}` with optional `?tab=extraction\|flows\|forms` (default: extraction, param omitted). Other query params preserved (e.g. `?bbox`). Implemented in `PDFSidebar.tsx`, `utils/docPageUrl.ts`. |
+| Document page URL | `/teams/{teamId}/docs/{documentId}` with optional `?tab=extraction\|flows\|forms` (default: extraction, param omitted). Other query params preserved (e.g. `?bbox`). Implemented in `PDFSidebar.tsx`, `utils/docPageUrl.ts`. |
 | Document sidebar tabs | **Extraction** (default), **Flows** (when matching flows exist), **Forms** (when matching forms exist). Tab switches update URL via `<Link replace>`; refresh restores tab. Invalid `?tab=flows\|forms` falls back to extraction after probes finish. |
 | Document Flows tab | Lists flows whose **event** trigger tag filter matches the document (`list_matching_flows_for_document`). Flow rows start **collapsed** when the Flows panel is opened; expanding a row **refetches** list metadata + `GET …/flows/result/{document_id}?flow_id=…` (no list polling). |
 | Captured result | `flow_results` collection; `has_captured_result` = row exists for `(document_id, flow_id)`. |
@@ -55,7 +55,7 @@ At execution time the stored trigger `type` is **`docrouter.event`** (`DOCROUTER
 A document–flow pair is **complete** when:
 
 ```text
-flow_results.find_one({ org_id, document_id, flow_id }) exists
+flow_results.find_one({ team_id, document_id, flow_id }) exists
 ```
 
 This is exactly what the UI uses (`has_captured_result`, `getDocumentFlowResult`).
@@ -115,7 +115,7 @@ When **both** are set:
 - **`flow_ids`** — explicit candidate set.
 - **Resulting flows** = `flow_ids ∩ discover_event_flows_for_tag(tag_id)` (intersection, not union). Flows outside the intersection are omitted.
 
-When **only `flow_ids`** — use those flows (active, org-scoped); documents from grid filters only.
+When **only `flow_ids`** — use those flows (active, team-scoped); documents from grid filters only.
 
 When **only `tag_id`** — discover flows from `flow_triggers`; documents narrowed by anchor tag + grid filters.
 
@@ -178,7 +178,7 @@ Mirror `analytiq_data/llm/bulk_analyze.py` → `analytiq_data/docrouter_flows/bu
 ### Endpoint
 
 ```text
-POST /v0/orgs/{organization_id}/flows/bulk-analyze
+POST /v0/teams/{team_id}/flows/bulk-analyze
 Body: {
   mode: "all" | "missing" | "outdated",
   tag_id?: string,                    // anchor tag for event-flow discovery + doc filter
@@ -215,8 +215,8 @@ Response: {
 1. Validate discovery inputs (above).
 2. `list_all_matching_docs(...)` — merge `document_filters.tag_ids` with optional `tag_id`.
 3. **Discover flows** (via `flow_triggers`, not a full `flows` collection scan):
-   - `discovered = discover_event_flows_for_tag(db, org_id, tag_id)` when `tag_id` set — query `flow_triggers` where `org_id` matches, `tag_ids` contains `tag_id`, and `report_result != false`; join to **active** flow headers with valid `active_flow_revid`.
-   - `explicit = flow_ids` (org-scoped, active only) when `flow_ids` set.
+   - `discovered = discover_event_flows_for_tag(db, team_id, tag_id)` when `tag_id` set — query `flow_triggers` where `team_id` matches, `tag_ids` contains `tag_id`, and `report_result != false`; join to **active** flow headers with valid `active_flow_revid`.
+   - `explicit = flow_ids` (team-scoped, active only) when `flow_ids` set.
    - **Candidate flows:** `explicit` only, `discovered` only, or `explicit ∩ discovered` when both set.
 4. For each candidate flow, load active revision + matching `flow_triggers` row; skip if no valid trigger or `report_result=false`. Populate group `event_type` from `flow_triggers.event_type`.
 5. For each document × flow: skip if `!tag_filter_matches_document(trigger.tag_ids, doc.tag_ids)`.
@@ -227,8 +227,8 @@ Response: {
 ### Helpers (new)
 
 ```python
-async def get_active_flow_trigger_info(db, org_id, flow_id) -> FlowTriggerInfo | None
-async def discover_event_flows_for_tag(db, org_id, tag_id) -> list[str]  # flow_triggers query + active header join
+async def get_active_flow_trigger_info(db, team_id, flow_id) -> FlowTriggerInfo | None
+async def discover_event_flows_for_tag(db, team_id, tag_id) -> list[str]  # flow_triggers query + active header join
 async def batch_flow_result_stored_versions(db, execution_ids: list[str]) -> dict[str, int]
 def flow_pair_needs_run(mode, has_result, stored_version, active_version) -> bool
 ```
@@ -245,7 +245,7 @@ def flow_pair_needs_run(mode, has_result, stored_version, active_version) -> boo
 | `PDFFlowsSidebar.tsx` | Import shared poll util |
 | `DocumentBulkRunFlows.tsx` | New; clone structure from `DocumentBulkRunLLM.tsx` |
 | `DocumentBulkUpdate.tsx` | Add `runFlowsOperations` under **Flows** group |
-| `docrouter-org.ts` / SDK | `bulkAnalyzeFlows`, types |
+| `docrouter-team.ts` / SDK | `bulkAnalyzeFlows`, types |
 | `app/routes/flows.py` | `bulk-analyze` route |
 
 ### Execute (frontend-driven v1)
@@ -298,7 +298,7 @@ Import `pollFlowRerunUntilDone` from `utils/flowRerunPoll.ts`.
 
 | URL | Sidebar panel |
 |-----|----------------|
-| `/orgs/{orgId}/docs/{docId}` | Extraction (default) |
+| `/teams/{teamId}/docs/{docId}` | Extraction (default) |
 | `?tab=flows` | Flows |
 | `?tab=forms` | Forms |
 

@@ -23,12 +23,12 @@ async def ensure_flow_results_indexes(db) -> None:
         name="flow_results_doc_flow_unique",
     )
     await db[FLOW_RESULTS_COLLECTION].create_index(
-        [("org_id", 1), ("document_id", 1)],
-        name="flow_results_org_document",
+        [("team_id", 1), ("document_id", 1)],
+        name="flow_results_team_document",
     )
     await db[FLOW_RESULTS_COLLECTION].create_index(
-        [("org_id", 1), ("flow_id", 1)],
-        name="flow_results_org_flow",
+        [("team_id", 1), ("flow_id", 1)],
+        name="flow_results_team_flow",
     )
 
 
@@ -75,9 +75,9 @@ async def maybe_capture_docrouter_flow_result(
         return
 
     flow_id = exec_doc.get("flow_id")
-    org_id = exec_doc.get("organization_id")
+    team_id = exec_doc.get("team_id")
     exec_id = str(exec_doc.get("_id") or "")
-    if not (isinstance(flow_id, str) and flow_id and isinstance(org_id, str) and org_id and exec_id):
+    if not (isinstance(flow_id, str) and flow_id and isinstance(team_id, str) and team_id and exec_id):
         return
 
     start_trigger_node_id = exec_doc.get("start_trigger_node_id")
@@ -103,7 +103,7 @@ async def maybe_capture_docrouter_flow_result(
         {"document_id": document_id, "flow_id": flow_id},
         {
             "$set": {
-                "org_id": org_id,
+                "team_id": team_id,
                 "execution_id": exec_id,
                 "result": result,
                 "updated_at": now,

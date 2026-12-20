@@ -26,13 +26,13 @@ export function docPageHrefWithSearch(
 
 /** Document viewer href; omits `tab` when extraction (default). Preserves other query params (e.g. bbox). */
 export function docPageHref(
-  organizationId: string,
+  teamId: string,
   documentId: string,
   tab: DocSidebarTab,
   searchParams: URLSearchParams,
 ): string {
   return docPageHrefWithSearch(
-    `/orgs/${organizationId}/docs/${documentId}`,
+    `/teams/${teamId}/docs/${documentId}`,
     tab,
     searchParams,
   );

@@ -11,12 +11,12 @@ class SchemasAPI:
     def __init__(self, client):
         self.client = client
     
-    def create(self, organization_id: str, schema_config: Dict[str, Any]) -> Schema:
+    def create(self, team_id: str, schema_config: Dict[str, Any]) -> Schema:
         """
         Create a schema
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             schema_config: The schema configuration
             
         Returns:
@@ -24,17 +24,17 @@ class SchemasAPI:
         """
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/schemas",
+            f"/v0/teams/{team_id}/schemas",
             json=schema_config
         )
         return Schema(**data)
     
-    def list(self, organization_id: str, skip: int = 0, limit: int = 10) -> ListSchemasResponse:
+    def list(self, team_id: str, skip: int = 0, limit: int = 10) -> ListSchemasResponse:
         """
         List schemas
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             skip: Number of schemas to skip
             limit: Maximum number of schemas to return
             
@@ -45,17 +45,17 @@ class SchemasAPI:
         
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/schemas",
+            f"/v0/teams/{team_id}/schemas",
             params=params
         )
         return ListSchemasResponse(**data)
     
-    def get(self, organization_id: str, schema_revid: str) -> Schema:
+    def get(self, team_id: str, schema_revid: str) -> Schema:
         """
         Get a schema
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             schema_revid: The schema revision ID
             
         Returns:
@@ -63,16 +63,16 @@ class SchemasAPI:
         """
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/schemas/{schema_revid}"
+            f"/v0/teams/{team_id}/schemas/{schema_revid}"
         )
         return Schema(**data)
     
-    def update(self, organization_id: str, schema_id: str, schema_config: Dict[str, Any]) -> Schema:
+    def update(self, team_id: str, schema_id: str, schema_config: Dict[str, Any]) -> Schema:
         """
         Update a schema
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             schema_id: The schema ID
             schema_config: The updated schema configuration
             
@@ -81,17 +81,17 @@ class SchemasAPI:
         """
         data = self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/schemas/{schema_id}",
+            f"/v0/teams/{team_id}/schemas/{schema_id}",
             json=schema_config
         )
         return Schema(**data)
     
-    def delete(self, organization_id: str, schema_id: str) -> Dict[str, str]:
+    def delete(self, team_id: str, schema_id: str) -> Dict[str, str]:
         """
         Delete a schema
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             schema_id: The schema ID
             
         Returns:
@@ -99,15 +99,15 @@ class SchemasAPI:
         """
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/schemas/{schema_id}"
+            f"/v0/teams/{team_id}/schemas/{schema_id}"
         )
     
-    def validate(self, organization_id: str, schema_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    def validate(self, team_id: str, schema_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Validate data against a schema
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             schema_id: The schema ID
             data: The data to validate
             
@@ -116,6 +116,6 @@ class SchemasAPI:
         """
         return self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/schemas/{schema_id}/validate",
+            f"/v0/teams/{team_id}/schemas/{schema_id}/validate",
             json=data
         )

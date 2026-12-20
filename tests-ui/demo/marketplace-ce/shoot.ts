@@ -1,14 +1,14 @@
 /**
  * Screenshots for the DocRouter Community Edition AWS Marketplace listing.
  *
- * Drives the real UI (make dev: Vite :5173, FastAPI :8000) in the `insurance` org of the Datos demo
+ * Drives the real UI (make dev: Vite :5173, FastAPI :8000) in the `insurance` team of the Datos demo
  * (tests-ui/demo/datos-2026/steps.yaml) and saves full-window PNGs into out/:
  *   01-documents.png         document list
  *   02-config-agent.png      the chat agent building a tag, schema and prompt, then running it
  *   03-extraction-review.png the extracted fields on the document, next to the PDF
  *   04-schema-editor.png     the schema the agent created
  *   05-prompts.png           the versioned prompt list
- *   06-workflow.png          the workflow editor (the demo flow in the `test` org)
+ *   06-workflow.png          the workflow editor (the demo flow in the `test` team)
  *
  * Start from the demo's starting state (python tests-ui/demo/datos-2026/reset.py): the agent step
  * creates the tag, schema and prompt, and uses a few SPU credits. Credentials: DEMO_EMAIL /
@@ -112,16 +112,16 @@ async function main() {
     if (page.url().includes('/auth/signin')) throw new Error('Login failed');
 
     // 1. Document list
-    await page.goto(`${BASE}/orgs/${ins.org_id}/docs`, { waitUntil: 'networkidle0' });
+    await page.goto(`${BASE}/teams/${ins.team_id}/docs`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.body.innerText.includes('01_first_notice_of_loss.pdf'));
     await shot(page, '01-documents.png');
 
     // 2. The chat agent builds the pipeline on the home FNOL
-    const docUrl = `${BASE}/orgs/${ins.org_id}/docs/${ins.home_fnol_doc_id}`;
+    const docUrl = `${BASE}/teams/${ins.team_id}/docs/${ins.home_fnol_doc_id}`;
     await page.goto(docUrl, { waitUntil: 'networkidle0' });
     await page.evaluate((o: string, d: string, t: string[]) => {
       localStorage.setItem(`agent-auto-approved-tools-${o}-${d}`, JSON.stringify(t));
-    }, ins.org_id, ins.home_fnol_doc_id, ins.agent_preapproved_tools);
+    }, ins.team_id, ins.home_fnol_doc_id, ins.agent_preapproved_tools);
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('canvas', { visible: true });
     await (await byText(page, '[role=tab]', 'Chat')).click();
@@ -165,19 +165,19 @@ async function main() {
     await shot(page, '03-extraction-review.png');
 
     // 4. Schema editor (the schema the agent created)
-    const schemas = (await api(page, `/v0/orgs/${ins.org_id}/schemas?limit=100`)).schemas as { schema_id: string; name: string }[];
-    if (!schemas.length) throw new Error('No schema in the org; did the agent step run?');
-    await page.goto(`${BASE}/orgs/${ins.org_id}/schemas/by-id/${schemas[0].schema_id}`, { waitUntil: 'networkidle0' });
+    const schemas = (await api(page, `/v0/teams/${ins.team_id}/schemas?limit=100`)).schemas as { schema_id: string; name: string }[];
+    if (!schemas.length) throw new Error('No schema in the team; did the agent step run?');
+    await page.goto(`${BASE}/teams/${ins.team_id}/schemas/by-id/${schemas[0].schema_id}`, { waitUntil: 'networkidle0' });
     await sleep(2000);
     await shot(page, '04-schema-editor.png');
 
     // 5. Versioned prompts
-    await page.goto(`${BASE}/orgs/${ins.org_id}/prompts`, { waitUntil: 'networkidle0' });
+    await page.goto(`${BASE}/teams/${ins.team_id}/prompts`, { waitUntil: 'networkidle0' });
     await sleep(1500);
     await shot(page, '05-prompts.png');
 
-    // 6. Workflow editor: the demo's "Surgery schedule" flow in the `test` org
-    await page.goto(`${BASE}/orgs/${cfg.test.org_id}/flows/${cfg.test.surgery_flow_id}`, { waitUntil: 'networkidle0' });
+    // 6. Workflow editor: the demo's "Surgery schedule" flow in the `test` team
+    await page.goto(`${BASE}/teams/${cfg.test.team_id}/flows/${cfg.test.surgery_flow_id}`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('.react-flow__node', { visible: true, timeout: 30000 });
     await sleep(2000);
     await shot(page, '06-workflow.png');

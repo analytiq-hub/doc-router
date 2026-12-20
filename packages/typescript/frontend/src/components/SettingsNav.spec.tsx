@@ -10,8 +10,8 @@ function renderNav(
   pathname: string,
   over: Partial<{
     open: boolean
-    organizationId: string | null
-    organizationName: string | null
+    teamId: string | null
+    teamName: string | null
     isSysadmin: boolean
     lastAppPath: string | null
   }> = {},
@@ -23,10 +23,10 @@ function renderNav(
           <SettingsNav
             open
             pathname={pathname}
-            organizationId="org-1"
-            organizationName="Acme"
+            teamId="team-1"
+            teamName="Acme"
             isSysadmin
-            lastAppPath="/orgs/org-1/docs?tab=1"
+            lastAppPath="/teams/team-1/docs?tab=1"
             fallbackTo="/dashboard"
             {...over}
           />
@@ -48,15 +48,15 @@ describe('SettingsNav', () => {
     cleanup()
   })
 
-  it('replaces the work menu with User, Organization, and System, expanding the open section', () => {
-    const nav = renderNav('/settings/organizations/org-1')
+  it('replaces the work menu with User, Team, and System, expanding the open section', () => {
+    const nav = renderNav('/settings/teams/team-1')
     expect(within(nav).getByRole('link', { name: 'Back to Documents' })).toHaveAttribute(
       'href',
-      '/orgs/org-1/docs?tab=1',
+      '/teams/team-1/docs?tab=1',
     )
     expect(sections(nav)).toEqual([
       ['User', 'false'],
-      ['OrganizationAcme', 'true'],
+      ['TeamAcme', 'true'],
       ['System', 'false'],
     ])
     expect(within(nav).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page')
@@ -64,17 +64,17 @@ describe('SettingsNav', () => {
     expect(within(nav).queryByRole('link', { name: 'Documents' })).toBeNull()
   })
 
-  it('omits System for someone who is not a sysadmin, and organization pages when none is selected', () => {
-    const nav = renderNav('/settings/organizations', {
-      organizationId: null,
-      organizationName: null,
+  it('omits System for someone who is not a sysadmin, and team pages when none is selected', () => {
+    const nav = renderNav('/settings/teams', {
+      teamId: null,
+      teamName: null,
       isSysadmin: false,
     })
     expect(sections(nav)).toEqual([
       ['User', 'false'],
-      ['Organization', 'true'],
+      ['Team', 'true'],
     ])
-    expect(within(nav).getByRole('link', { name: 'Your organizations' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Your teams' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).queryByRole('link', { name: 'General' })).toBeNull()
     expect(within(nav).queryByRole('link', { name: 'Users' })).toBeNull()
   })
@@ -83,7 +83,7 @@ describe('SettingsNav', () => {
     const nav = renderNav('/settings/account/development/llm-manager/providers/openai')
     expect(sections(nav)).toEqual([
       ['User', 'false'],
-      ['OrganizationAcme', 'false'],
+      ['TeamAcme', 'false'],
       ['System', 'true'],
     ])
     expect(within(nav).getByRole('link', { name: 'LLM' })).toHaveAttribute('aria-current', 'page')
@@ -95,19 +95,19 @@ describe('SettingsNav', () => {
     expect(within(nav).getByRole('link', { name: 'AWS' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('highlights OCR under Organization', () => {
-    const nav = renderNav('/settings/organizations/org-1/ocr')
+  it('highlights OCR under Team', () => {
+    const nav = renderNav('/settings/teams/team-1/ocr')
     const ocr = within(nav).getByRole('link', { name: 'OCR' })
-    expect(ocr).toHaveAttribute('href', '/settings/organizations/org-1/ocr')
+    expect(ocr).toHaveAttribute('href', '/settings/teams/team-1/ocr')
     expect(ocr).toHaveAttribute('aria-current', 'page')
   })
 
-  it('highlights org Users route without conflating with system Users', () => {
-    const nav = renderNav('/settings/organizations/org-1/users')
-    const orgUsers = within(nav)
+  it('highlights team Users route without conflating with system Users', () => {
+    const nav = renderNav('/settings/teams/team-1/users')
+    const teamUsers = within(nav)
       .getAllByRole('link')
-      .find((link) => link.getAttribute('href') === '/settings/organizations/org-1/users')
-    expect(orgUsers).toHaveAttribute('aria-current', 'page')
+      .find((link) => link.getAttribute('href') === '/settings/teams/team-1/users')
+    expect(teamUsers).toHaveAttribute('aria-current', 'page')
   })
 
   it('highlights Queues on the legacy worker-settings path', () => {
@@ -127,16 +127,16 @@ describe('SettingsNav', () => {
 
 describe('backTarget', () => {
   it('names the work page the user came from', () => {
-    expect(backTarget('/orgs/org-1/flows/flow-9', '/dashboard')).toEqual({
-      to: '/orgs/org-1/flows/flow-9',
+    expect(backTarget('/teams/team-1/flows/flow-9', '/dashboard')).toEqual({
+      to: '/teams/team-1/flows/flow-9',
       label: 'Back to Flows',
     })
   })
 
   it('falls back when the last page is not a work page', () => {
     expect(backTarget(null, '/dashboard')).toEqual({ to: '/dashboard', label: 'Back to the app' })
-    expect(backTarget('/settings/user/profile', '/orgs/org-1/dashboard')).toEqual({
-      to: '/orgs/org-1/dashboard',
+    expect(backTarget('/settings/user/profile', '/teams/team-1/dashboard')).toEqual({
+      to: '/teams/team-1/dashboard',
       label: 'Back to the app',
     })
   })

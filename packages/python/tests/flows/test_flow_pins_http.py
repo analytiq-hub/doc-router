@@ -10,7 +10,7 @@ import pytest
 import analytiq_data as ad
 
 import app.routes.flows as flows_routes
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _auth_multipart_headers() -> dict[str, str]:
@@ -37,14 +37,14 @@ def _std_manual_node() -> dict:
 @pytest.fixture
 def flow_with_revision(mock_auth, test_db):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "pin binary route test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "pin binary route test",
@@ -132,7 +132,7 @@ def test_upload_pin_binary_invalid_flow_revid_400(flow_with_revision, mock_auth,
     files = {"file": ("t.bin", BytesIO(b"x"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/not-a-valid-id/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/not-a-valid-id/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -146,7 +146,7 @@ def test_upload_pin_binary_rejects_oversize(flow_with_revision, mock_auth, test_
     files = {"file": ("t.bin", BytesIO(b"12345"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -160,7 +160,7 @@ def test_pin_binary_upload_get_roundtrip(flow_with_revision, mock_auth, test_db)
     files = {"file": ("hello.bin", BytesIO(payload), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -171,7 +171,7 @@ def test_pin_binary_upload_get_roundtrip(flow_with_revision, mock_auth, test_db)
     assert storage_id.startswith("flow_pins:")
 
     r_get = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/blob",
         params={"storage_id": storage_id, "action": "download"},
         headers=get_auth_headers(),
     )
@@ -186,14 +186,14 @@ def test_pin_binary_download_when_storage_key_uses_prior_upload_revision(mock_au
     """
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "pin download cross-revision"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "pin download cross-revision",
@@ -211,7 +211,7 @@ def test_pin_binary_download_when_storage_key_uses_prior_upload_revision(mock_au
     files = {"file": ("doc.pdf", BytesIO(payload), "application/pdf")}
     data = {"node_id": "t1", "slot": "0", "item_index": "0", "property": "pdf"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_upload}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_upload}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -237,7 +237,7 @@ def test_pin_binary_download_when_storage_key_uses_prior_upload_revision(mock_au
         }
     }
     r2 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_upload,
             "name": "pin download cross-revision",
@@ -253,7 +253,7 @@ def test_pin_binary_download_when_storage_key_uses_prior_upload_revision(mock_au
     assert rev_current != rev_upload
 
     r_get = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_current}/pins/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_current}/pins/blob",
         params={"storage_id": storage_id, "action": "download"},
         headers=get_auth_headers(),
     )
@@ -266,7 +266,7 @@ def test_pin_binary_wrong_revision_forbidden(flow_with_revision, mock_auth, test
     files = {"file": ("hello.bin", BytesIO(b"a"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -275,14 +275,14 @@ def test_pin_binary_wrong_revision_forbidden(flow_with_revision, mock_auth, test
     storage_id = r_up.json()["storage_id"]
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "other flow for pin idor test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     other_flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{other_flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{other_flow_id}",
         json={
             "base_flow_revid": "",
             "name": "other",
@@ -297,7 +297,7 @@ def test_pin_binary_wrong_revision_forbidden(flow_with_revision, mock_auth, test
     other_rev = r1.json()["revision"]["flow_revid"]
 
     r_bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{other_flow_id}/revisions/{other_rev}/pins/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{other_flow_id}/revisions/{other_rev}/pins/blob",
         params={"storage_id": storage_id, "action": "download"},
         headers=get_auth_headers(),
     )
@@ -309,7 +309,7 @@ def test_pin_binary_view_disposition_for_html_is_attachment(flow_with_revision, 
     files = {"file": ("x.html", BytesIO(b"<html></html>"), "text/html")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -317,7 +317,7 @@ def test_pin_binary_view_disposition_for_html_is_attachment(flow_with_revision, 
     assert r_up.status_code == 200, r_up.text
     storage_id = r_up.json()["storage_id"]
     r_get = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/blob",
         params={"storage_id": storage_id, "action": "view"},
         headers=get_auth_headers(),
     )
@@ -341,14 +341,14 @@ def test_pin_cleanup_removes_blob_when_storage_key_uses_prior_upload_revision(mo
         return None
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "pin gc cross-revision prefix"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "pin gc cross-revision prefix",
@@ -384,7 +384,7 @@ def test_pin_cleanup_removes_blob_when_storage_key_uses_prior_upload_revision(mo
         }
     }
     r2 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_a,
             "name": "pin gc cross-revision prefix",
@@ -400,7 +400,7 @@ def test_pin_cleanup_removes_blob_when_storage_key_uses_prior_upload_revision(mo
 
     with patch("app.routes.flows.ad.mongodb.blob.delete_blob_async", side_effect=capture_delete):
         r3 = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
             json={
                 "base_flow_revid": rev_b,
                 "name": "pin gc cross-revision prefix",
@@ -422,7 +422,7 @@ async def test_delete_flow_removes_associated_flow_pins_blobs(flow_with_revision
     files = {"file": ("blob.bin", BytesIO(b"keep-flow-pins-gone"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -434,7 +434,7 @@ async def test_delete_flow_removes_associated_flow_pins_blobs(flow_with_revision
     assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_pins", key) is not None
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 200, r_del.text

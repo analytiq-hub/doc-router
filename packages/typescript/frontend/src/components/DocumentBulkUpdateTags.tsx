@@ -2,7 +2,7 @@ import { toastActionError } from '@/utils/toastActionError';
 import { useState, forwardRef, useImperativeHandle, useMemo } from 'react'
 import { Tag } from '@docrouter/sdk';
 import { TagCheckboxList } from '@/components/TagCheckboxList'
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { toast } from 'sonner';
 import { buildListDocumentsQuery, DocumentListSearchParameters } from '@/utils/documentListQuery';
 
@@ -12,7 +12,7 @@ interface DocumentBulkUpdateTagsProps {
   onDataChange: (data: string[]) => void
   disabled?: boolean
   selectedOperation?: string
-  organizationId: string
+  teamId: string
   searchParameters: DocumentListSearchParameters
   onProgress?: (processed: number, total: number) => void
   onComplete?: () => void
@@ -28,12 +28,12 @@ export const DocumentBulkUpdateTags = forwardRef<DocumentBulkUpdateTagsRef, Docu
   onDataChange,
   disabled = false,
   selectedOperation = 'addTags',
-  organizationId,
+  teamId,
   searchParameters,
   onProgress,
   onComplete
 }, ref) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
 
   const handleTagChange = (tagIds: string[]) => {
@@ -80,7 +80,7 @@ export const DocumentBulkUpdateTags = forwardRef<DocumentBulkUpdateTagsRef, Docu
 
       while (true) {
         // Fetch next batch of documents
-        const batchResponse = await docRouterOrgApi.listDocuments(
+        const batchResponse = await docRouterTeamApi.listDocuments(
           buildListDocumentsQuery(searchParameters, skip, limit)
         );
 
@@ -107,7 +107,7 @@ export const DocumentBulkUpdateTags = forwardRef<DocumentBulkUpdateTagsRef, Docu
               updatedTagIds = doc.tag_ids.filter((tagId: string) => !selectedTagIds.includes(tagId));
             }
 
-            await docRouterOrgApi.updateDocument({
+            await docRouterTeamApi.updateDocument({
               documentId: doc.id,
               tagIds: updatedTagIds,
               metadata: doc.metadata || {}

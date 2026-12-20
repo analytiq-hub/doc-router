@@ -76,7 +76,7 @@
       },
       "model": {
         "title": "Model",
-        "description": "LiteLLM model id enabled for your organization.",
+        "description": "LiteLLM model id enabled for your team.",
         "x-ui-widget": "llm_model_picker",
         "x-ui-group": "Model"
       },

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 
 import { useAppSession } from '@/contexts/AppSessionContext'
-import { useOrganization } from '@/contexts/OrganizationContext'
+import { useTeam } from '@/contexts/TeamContext'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { usePathname, useRouter } from '@/utils/appRouter'
@@ -130,14 +130,14 @@ const TourGuide = () => {
   const { session } = useAppSession()
   const router = useRouter()
   const pathname = usePathname()
-  const { currentOrganization } = useOrganization()
+  const { currentTeam } = useTeam()
 
-  const orgIdForTour =
-    (pathname.match(/^\/orgs\/([^/]+)/)?.[1] as string | undefined) ?? currentOrganization?.id ?? null
+  const teamIdForTour =
+    (pathname.match(/^\/teams\/([^/]+)/)?.[1] as string | undefined) ?? currentTeam?.id ?? null
 
   const tourSteps = useMemo<TourStep[]>(() => {
-    if (!orgIdForTour) return []
-    const org = orgIdForTour
+    if (!teamIdForTour) return []
+    const team = teamIdForTour
     return [
       {
         id: 'schemas',
@@ -145,7 +145,7 @@ const TourGuide = () => {
         content: 'Define document schemas to extract structured data from your documents.',
         selector: '[data-tour="schema-create"]',
         placement: 'bottom',
-        page: `/orgs/${org}/schemas`,
+        page: `/teams/${team}/schemas`,
       },
       {
         id: 'prompts',
@@ -153,7 +153,7 @@ const TourGuide = () => {
         content: 'Create and manage prompts to guide AI in processing your documents.',
         selector: '[data-tour="prompt-create"]',
         placement: 'bottom',
-        page: `/orgs/${org}/prompts`,
+        page: `/teams/${team}/prompts`,
       },
       {
         id: 'upload',
@@ -161,7 +161,7 @@ const TourGuide = () => {
         content: 'Upload your documents for processing.',
         selector: '[data-tour="upload-documents"]',
         placement: 'bottom',
-        page: `/orgs/${org}/docs`,
+        page: `/teams/${team}/docs`,
       },
       {
         id: 'documents',
@@ -169,7 +169,7 @@ const TourGuide = () => {
         content: 'Click on a document to view the extracted data.',
         selector: '[data-tour="documents"]',
         placement: 'bottom',
-        page: `/orgs/${org}/docs`,
+        page: `/teams/${team}/docs`,
       },
       {
         id: 'tags',
@@ -177,7 +177,7 @@ const TourGuide = () => {
         content: 'With tags, you can determine which prompts are used for which documents.',
         selector: '[data-tour="tag-create"]',
         placement: 'bottom',
-        page: `/orgs/${org}/tags`,
+        page: `/teams/${team}/tags`,
       },
       {
         id: 'flows',
@@ -186,10 +186,10 @@ const TourGuide = () => {
           'Build visual workflows to automate document processing—connect triggers, AI steps, and integrations in the flow editor.',
         selector: '[data-tour="flows-tab"]',
         placement: 'bottom',
-        page: `/orgs/${org}/flows?tab=flows`,
+        page: `/teams/${team}/flows?tab=flows`,
       },
     ]
-  }, [orgIdForTour])
+  }, [teamIdForTour])
 
   useEffect(() => {
     setPortalHost(document.body)
@@ -218,7 +218,7 @@ const TourGuide = () => {
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>
     const checkTourStatus = async () => {
-      if (!session || !orgIdForTour) return
+      if (!session || !teamIdForTour) return
       const seen = await hasSeenTour(session)
       if (!seen) {
         timeoutId = setTimeout(() => setShowTour(true), 1000)
@@ -228,7 +228,7 @@ const TourGuide = () => {
     return () => {
       if (timeoutId) clearTimeout(timeoutId)
     }
-  }, [session, orgIdForTour])
+  }, [session, teamIdForTour])
 
   useEffect(() => {
     if (!showTour || currentStep >= tourSteps.length) return

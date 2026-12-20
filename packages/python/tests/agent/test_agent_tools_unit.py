@@ -26,19 +26,19 @@ from analytiq_data.agent.tools.help_tools import help_schemas, help_prompts
 from analytiq_data.agent.tools.llm_tools import list_llm_models
 
 
-def _ctx(*, organization_id: str, analytiq_client, **extra) -> dict:
+def _ctx(*, team_id: str, analytiq_client, **extra) -> dict:
     return {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "analytiq_client": analytiq_client,
         **extra,
     }
 
 
 @pytest.mark.asyncio
-async def test_tag_tools_create_get_list_update_delete_default_color(org_and_users, test_db):
+async def test_tag_tools_create_get_list_update_delete_default_color(team_and_users, test_db):
     analytiq_client = ad.common.get_analytiq_client()
-    org_id = org_and_users["org_id"]
-    context = _ctx(organization_id=org_id, analytiq_client=analytiq_client)
+    team_id = team_and_users["team_id"]
+    context = _ctx(team_id=team_id, analytiq_client=analytiq_client)
 
     # Create: omit/None color should default.
     created = await create_tag(context, {"name": "resume_comparison", "color": None, "description": "d"})
@@ -65,10 +65,10 @@ async def test_tag_tools_create_get_list_update_delete_default_color(org_and_use
 
 
 @pytest.mark.asyncio
-async def test_schema_tools_lifecycle_and_validation(org_and_users, test_db):
+async def test_schema_tools_lifecycle_and_validation(team_and_users, test_db):
     analytiq_client = ad.common.get_analytiq_client()
-    org_id = org_and_users["org_id"]
-    context = _ctx(organization_id=org_id, analytiq_client=analytiq_client)
+    team_id = team_and_users["team_id"]
+    context = _ctx(team_id=team_id, analytiq_client=analytiq_client)
 
     response_format = {
         "type": "json_schema",
@@ -119,10 +119,10 @@ async def test_schema_tools_lifecycle_and_validation(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_prompt_tools_lifecycle(org_and_users, test_db, setup_test_models):
+async def test_prompt_tools_lifecycle(team_and_users, test_db, setup_test_models):
     analytiq_client = ad.common.get_analytiq_client()
-    org_id = org_and_users["org_id"]
-    context = _ctx(organization_id=org_id, analytiq_client=analytiq_client)
+    team_id = team_and_users["team_id"]
+    context = _ctx(team_id=team_id, analytiq_client=analytiq_client)
 
     created = await create_prompt(context, {"name": "P1", "content": "Hello"})
     assert "prompt_revid" in created
@@ -148,10 +148,10 @@ async def test_prompt_tools_lifecycle(org_and_users, test_db, setup_test_models)
 
 
 @pytest.mark.asyncio
-async def test_document_tools_list_update_delete_with_mocks(org_and_users, test_db, monkeypatch):
+async def test_document_tools_list_update_delete_with_mocks(team_and_users, test_db, monkeypatch):
     analytiq_client = ad.common.get_analytiq_client()
-    org_id = org_and_users["org_id"]
-    context = _ctx(organization_id=org_id, analytiq_client=analytiq_client)
+    team_id = team_and_users["team_id"]
+    context = _ctx(team_id=team_id, analytiq_client=analytiq_client)
 
     # list_documents: patch ad.common.list_docs to keep the test focused.
     doc_id = ObjectId()
@@ -177,7 +177,7 @@ async def test_document_tools_list_update_delete_with_mocks(org_and_users, test_
     await test_db.docs.insert_one(
         {
             "_id": update_doc_id,
-            "organization_id": org_id,
+            "team_id": team_id,
             "user_file_name": "old-name",
             "tag_ids": [],
             "metadata": {"m": "1"},
@@ -196,7 +196,7 @@ async def test_document_tools_list_update_delete_with_mocks(org_and_users, test_
     await test_db.docs.insert_one(
         {
             "_id": delete_doc_id,
-            "organization_id": org_id,
+            "team_id": team_id,
             "user_file_name": "to-delete.pdf",
             "mongo_file_name": "mongo_to_delete.pdf",
             "pdf_file_name": "mongo_to_delete.pdf",
@@ -210,9 +210,9 @@ async def test_document_tools_list_update_delete_with_mocks(org_and_users, test_
 
 
 @pytest.mark.asyncio
-async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
+async def test_extraction_tools_with_mocks(team_and_users, test_db, monkeypatch):
     analytiq_client = ad.common.get_analytiq_client()
-    org_id = org_and_users["org_id"]
+    team_id = team_and_users["team_id"]
     document_id = "507f1f77bcf86cd799439011"
 
     # Mock OCR + LLM calls so we don't depend on external services.
@@ -225,7 +225,7 @@ async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
     )
     monkeypatch.setattr(ad.llm, "update_llm_result", AsyncMock(return_value=None))
 
-    context = _ctx(organization_id=org_id, analytiq_client=analytiq_client, document_id=document_id)
+    context = _ctx(team_id=team_id, analytiq_client=analytiq_client, document_id=document_id)
 
     ocr_res = await get_ocr_text(context, {})
     assert ocr_res["text"] == "OCR TEXT"
@@ -243,7 +243,7 @@ async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
     assert extraction_res["extraction"] == {"extracted": True}
 
     # update_extraction_field updates nested field and persists via update_llm_result.
-    context2 = _ctx(organization_id=org_id, analytiq_client=analytiq_client, document_id=document_id)
+    context2 = _ctx(team_id=team_id, analytiq_client=analytiq_client, document_id=document_id)
     assert "error" in await update_extraction_field(context2, {"path": "a.b", "value": 2})
     context2["working_state"]["prompt_revid"] = prompt_revid
     await update_extraction_field(context2, {"path": "a.b", "value": 2})
@@ -251,9 +251,9 @@ async def test_extraction_tools_with_mocks(org_and_users, test_db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_help_tools_returns_content(org_and_users, test_db):
+async def test_help_tools_returns_content(team_and_users, test_db):
     # No DB needed but we keep fixtures consistent so ENV is set.
-    context = {"organization_id": org_and_users["org_id"], "analytiq_client": ad.common.get_analytiq_client()}
+    context = {"team_id": team_and_users["team_id"], "analytiq_client": ad.common.get_analytiq_client()}
     res_schemas = await help_schemas(context, {})
     assert "content" in res_schemas and res_schemas["content"]
 
@@ -262,9 +262,9 @@ async def test_help_tools_returns_content(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_list_llm_models(org_and_users, setup_test_models, test_db):
+async def test_list_llm_models(team_and_users, setup_test_models, test_db):
     context = _ctx(
-        organization_id=org_and_users["org_id"],
+        team_id=team_and_users["team_id"],
         analytiq_client=ad.common.get_analytiq_client(),
     )
     result = await list_llm_models(context, {})
@@ -272,6 +272,6 @@ async def test_list_llm_models(org_and_users, setup_test_models, test_db):
     assert "gpt-4o-mini" in result["models"]
     assert "gpt-4o" in result["models"]
 
-    missing_org = await list_llm_models({"analytiq_client": ad.common.get_analytiq_client()}, {})
-    assert "error" in missing_org
+    missing_team = await list_llm_models({"analytiq_client": ad.common.get_analytiq_client()}, {})
+    assert "error" in missing_team
 

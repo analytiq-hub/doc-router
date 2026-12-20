@@ -11,7 +11,7 @@ import analytiq_data as ad
 from analytiq_data.docrouter_flows import document_flow_sidebar as mod
 from analytiq_data.docrouter_flows.document_flow_sidebar import rerun_flow_for_document
 
-from tests.conftest_utils import TEST_ORG_ID
+from tests.conftest_utils import TEST_TEAM_ID
 
 
 @pytest.mark.asyncio
@@ -19,7 +19,7 @@ async def test_incomplete_only_without_partial_starts_force_rerun(monkeypatch: p
     """incomplete_only must not 409 when no checkpoint exists — fall back to force enqueue."""
 
     client = ad.common.get_analytiq_client()
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     flow_id = str(ObjectId())
     document_id = str(ObjectId())
     flow_revid = str(ObjectId())
@@ -58,7 +58,7 @@ async def test_incomplete_only_without_partial_starts_force_rerun(monkeypatch: p
         env = client.env
         mongodb_async = {client.env: _FakeDb()}
 
-    monkeypatch.setattr(ad.common.doc, "get_doc", AsyncMock(return_value={"organization_id": org_id}))
+    monkeypatch.setattr(ad.common.doc, "get_doc", AsyncMock(return_value={"team_id": team_id}))
     monkeypatch.setattr(
         mod,
         "_load_flow_header",
@@ -75,7 +75,7 @@ async def test_incomplete_only_without_partial_starts_force_rerun(monkeypatch: p
 
     exec_id = await rerun_flow_for_document(
         _FakeClient(),
-        org_id=org_id,
+        team_id=team_id,
         document_id=document_id,
         flow_id=flow_id,
         mode="incomplete_only",
@@ -90,7 +90,7 @@ async def test_incomplete_only_revision_mismatch_starts_force_rerun(monkeypatch:
     """incomplete_only must fall back to force when partial run is on an older revision."""
 
     client = ad.common.get_analytiq_client()
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     flow_id = str(ObjectId())
     document_id = str(ObjectId())
     flow_revid = str(ObjectId())
@@ -130,7 +130,7 @@ async def test_incomplete_only_revision_mismatch_starts_force_rerun(monkeypatch:
         env = client.env
         mongodb_async = {client.env: _FakeDb()}
 
-    monkeypatch.setattr(ad.common.doc, "get_doc", AsyncMock(return_value={"organization_id": org_id}))
+    monkeypatch.setattr(ad.common.doc, "get_doc", AsyncMock(return_value={"team_id": team_id}))
     monkeypatch.setattr(
         mod,
         "_load_flow_header",
@@ -147,7 +147,7 @@ async def test_incomplete_only_revision_mismatch_starts_force_rerun(monkeypatch:
 
     exec_id = await rerun_flow_for_document(
         _FakeClient(),
-        org_id=org_id,
+        team_id=team_id,
         document_id=document_id,
         flow_id=flow_id,
         mode="incomplete_only",

@@ -2,8 +2,8 @@ import { ObjectId } from 'mongodb';
 import jwt from 'jsonwebtoken';
 
 export class TestFixtures {
-  static async createOrgAndUsers(testDb: { collection: (name: string) => { findOne: (query: unknown) => Promise<unknown>; insertMany: (docs: unknown[]) => Promise<unknown>; insertOne: (doc: unknown) => Promise<unknown> } }, baseURL: string): Promise<{
-    org_id: string;
+  static async createTeamAndUsers(testDb: { collection: (name: string) => { findOne: (query: unknown) => Promise<unknown>; insertMany: (docs: unknown[]) => Promise<unknown>; insertOne: (doc: unknown) => Promise<unknown> } }, baseURL: string): Promise<{
+    team_id: string;
     admin: { id: string; token: string; account_token: string };
     member: { id: string; token: string; account_token: string };
     outsider: { id: string; token: string; account_token: string };
@@ -29,7 +29,7 @@ export class TestFixtures {
       {
         _id: new ObjectId(memberId),
         email: `member-${uniqueSuffix}@example.com`,
-        name: 'Org Member',
+        name: 'Team Member',
         role: 'user',
         email_verified: true,
         has_password: true,
@@ -38,7 +38,7 @@ export class TestFixtures {
       {
         _id: new ObjectId(outsiderId),
         email: `outsider-${uniqueSuffix}@example.com`,
-        name: 'Not In Org',
+        name: 'Not In Team',
         role: 'user',
         email_verified: true,
         has_password: true,
@@ -46,34 +46,34 @@ export class TestFixtures {
       }
     ]);
 
-    const orgId = new ObjectId().toString();
-    await testDb.collection('organizations').insertOne({
-      _id: new ObjectId(orgId),
-      name: `Test Org ${uniqueSuffix}`,
+    const teamId = new ObjectId().toString();
+    await testDb.collection('teams').insertOne({
+      _id: new ObjectId(teamId),
+      name: `Test Team ${uniqueSuffix}`,
       members: [
         { user_id: memberId, permission_group_ids: ['admin'] }
       ],
-      type: 'team',
+      type: 'business',
       created_at: new Date(),
       updated_at: new Date()
     });
 
     await testDb.collection('payments_customers').insertOne({
-      organization_id: orgId,
+      team_id: teamId,
       stripe_customer_id: `cus_test_${uniqueSuffix}`,
       created_at: new Date()
     });
 
     const adminToken = await this.createJWTTokenFromAPI(adminId, 'System Administrator', adminEmail, baseURL);
-    const memberToken = await this.createJWTTokenFromAPI(memberId, 'Org Member', `member-${uniqueSuffix}@example.com`, baseURL);
-    const outsiderToken = await this.createJWTTokenFromAPI(outsiderId, 'Not In Org', `outsider-${uniqueSuffix}@example.com`, baseURL);
+    const memberToken = await this.createJWTTokenFromAPI(memberId, 'Team Member', `member-${uniqueSuffix}@example.com`, baseURL);
+    const outsiderToken = await this.createJWTTokenFromAPI(outsiderId, 'Not In Team', `outsider-${uniqueSuffix}@example.com`, baseURL);
     
     const adminAccountToken = adminToken;
     const memberAccountToken = memberToken;
     const outsiderAccountToken = outsiderToken;
 
     return {
-      org_id: orgId,
+      team_id: teamId,
       admin: { id: adminId, token: adminToken, account_token: adminAccountToken },
       member: { id: memberId, token: memberToken, account_token: memberAccountToken },
       outsider: { id: outsiderId, token: outsiderToken, account_token: outsiderAccountToken }

@@ -174,7 +174,7 @@ async def run_llm_ocr_pdf(
     model: str,
 ) -> dict[str, Any]:
     """
-    Run OCR via LiteLLM using the organization's configured provider name and model id.
+    Run OCR via LiteLLM using the team's configured provider name and model id.
 
     Returns the canonical LLM OCR JSON (``provider``, ``model``, ``pages``).
     """

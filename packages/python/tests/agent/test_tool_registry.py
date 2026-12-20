@@ -14,7 +14,7 @@ from analytiq_data.agent.tool_registry import (
     READ_WRITE_TOOLS,
     is_read_only_tool,
 )
-from analytiq_data.org_permissions import ALL_CAPABILITIES
+from analytiq_data.team_permissions import ALL_CAPABILITIES
 
 pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 
@@ -72,13 +72,13 @@ async def test_help_prompts_returns_content():
 
 
 @pytest.mark.asyncio
-async def test_list_llm_models_returns_models(org_and_users, setup_test_models, test_db):
+async def test_list_llm_models_returns_models(team_and_users, setup_test_models, test_db):
     import analytiq_data as ad
 
-    org_id = org_and_users["org_id"]
+    team_id = team_and_users["team_id"]
     context = {
-        "organization_id": org_id,
-        "created_by": org_and_users["member"]["id"],
+        "team_id": team_id,
+        "created_by": team_and_users["member"]["id"],
         "analytiq_client": ad.common.get_analytiq_client(),
     }
     result_str = await execute_tool("list_llm_models", context, "{}")
@@ -90,7 +90,7 @@ async def test_list_llm_models_returns_models(org_and_users, setup_test_models, 
 
 
 @pytest.mark.asyncio
-async def test_list_llm_models_no_org_context():
+async def test_list_llm_models_no_team_context():
     result_str = await execute_tool("list_llm_models", {}, "{}")
     result = json.loads(result_str)
     assert "error" in result

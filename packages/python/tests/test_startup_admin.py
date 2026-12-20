@@ -35,7 +35,7 @@ async def test_setup_admin_runs_pending_migrations_when_admin_missing():
     db.users.insert_one = AsyncMock(
         return_value=AsyncMock(inserted_id="507f1f77bcf86cd799439011")
     )
-    db.organizations.insert_one = AsyncMock()
+    db.teams.insert_one = AsyncMock()
 
     with patch.dict(
         "os.environ",

@@ -5,7 +5,7 @@ import logging
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -76,7 +76,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -93,7 +93,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 2: List forms to verify it was created
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             headers=get_auth_headers()
         )
         
@@ -108,7 +108,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 3: Get the specific form to verify its content
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_revid}",
             headers=get_auth_headers()
         )
         
@@ -192,7 +192,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             json=update_data,
             headers=get_auth_headers()
         )
@@ -204,7 +204,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 5: Get the form again to verify the update
         get_updated_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{updated_form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{updated_form_revid}",
             headers=get_auth_headers()
         )
         
@@ -231,7 +231,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 6: Delete the form
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             headers=get_auth_headers()
         )
         
@@ -239,7 +239,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 7: List forms again to verify it was deleted
         list_after_delete_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             headers=get_auth_headers()
         )
         
@@ -252,7 +252,7 @@ async def test_form_lifecycle(test_db, mock_auth):
         
         # Step 8: Verify that getting the deleted form returns 404
         get_deleted_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_revid}",
             headers=get_auth_headers()
         )
         
@@ -277,7 +277,7 @@ async def test_form_with_tags(test_db, mock_auth):
         }
         
         tag_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/tags",
+            f"/v0/teams/{TEST_TEAM_ID}/tags",
             json=tag_data,
             headers=get_auth_headers()
         )
@@ -306,7 +306,7 @@ async def test_form_with_tags(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -321,7 +321,7 @@ async def test_form_with_tags(test_db, mock_auth):
         
         # Step 3: Verify the form has the tag when retrieved
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_revid}",
             headers=get_auth_headers()
         )
         
@@ -337,7 +337,7 @@ async def test_form_with_tags(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             json=update_data,
             headers=get_auth_headers()
         )
@@ -348,12 +348,12 @@ async def test_form_with_tags(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             headers=get_auth_headers()
         )
         
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/tags/{tag_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/tags/{tag_id}",
             headers=get_auth_headers()
         )
         
@@ -388,7 +388,7 @@ async def test_form_version_deletion(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=original_form_data,
             headers=get_auth_headers()
         )
@@ -428,7 +428,7 @@ async def test_form_version_deletion(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             json=updated_form_data,
             headers=get_auth_headers()
         )
@@ -453,7 +453,7 @@ async def test_form_version_deletion(test_db, mock_auth):
         
         # Step 4: Delete the form using the original ID
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             headers=get_auth_headers()
         )
         
@@ -469,7 +469,7 @@ async def test_form_version_deletion(test_db, mock_auth):
         # Step 6: Verify that trying to get either version returns 404
         for form_revid in [original_form_revid, updated_form_revid]:
             get_response = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/forms/{form_revid}",
+                f"/v0/teams/{TEST_TEAM_ID}/forms/{form_revid}",
                 headers=get_auth_headers()
             )
             assert get_response.status_code == 404, f"Form with ID {form_revid} should not exist"
@@ -505,7 +505,7 @@ async def test_form_latest_version_listing(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=original_form_data,
             headers=get_auth_headers()
         )
@@ -524,7 +524,7 @@ async def test_form_latest_version_listing(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             json=renamed_form_data,
             headers=get_auth_headers()
         )
@@ -538,7 +538,7 @@ async def test_form_latest_version_listing(test_db, mock_auth):
         
         # Step 3: List forms and verify only the renamed version is returned
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             headers=get_auth_headers()
         )
         
@@ -558,7 +558,7 @@ async def test_form_latest_version_listing(test_db, mock_auth):
         
         # Step 4: Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             headers=get_auth_headers()
         )
         
@@ -593,7 +593,7 @@ async def test_form_name_only_update(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=original_form_data,
             headers=get_auth_headers()
         )
@@ -612,7 +612,7 @@ async def test_form_name_only_update(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             json=name_update_data,
             headers=get_auth_headers()
         )
@@ -664,7 +664,7 @@ async def test_form_name_only_update(test_db, mock_auth):
         }
         
         content_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             json=content_update_data,
             headers=get_auth_headers()
         )
@@ -688,7 +688,7 @@ async def test_form_name_only_update(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             headers=get_auth_headers()
         )
         
@@ -723,7 +723,7 @@ async def test_list_form_versions(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=original_form_data,
             headers=get_auth_headers()
         )
@@ -762,7 +762,7 @@ async def test_list_form_versions(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             json=updated_form_data,
             headers=get_auth_headers()
         )
@@ -774,7 +774,7 @@ async def test_list_form_versions(test_db, mock_auth):
         
         # Step 3: List all versions
         versions_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}/versions",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}/versions",
             headers=get_auth_headers()
         )
         
@@ -799,14 +799,14 @@ async def test_list_form_versions(test_db, mock_auth):
         # Step 6: Test with non-existent form_id
         fake_id = str(ObjectId())
         not_found_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{fake_id}/versions",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{fake_id}/versions",
             headers=get_auth_headers()
         )
         assert not_found_response.status_code == 404
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{original_form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{original_form_id}",
             headers=get_auth_headers()
         )
         
@@ -884,7 +884,7 @@ async def test_form_with_mapping(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -918,7 +918,7 @@ async def test_form_with_mapping(test_db, mock_auth):
         
         # Step 3: Get the form to verify mappings are persisted
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_revid}",
             headers=get_auth_headers()
         )
         
@@ -953,7 +953,7 @@ async def test_form_with_mapping(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             json=updated_form_data,
             headers=get_auth_headers()
         )
@@ -970,7 +970,7 @@ async def test_form_with_mapping(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/{form_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/{form_id}",
             headers=get_auth_headers()
         )
         

@@ -73,12 +73,12 @@ async def mock_stream_generator(test_chunks):
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_admin_only_access(org_and_users, setup_test_models, test_db, mock_auth):
+async def test_llm_chat_admin_only_access(team_and_users, setup_test_models, test_db, mock_auth):
     """Test that only admins can access the LLM chat endpoint"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
-    member = org_and_users["member"]
-    outsider = org_and_users["outsider"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
+    member = team_and_users["member"]
+    outsider = team_and_users["outsider"]
 
     # Test request payload
     chat_request = {
@@ -119,9 +119,9 @@ async def test_llm_chat_admin_only_access(org_and_users, setup_test_models, test
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_non_streaming_response(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_non_streaming_response(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test non-streaming LLM chat response"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -176,9 +176,9 @@ async def test_llm_chat_non_streaming_response(org_and_users, setup_test_models,
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_streaming_response(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_streaming_response(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test streaming LLM chat response"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -232,9 +232,9 @@ async def test_llm_chat_streaming_response(org_and_users, setup_test_models, tes
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_streaming_error_handling(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_streaming_error_handling(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test error handling in streaming responses"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -270,9 +270,9 @@ async def test_llm_chat_streaming_error_handling(org_and_users, setup_test_model
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_invalid_model(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_invalid_model(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test error handling for invalid model"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "invalid-model-that-does-not-exist",
@@ -290,9 +290,9 @@ async def test_llm_chat_invalid_model(org_and_users, setup_test_models, test_db,
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_missing_messages(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_missing_messages(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test validation for missing required fields"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     # Missing messages field
     chat_request = {
@@ -305,9 +305,9 @@ async def test_llm_chat_missing_messages(org_and_users, setup_test_models, test_
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_empty_messages(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_empty_messages(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test validation for empty messages array"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -320,9 +320,9 @@ async def test_llm_chat_empty_messages(org_and_users, setup_test_models, test_db
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_with_all_parameters(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_with_all_parameters(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test LLM chat with all optional parameters"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -350,9 +350,9 @@ async def test_llm_chat_with_all_parameters(org_and_users, setup_test_models, te
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_non_streaming_error_handling(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_non_streaming_error_handling(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test error handling in non-streaming responses"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -374,9 +374,9 @@ async def test_llm_chat_non_streaming_error_handling(org_and_users, setup_test_m
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_conversation_context(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+async def test_llm_chat_conversation_context(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
     """Test LLM chat with conversation context (multiple messages)"""
-    admin = org_and_users["admin"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -403,71 +403,71 @@ async def test_llm_chat_conversation_context(org_and_users, setup_test_models, t
         assert call_args["messages"][2]["content"] == "What's my name?"
 
 
-# Organization-level LLM Chat Tests
+# Team-level LLM Chat Tests
 @pytest.mark.asyncio
-async def test_llm_chat_org_admin_only_access(org_and_users, setup_test_models, test_db, mock_auth):
-    """Org LLM chat is platform sysadmin-only (same as account LLM run)."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
-    member = org_and_users["member"]
-    outsider = org_and_users["outsider"]
+async def test_llm_chat_team_admin_only_access(team_and_users, setup_test_models, test_db, mock_auth):
+    """Team LLM chat is platform sysadmin-only (same as account LLM run)."""
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
+    member = team_and_users["member"]
+    outsider = team_and_users["outsider"]
 
     chat_request = {
         "model": "gpt-4o-mini",
         "messages": [
-            {"role": "user", "content": "Hello, organization LLM!"}
+            {"role": "user", "content": "Hello, team LLM!"}
         ],
         "temperature": 0.7,
         "stream": False
     }
 
     with patch('litellm.acompletion', new_callable=AsyncMock) as mock_llm:
-        mock_llm.return_value = MockLLMResponse("Hello from organization LLM!")
+        mock_llm.return_value = MockLLMResponse("Hello from team LLM!")
         resp = client.post(
-            f"/v0/orgs/{org_id}/llm/run",
+            f"/v0/teams/{team_id}/llm/run",
             json=chat_request,
             headers=get_auth_headers(),
         )
-        assert resp.status_code == 200, f"Sysadmin should access org LLM chat, got {resp.status_code}: {resp.text}"
+        assert resp.status_code == 200, f"Sysadmin should access team LLM chat, got {resp.status_code}: {resp.text}"
         response_data = resp.json()
         assert "choices" in response_data
-        assert response_data["choices"][0]["message"]["content"] == "Hello from organization LLM!"
+        assert response_data["choices"][0]["message"]["content"] == "Hello from team LLM!"
 
     from app.main import app
 
     app.dependency_overrides.clear()
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/llm/run",
+        f"/v0/teams/{team_id}/llm/run",
         json=chat_request,
         headers=get_token_headers(admin["token"]),
     )
-    assert resp.status_code == 403, f"Org admin without sysadmin should be forbidden, got {resp.status_code}: {resp.text}"
+    assert resp.status_code == 403, f"Team admin without sysadmin should be forbidden, got {resp.status_code}: {resp.text}"
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/llm/run",
+        f"/v0/teams/{team_id}/llm/run",
         json=chat_request,
         headers=get_token_headers(member["token"]),
     )
-    assert resp.status_code == 403, f"Member should NOT access org LLM chat, got {resp.status_code}: {resp.text}"
+    assert resp.status_code == 403, f"Member should NOT access team LLM chat, got {resp.status_code}: {resp.text}"
 
-    resp = client.post(f"/v0/orgs/{org_id}/llm/run", json=chat_request, headers=get_token_headers(outsider["token"]))
-    assert resp.status_code == 403, f"Outsider should NOT be able to access org LLM chat, got {resp.status_code}: {resp.text}"
+    resp = client.post(f"/v0/teams/{team_id}/llm/run", json=chat_request, headers=get_token_headers(outsider["token"]))
+    assert resp.status_code == 403, f"Outsider should NOT be able to access team LLM chat, got {resp.status_code}: {resp.text}"
 
     # Test unauthenticated access
-    resp = client.post(f"/v0/orgs/{org_id}/llm/run", json=chat_request)
+    resp = client.post(f"/v0/teams/{team_id}/llm/run", json=chat_request)
     assert resp.status_code == 401, f"Unauthenticated request should be rejected, got {resp.status_code}: {resp.text}"
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_org_streaming_response(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
-    """Test streaming LLM chat response via organization endpoint"""
-    org_id = org_and_users["org_id"]
+async def test_llm_chat_team_streaming_response(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+    """Test streaming LLM chat response via team endpoint"""
+    team_id = team_and_users["team_id"]
 
     chat_request = {
         "model": "gpt-4o-mini",
         "messages": [
-            {"role": "user", "content": "Count to 5 via org endpoint"}
+            {"role": "user", "content": "Count to 5 via team endpoint"}
         ],
         "temperature": 0.7,
         "stream": True
@@ -479,7 +479,7 @@ async def test_llm_chat_org_streaming_response(org_and_users, setup_test_models,
         mock_llm.return_value = mock_stream_generator(test_chunks)
         
         resp = client.post(
-            f"/v0/orgs/{org_id}/llm/run",
+            f"/v0/teams/{team_id}/llm/run",
             json=chat_request,
             headers=sysadmin_auth_headers,
         )
@@ -519,12 +519,12 @@ async def test_llm_chat_org_streaming_response(org_and_users, setup_test_models,
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_org_invalid_model(org_and_users, setup_test_models, test_db, sysadmin_auth_headers):
-    """Test error handling for invalid model via organization endpoint"""
-    org_id = org_and_users["org_id"]
+async def test_llm_chat_team_invalid_model(team_and_users, setup_test_models, test_db, sysadmin_auth_headers):
+    """Test error handling for invalid model via team endpoint"""
+    team_id = team_and_users["team_id"]
 
     chat_request = {
-        "model": "invalid-org-model",
+        "model": "invalid-team-model",
         "messages": [
             {"role": "user", "content": "Hello"}
         ],
@@ -532,7 +532,7 @@ async def test_llm_chat_org_invalid_model(org_and_users, setup_test_models, test
     }
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/llm/run",
+        f"/v0/teams/{team_id}/llm/run",
         json=chat_request,
         headers=sysadmin_auth_headers,
     )
@@ -543,9 +543,9 @@ async def test_llm_chat_org_invalid_model(org_and_users, setup_test_models, test
 
 
 @pytest.mark.asyncio
-async def test_llm_chat_org_wrong_organization(org_and_users, setup_test_models, test_db, mock_auth):
-    """Sysadmin org LLM run is not scoped to org membership (path org id is contextual only)."""
-    fake_org_id = str(ObjectId())
+async def test_llm_chat_team_wrong_team(team_and_users, setup_test_models, test_db, mock_auth):
+    """Sysadmin team LLM run is not scoped to team membership (path team id is contextual only)."""
+    fake_team_id = str(ObjectId())
 
     chat_request = {
         "model": "gpt-4o-mini",
@@ -558,7 +558,7 @@ async def test_llm_chat_org_wrong_organization(org_and_users, setup_test_models,
     with patch('litellm.acompletion', new_callable=AsyncMock) as mock_llm:
         mock_llm.return_value = MockLLMResponse("OK")
         resp = client.post(
-            f"/v0/orgs/{fake_org_id}/llm/run",
+            f"/v0/teams/{fake_team_id}/llm/run",
             json=chat_request,
             headers=get_auth_headers(),
         )
@@ -566,10 +566,10 @@ async def test_llm_chat_org_wrong_organization(org_and_users, setup_test_models,
 
 
 @pytest.mark.asyncio 
-async def test_llm_chat_account_vs_org_endpoints(org_and_users, setup_test_models, test_db, mock_auth):
-    """Test that both account and organization endpoints work with appropriate tokens"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+async def test_llm_chat_account_vs_team_endpoints(team_and_users, setup_test_models, test_db, mock_auth):
+    """Test that both account and team endpoints work with appropriate tokens"""
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     chat_request = {
         "model": "gpt-4o-mini", 
@@ -596,28 +596,28 @@ async def test_llm_chat_account_vs_org_endpoints(org_and_users, setup_test_model
         mock_llm.assert_called_once()
 
     with patch('litellm.acompletion', new_callable=AsyncMock) as mock_llm:
-        mock_llm.return_value = MockLLMResponse("Org endpoint response")
+        mock_llm.return_value = MockLLMResponse("Team endpoint response")
 
-        resp_org = client.post(
-            f"/v0/orgs/{org_id}/llm/run",
+        resp_team = client.post(
+            f"/v0/teams/{team_id}/llm/run",
             json=chat_request,
             headers=get_auth_headers(),
         )
-        assert resp_org.status_code == 200
-        org_data = resp_org.json()
+        assert resp_team.status_code == 200
+        team_data = resp_team.json()
         
-        assert "choices" in org_data
-        assert org_data["choices"][0]["message"]["content"] == "Org endpoint response"
+        assert "choices" in team_data
+        assert team_data["choices"][0]["message"]["content"] == "Team endpoint response"
         mock_llm.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_list_org_llm_models(org_and_users, setup_test_models, test_db):
-    """Test listing enabled LLM models for an organization"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
-    member = org_and_users["member"]
-    outsider = org_and_users["outsider"]
+async def test_list_team_llm_models(team_and_users, setup_test_models, test_db):
+    """Test listing enabled LLM models for a team"""
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
+    member = team_and_users["member"]
+    outsider = team_and_users["outsider"]
     
     # Add additional test providers with different enabled states
     import analytiq_data as ad
@@ -650,8 +650,8 @@ async def test_list_org_llm_models(org_and_users, setup_test_models, test_db):
     await test_db.llm_providers.insert_one(enabled_provider_2)
     
     # Test admin access (should work)
-    resp = client.get(f"/v0/orgs/{org_id}/llm/models", headers=get_token_headers(admin["token"]))
-    assert resp.status_code == 200, f"Admin should be able to list org LLM models, got {resp.status_code}: {resp.text}"
+    resp = client.get(f"/v0/teams/{team_id}/llm/models", headers=get_token_headers(admin["token"]))
+    assert resp.status_code == 200, f"Admin should be able to list team LLM models, got {resp.status_code}: {resp.text}"
     
     response_data = resp.json()
     assert "models" in response_data
@@ -665,28 +665,28 @@ async def test_list_org_llm_models(org_and_users, setup_test_models, test_db):
     assert "gemini/gemini-pro" not in models, "Should NOT include disabled Gemini model"
     assert "claude-3-5-sonnet-20241022" not in models, "Should NOT include models from disabled provider"
     
-    # Test member access (should work - all org members can see available models)
-    resp = client.get(f"/v0/orgs/{org_id}/llm/models", headers=get_token_headers(member["token"]))
-    assert resp.status_code == 200, f"Member should be able to list org LLM models, got {resp.status_code}: {resp.text}"
+    # Test member access (should work - all team members can see available models)
+    resp = client.get(f"/v0/teams/{team_id}/llm/models", headers=get_token_headers(member["token"]))
+    assert resp.status_code == 200, f"Member should be able to list team LLM models, got {resp.status_code}: {resp.text}"
     
     member_response = resp.json()
     assert "models" in member_response
     assert len(member_response["models"]) == len(models), "Member should see same models as admin"
     
     # Test outsider access (should be forbidden)
-    resp = client.get(f"/v0/orgs/{org_id}/llm/models", headers=get_token_headers(outsider["token"]))
-    assert resp.status_code == 403, f"Outsider should NOT be able to list org LLM models, got {resp.status_code}: {resp.text}"
+    resp = client.get(f"/v0/teams/{team_id}/llm/models", headers=get_token_headers(outsider["token"]))
+    assert resp.status_code == 403, f"Outsider should NOT be able to list team LLM models, got {resp.status_code}: {resp.text}"
     
     # Test unauthenticated access
-    resp = client.get(f"/v0/orgs/{org_id}/llm/models")
+    resp = client.get(f"/v0/teams/{team_id}/llm/models")
     assert resp.status_code == 401, f"Unauthenticated request should be rejected, got {resp.status_code}: {resp.text}"
 
 
 @pytest.mark.asyncio
-async def test_list_org_llm_models_exclude_embeddings(org_and_users, setup_test_models, test_db):
+async def test_list_team_llm_models_exclude_embeddings(team_and_users, setup_test_models, test_db):
     """Flow LLM pickers request all enabled models except embeddings."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     import analytiq_data as ad
 
@@ -702,7 +702,7 @@ async def test_list_org_llm_models_exclude_embeddings(org_and_users, setup_test_
 
     with patch.object(ad.llm, "is_embedding_model", side_effect=lambda m: m == "text-embedding-3-small"):
         resp = client.get(
-            f"/v0/orgs/{org_id}/llm/models",
+            f"/v0/teams/{team_id}/llm/models",
             params={"exclude_embeddings": True},
             headers=get_token_headers(admin["token"]),
         )
@@ -714,15 +714,15 @@ async def test_list_org_llm_models_exclude_embeddings(org_and_users, setup_test_
 
 
 @pytest.mark.asyncio
-async def test_list_org_llm_models_no_enabled_providers(org_and_users, test_db):
+async def test_list_team_llm_models_no_enabled_providers(team_and_users, test_db):
     """Test listing LLM models when no providers are enabled"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Ensure no enabled providers exist
     await test_db.llm_providers.delete_many({"enabled": True})
     
-    resp = client.get(f"/v0/orgs/{org_id}/llm/models", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/llm/models", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200, f"Should return empty list when no providers enabled, got {resp.status_code}: {resp.text}"
     
     response_data = resp.json()

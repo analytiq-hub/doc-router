@@ -19,7 +19,7 @@ def onedrive_ctx() -> ad.flows.ExecutionContext:
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
-        organization_id="org1",
+        team_id="team1",
         mode="manual",
         trigger_data={},
         run_data={},

@@ -7,31 +7,31 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { KnowledgeBaseDocument, KBChunk } from '@docrouter/sdk'
 
-import { useOrgKBDocuments } from '@/api/orgQueries'
+import { useTeamKBDocuments } from '@/api/teamQueries'
 import { DataTable, type DataTableColumn, type PaginationModel } from '@/components/data-table'
 import DraggablePanel from '@/components/DraggablePanel'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
 import { toastActionError } from '@/utils/toastActionError'
 import { toast } from 'sonner'
 
 interface KnowledgeBaseDocumentsProps {
-  organizationId: string
+  teamId: string
   kbId: string
 }
 
-const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ organizationId, kbId }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ teamId, kbId }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 10 })
   const listParams = {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
   }
-  const documentsQuery = useOrgKBDocuments(organizationId, kbId, listParams)
+  const documentsQuery = useTeamKBDocuments(teamId, kbId, listParams)
 
   const [selectedDocument, setSelectedDocument] = useState<KnowledgeBaseDocument | null>(null)
   const [chunksDialogOpen, setChunksDialogOpen] = useState(false)
@@ -75,7 +75,7 @@ const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ organiz
     void (async () => {
       setIsLoadingChunk(true)
       try {
-        const response = await docRouterOrgApi.getKBDocumentChunks({
+        const response = await docRouterTeamApi.getKBDocumentChunks({
           kbId,
           documentId: selectedDocument.document_id,
           skip: currentChunkIndex,
@@ -97,7 +97,7 @@ const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ organiz
     return () => {
       cancelled = true
     }
-  }, [chunksDialogOpen, selectedDocument, currentChunkIndex, docRouterOrgApi, kbId])
+  }, [chunksDialogOpen, selectedDocument, currentChunkIndex, docRouterTeamApi, kbId])
 
   const handlePrevChunk = useCallback(() => {
     setCurrentChunkIndex((prev) => Math.max(0, prev - 1))
@@ -135,7 +135,7 @@ const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ organiz
         sortable: false,
         renderCell: ({ row }) => (
           <Link
-            to={`/orgs/${organizationId}/docs/${row.document_id}`}
+            to={`/teams/${teamId}/docs/${row.document_id}`}
             className="text-primary hover:underline"
             title={row.document_name}
           >
@@ -168,7 +168,7 @@ const KnowledgeBaseDocuments: React.FC<KnowledgeBaseDocumentsProps> = ({ organiz
         ),
       },
     ],
-    [handleChunksClick, organizationId],
+    [handleChunksClick, teamId],
   )
 
   return (

@@ -1,5 +1,5 @@
 """
-Server-side list for forms: latest ``form_revisions`` row per ``form_id`` for an org,
+Server-side list for forms: latest ``form_revisions`` row per ``form_id`` for a team,
 with optional MUI grid sort/filter. ``form_version`` and ``actions`` are not sortable/filterable.
 """
 
@@ -24,9 +24,9 @@ _DATETIME_FIELDS = {"created_at"}
 _TAG_ID_FIELDS = {"tag_ids"}
 
 
-async def list_forms_for_org(
+async def list_forms_for_team(
     db: Any,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int,
     limit: int,
@@ -35,16 +35,16 @@ async def list_forms_for_org(
     sort_model: list | None,
     filter_model: dict | None,
 ) -> tuple[list[dict[str, Any]], int]:
-    forms_query: dict[str, Any] = {"organization_id": organization_id}
+    forms_query: dict[str, Any] = {"team_id": team_id}
     if name_search:
         forms_query["name"] = {"$regex": name_search, "$options": "i"}
 
-    org_forms = await db.forms.find(forms_query, {"_id": 1, "name": 1}).to_list(None)
-    if not org_forms:
+    team_forms = await db.forms.find(forms_query, {"_id": 1, "name": 1}).to_list(None)
+    if not team_forms:
         return [], 0
 
-    form_ids = [str(f["_id"]) for f in org_forms]
-    form_id_to_name = {str(f["_id"]): f.get("name") or "" for f in org_forms}
+    form_ids = [str(f["_id"]) for f in team_forms]
+    form_id_to_name = {str(f["_id"]): f.get("name") or "" for f in team_forms}
 
     pipeline: list[dict[str, Any]] = [
         {"$match": {"form_id": {"$in": form_ids}}},
@@ -63,7 +63,7 @@ async def list_forms_for_org(
                     "let": {"fidStr": "$form_id"},
                     "pipeline": [
                         {"$match": {"$expr": {"$eq": [{"$toString": "$_id"}, "$$fidStr"]}}},
-                        {"$match": {"organization_id": organization_id}},
+                        {"$match": {"team_id": team_id}},
                         {"$project": {"name": 1}},
                     ],
                     "as": "_fn",
@@ -80,7 +80,7 @@ async def list_forms_for_org(
 
     grid_match = await build_filter_match(
         filter_model, _FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields=_DATETIME_FIELDS,
         tag_id_fields=_TAG_ID_FIELDS,
     )

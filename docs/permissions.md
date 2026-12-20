@@ -1,45 +1,45 @@
-# Org permissions and roles (phase 3)
+# Team permissions and roles (phase 3)
 
-Platform-wide authorization for DocRouter tenants. Applies to **all org-scoped REST** (documents, cases, prompts, flows, etc.), not cases alone. Case-specific behavior (e.g. cascade delete, case LLM runs) follows the same capability rules—see [`document_case_plan.md`](document_case_plan.md).
+Platform-wide authorization for DocRouter tenants. Applies to **all team-scoped REST** (documents, cases, prompts, flows, etc.), not cases alone. Case-specific behavior (e.g. cascade delete, case LLM runs) follows the same capability rules—see [`document_case_plan.md`](document_case_plan.md).
 
 ## Goal
 
-Replace today’s coarse model (`users.role` admin/user + org `members.role` admin/user) with:
+Replace today’s coarse model (`users.role` admin/user + team `members.role` admin/user) with:
 
 - Optional **`users.system_role`** for platform staff (never assigned from customer IdP).
-- Org authorization via **permission groups** and a **shared capability resolver**.
+- Team authorization via **permission groups** and a **shared capability resolver**.
 
-**Phase 3 storage:** each member has **`members[].permission_group_ids[]`** referencing **built-in org groups** only (four personas). **Enforcement** always goes through **`member_has_capability(...)`**—routes, UI, and MCP do not scatter ad hoc checks. **Custom groups**, Hyperscience-style flags, and resource scope come later on the same resolver. **Per-case ACL** is deferred.
+**Phase 3 storage:** each member has **`members[].permission_group_ids[]`** referencing **built-in team groups** only (four personas). **Enforcement** always goes through **`member_has_capability(...)`**—routes, UI, and MCP do not scatter ad hoc checks. **Custom groups**, Hyperscience-style flags, and resource scope come later on the same resolver. **Per-case ACL** is deferred.
 
 ## Two layers
 
 | Layer | Where | Field | Values |
 |-------|--------|--------|--------|
 | **Platform** | `users` document | **`system_role`** (optional) | `sysadmin` — omit when the user has no platform role |
-| **Organization** | `organizations.members[]` | **`permission_group_ids`** | One or more ids of **built-in** groups in that org (phase 3); custom group ids later |
+| **Team** | `teams.members[]` | **`permission_group_ids`** | One or more ids of **built-in** groups in that team (phase 3); custom group ids later |
 
 **Personas (built-in group names):** **Viewer**, **Operator**, **Builder**, **Admin** — stable labels in UI/docs. Do **not** store a separate authoritative **`members[].role`** enum; the API may expose a **display persona** derived from assigned built-in groups (e.g. highest tier) for convenience.
 
-**Terminology:** **“system role”** (platform) vs **“permission groups”** / **“persona”** (org)—avoid bare “role” without context.
+**Terminology:** **“system role”** (platform) vs **“permission groups”** / **“persona”** (team)—avoid bare “role” without context.
 
-**Why two layers:** Platform staff (`sysadmin`) use cross-org account APIs; org capabilities govern tenant data and config. Customer **Microsoft Entra** (and other IdPs) map **only** to org **permission group ids**, never to `system_role`.
+**Why two layers:** Platform staff (`sysadmin`) use cross-team account APIs; team capabilities govern tenant data and config. Customer **Microsoft Entra** (and other IdPs) map **only** to team **permission group ids**, never to `system_role`.
 
 ## Built-in permission groups (phase 3)
 
-Each org seeds **four non-deletable built-in groups** (on org create and migration). Each group has a fixed capability set. Ids are org-scoped (e.g. stored on the org document or a small `organization_permission_groups` collection).
+Each team seeds **four non-deletable built-in groups** (on team create and migration). Each group has a fixed capability set. Ids are team-scoped (e.g. stored on the team document or a small `team_permission_groups` collection).
 
 | Built-in group (persona) | Capabilities |
 |--------------------------|--------------|
 | **Viewer** | `documents.read`, `config.read` |
 | **Operator** | Viewer + `documents.write`, `runs.execute` |
 | **Builder** | Operator + `config.write` |
-| **Admin** | Builder + `org.admin` |
+| **Admin** | Builder + `team.admin` |
 
 **Tier order (UI only):** Viewer < Operator < Builder < Admin. For these four groups, **union of capabilities** equals **highest assigned persona** (nested tiers). The resolver should still implement **union** so custom groups later do not require new merge rules.
 
 **Human-readable matrix** (same rules as above):
 
-| Persona | Documents & cases | Runs (OCR, doc LLM, case LLM, bulk, flow *trigger*) | Config CRUD | Org admin |
+| Persona | Documents & cases | Runs (OCR, doc LLM, case LLM, bulk, flow *trigger*) | Config CRUD | Team admin |
 |---------|-------------------|------------------------------------------------------|-------------|-----------|
 | **Viewer** | Read/list/get | No | Read only | No |
 | **Operator** | Read + write | Yes | Read only | No |
@@ -50,9 +50,9 @@ Flow **execution** in the worker runs as system; human/API **trigger** and **def
 
 ## Capability resolver (enforcement layer)
 
-All org authorization uses a **single resolver** (e.g. `member_has_capability(org_id, user_id, capability) -> bool`):
+All team authorization uses a **single resolver** (e.g. `member_has_capability(team_id, user_id, capability) -> bool`):
 
-1. Load member’s **`permission_group_ids`** for that org.
+1. Load member’s **`permission_group_ids`** for that team.
 2. Resolve each id to a group’s capability set (built-ins in phase 3).
 3. **Union** capabilities; grant if the requested capability is present.
 
@@ -67,11 +67,11 @@ FastAPI, frontend, and phase-4 MCP call the resolver (or `require_capability(...
 | **`runs.execute`** | OCR, doc LLM, case LLM (`POST .../cases/{id}/runs`), bulk analyze, flow trigger from UI/API |
 | **`config.read`** | Read tags, schemas, prompts, forms, flow definitions |
 | **`config.write`** | CRUD on tags, schemas, prompts, forms; author/edit flow definitions (including assign-to-case node—see [`document_case_plan.md`](document_case_plan.md)) |
-| **`org.admin`** | Members, billing, org settings, SSO mapping config |
+| **`team.admin`** | Members, billing, team settings, SSO mapping config |
 
 ### Route mapping notes (phase 3)
 
-The six capabilities above are the **only** org permission flags in phase 3. The route-table regression test and this section assign every org-scoped REST handler to one or more of them (no ad hoc checks). Worker-internal flow steps are out of scope; gates apply to **human/API** callers.
+The six capabilities above are the **only** team permission flags in phase 3. The route-table regression test and this section assign every team-scoped REST handler to one or more of them (no ad hoc checks). Worker-internal flow steps are out of scope; gates apply to **human/API** callers.
 
 #### Documents and cases
 
@@ -97,7 +97,7 @@ Form **schemas** are config; **submissions** are document-bound operational data
 |-------------------|------------|
 | List/get flows, revisions, node types, revision pins/blobs (read) | `config.read` |
 | Create/patch/save/delete flow, activate/deactivate, import-style saves | `config.write` |
-| Flow **credentials** and OAuth connect/callback (org-stored secrets) | `config.write` |
+| Flow **credentials** and OAuth connect/callback (team-stored secrets) | `config.write` |
 | Editor webhook/batch **test** hooks that only exercise draft/revision state | `config.write` |
 
 #### Flows (executions and runtime)
@@ -125,7 +125,7 @@ Form **schemas** are config; **submissions** are document-bound operational data
 
 Split to **`knowledge_bases.read` / `knowledge_bases.write`** in phase 3+ if KB admin must differ from prompt/schema builders (see open questions).
 
-#### Agent (org agent / extraction sessions)
+#### Agent (team agent / extraction sessions)
 
 | Routes / behavior | Capability |
 |-------------------|------------|
@@ -139,20 +139,20 @@ Phase 4 MCP/agent tools use the same mapping.
 | Routes / behavior | Capability |
 |-------------------|------------|
 | List/get endpoints, deliveries, retry read paths | `config.read` |
-| Create/update/delete webhook endpoints, secrets, enable/disable | `org.admin` |
+| Create/update/delete webhook endpoints, secrets, enable/disable | `team.admin` |
 
 Aligns with today’s stricter admin gate on webhook mutations.
 
-#### Org admin and account (org context)
+#### Team admin and account (team context)
 
 | Routes / behavior | Capability |
 |-------------------|------------|
-| Members, invites, org profile/settings, billing, SSO config (phase 3b) | `org.admin` |
-| User **API tokens** (account routes, own user) | Not org capabilities — any authenticated user for self; no change in phase 3 unless org-wide service tokens are added |
+| Members, invites, team profile/settings, billing, SSO config (phase 3b) | `team.admin` |
+| User **API tokens** (account routes, own user) | Not team capabilities — any authenticated user for self; no change in phase 3 unless team-wide service tokens are added |
 
 #### Platform-only
 
-System email, global LLM admin, AWS/GCP/Azure system settings, license — **`system_role`** / existing account admin deps, not the org resolver.
+System email, global LLM admin, AWS/GCP/Azure system settings, license — **`system_role`** / existing account admin deps, not the team resolver.
 
 #### Optional splits (phase 3+, not new built-in personas)
 
@@ -160,52 +160,52 @@ If custom permission groups need finer HS-style control, add capabilities **with
 
 ### API surface (implementation)
 
-- **Primary:** `require_capability("documents.write")` on org routes.
-- **Optional sugar:** `require_org_operator`-style helpers implemented via capability checks on the resolver.
-- **Route-table regression test:** every org route declares **required capability(ies)**.
-- **Frontend:** load **effective capabilities** (or group ids) from an org API; gate actions by capability name, aligned with backend.
-- **API tokens** inherit the user’s effective capabilities in that org; `system_role` applies only to account/platform routes the token user has.
+- **Primary:** `require_capability("documents.write")` on team routes.
+- **Optional sugar:** `require_team_operator`-style helpers implemented via capability checks on the resolver.
+- **Route-table regression test:** every team route declares **required capability(ies)**.
+- **Frontend:** load **effective capabilities** (or group ids) from a team API; gate actions by capability name, aligned with backend.
+- **API tokens** inherit the user’s effective capabilities in that team; `system_role` applies only to account/platform routes the token user has.
 
 ## Platform: `users.system_role`
 
 - Replace today’s `users.role` (`admin` \| `user`) with optional **`system_role`**.
 - **Migration:** `users.role == "admin"` → `system_role: "sysadmin"`; `users.role == "user"` → **unset** `system_role` (remove legacy `role` when safe).
 - **`is_system_admin`:** `user.get("system_role") == "sysadmin"`. Additional values get explicit checks (no generic “any system role” superuser unless intended).
-- Sysadmin does **not** replace org membership; org routes use the **capability resolver** unless a route is account-level and sysadmin-only. (Define break-glass support access when implementing.)
+- Sysadmin does **not** replace team membership; team routes use the **capability resolver** unless a route is account-level and sysadmin-only. (Define break-glass support access when implementing.)
 
 ## Migration & defaults
 
 - **Users:** `role: admin` → `system_role: sysadmin`; drop `role: user` in favor of absent `system_role`.
-- **Org members:** seed built-in groups on each org; map legacy membership:
+- **Team members:** seed built-in groups on each team; map legacy membership:
   - `members.role: admin` → **`permission_group_ids`** = **[Admin]** (built-in id).
   - `members.role: user` → **[Builder]** (preserves today’s full-member access).
 - Remove legacy **`members.role`** when all readers/writers use **`permission_group_ids`**.
-- **New org members (manual invite):** default **[Operator]** unless an org admin assigns Viewer or Builder/Admin groups.
+- **New team members (manual invite):** default **[Operator]** unless a team admin assigns Viewer or Builder/Admin groups.
 
 ## External identity (phase 3b — Microsoft Entra first)
 
-Entra is the **first** enterprise IdP target; **Okta** and **Google Workspace** follow the **same pattern** (per-org OIDC/SAML + group mapping → built-in group ids). Phase 3b is **authentication + membership sync**, not a change to the resolver or capability catalog.
+Entra is the **first** enterprise IdP target; **Okta** and **Google Workspace** follow the **same pattern** (per-team OIDC/SAML + group mapping → built-in group ids). Phase 3b is **authentication + membership sync**, not a change to the resolver or capability catalog.
 
-**Phase 3 does not block on SSO:** ship groups + resolver while login stays **NextAuth** (Google/GitHub/credentials); set **`permission_group_ids`** via migration, invites, and org admin. Phase 3b syncs those fields from Entra on login; IdP integration should live on the **backend** (social SSO is frontend-only today).
+**Phase 3 does not block on SSO:** ship groups + resolver while login stays **NextAuth** (Google/GitHub/credentials); set **`permission_group_ids`** via migration, invites, and team admin. Phase 3b syncs those fields from Entra on login; IdP integration should live on the **backend** (social SSO is frontend-only today).
 
-### Per-org SSO config
+### Per-team SSO config
 
 - Entra **tenant id**, OIDC (SAML if required), allowed **email domains**, join policy (invite-only vs domain).
-- **Mapping table:** Entra **group object id** or **app role id** → org **built-in `permission_group_id`** (prefer **app roles** when customers want exactly four tiers; security groups when names match operational teams).
+- **Mapping table:** Entra **group object id** or **app role id** → team **built-in `permission_group_id`** (prefer **app roles** when customers want exactly four tiers; security groups when names match operational teams).
 - Do **not** map customer Entra groups to **`users.system_role`**.
 
 ### Login-time sync
 
 1. Authenticate via Entra (NextAuth OIDC/SAML or broker).
-2. JIT provision/link **`users`**; ensure **`organizations.members[]`** for the target org (invite or domain rule).
+2. JIT provision/link **`users`**; ensure **`teams.members[]`** for the target team (invite or domain rule).
 3. Read groups/roles from token (or **Microsoft Graph** when groups claim is omitted due to overage).
 4. Map external ids → built-in group ids; set **`permission_group_ids`** (see merge policy below).
 5. Session/API calls use existing JWT; FastAPI resolves capabilities from stored groups.
 
 ### Merge policy (document at implement time)
 
-- **IdP-owned (default for SSO orgs):** each login **replaces** `permission_group_ids` with the mapped set from Entra (minimum one built-in id, or deny login if unmapped).
-- **Manual override (optional):** org admin assigns extra groups; define whether next SSO login overwrites or preserves “local” assignments.
+- **IdP-owned (default for SSO teams):** each login **replaces** `permission_group_ids` with the mapped set from Entra (minimum one built-in id, or deny login if unmapped).
+- **Manual override (optional):** team admin assigns extra groups; define whether next SSO login overwrites or preserves “local” assignments.
 - **Multiple Entra assignments:** map each to a built-in id; resolver **unions** capabilities (equivalent to highest persona for built-ins only).
 
 ### Later IdP extras (not 3b)
@@ -216,23 +216,23 @@ Entra is the **first** enterprise IdP target; **Okta** and **Google Workspace** 
 
 ## Enforcement
 
-- Org routes: **`require_capability(...)`** via the shared resolver.
+- Team routes: **`require_capability(...)`** via the shared resolver.
 - Account/platform routes: `system_role` as today.
 - Route-table regression test on **capabilities**.
-- **Phase 4 (document agent):** each agent tool maps to a capability; the LLM receives a filtered tool list and `execute_tool` enforces the same map. MCP continues to use org REST (already capability-gated).
+- **Phase 4 (document agent):** each agent tool maps to a capability; the LLM receives a filtered tool list and `execute_tool` enforces the same map. MCP continues to use team REST (already capability-gated).
 
 ## Phases (cross-reference)
 
 | Phase | Work |
 |-------|------|
-| **3** | **Shipped (cases7):** `system_role`; four built-in groups; **`permission_group_ids`**; resolver + `require_org_*` on org REST; `GET .../permissions/me`; frontend capability gating (docs upload/actions); billing → `org.admin`. **Phase 4:** MCP/agent per-tool resolver. **3b+** below. |
-| **3b** | **Microsoft Entra** SSO (OIDC/SAML), per-org mapping → built-in group ids, login sync; same hook pattern for Okta / Google Workspace |
+| **3** | **Shipped (cases7):** `system_role`; four built-in groups; **`permission_group_ids`**; resolver + `require_team_*` on team REST; `GET .../permissions/me`; frontend capability gating (docs upload/actions); billing → `team.admin`. **Phase 4:** MCP/agent per-tool resolver. **3b+** below. |
+| **3b** | **Microsoft Entra** SSO (OIDC/SAML), per-team mapping → built-in group ids, login sync; same hook pattern for Okta / Google Workspace |
 | **3+** | Custom permission groups, HS-style flags, flow/tag-scoped access (extend resolver only) |
 | **4** | **Document agent:** per-tool capability map + enforce in `execute_tool` (**done**). MCP via REST (unchanged). Optional webhook events remain. |
 
 ## Open questions
 
-1. Sysadmin break-glass: platform **`sysadmin`** without org membership may call org APIs (capability checks bypassed), **`GET .../permissions/me`** returns all capabilities, and **billing read** uses the same sysadmin path. Billing **mutations** (checkout, portal, credit purchase) still require **`org.admin`** membership unless the user is sysadmin (then allowed). Account-level org update already allowed sysadmin.
+1. Sysadmin break-glass: platform **`sysadmin`** without team membership may call team APIs (capability checks bypassed), **`GET .../permissions/me`** returns all capabilities, and **billing read** uses the same sysadmin path. Billing **mutations** (checkout, portal, credit purchase) still require **`team.admin`** membership unless the user is sysadmin (then allowed). Account-level team update already allowed sysadmin.
 2. Entra unmapped user: deny login vs default **Viewer** vs invite-only error.
 3. SSO overwrite vs local override on **`permission_group_ids`**.
 4. KB: dedicated capability vs `config.write` / Admin group only.

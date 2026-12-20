@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 
-export function useFlowApi(organizationId: string): DocRouterOrgApi {
-  return useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+export function useFlowApi(teamId: string): DocRouterTeamApi {
+  return useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
 }
 

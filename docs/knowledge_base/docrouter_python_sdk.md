@@ -10,7 +10,7 @@ The DocRouter Python SDK provides a Python client library for interacting with t
 
 - **Python 3.8+**
 - **pip** package manager
-- **DocRouter API access** with organization credentials
+- **DocRouter API access** with team credentials
 
 ### Install from PyPI
 
@@ -41,19 +41,19 @@ from docrouter_sdk import DocRouterClient
 # Initialize the client
 client = DocRouterClient(
     base_url="https://app.docrouter.ai/fastapi",  # DocRouter API URL
-    api_token="your_organization_api_token"       # Your organization API token
+    api_token="your_team_api_token"       # Your team API token
 )
 
-# Your organization ID (found in the URL: https://app.docrouter.ai/orgs/<org_id>)
-organization_id = "your_organization_id"
+# Your team ID (found in the URL: https://app.docrouter.ai/orgs/<team_id>)
+team_id = "your_team_id"
 ```
 
 ### Environment Variables
 
 ```bash
 export DOCROUTER_URL="https://app.docrouter.ai/fastapi"
-export DOCROUTER_ORG_ID="your_organization_id"
-export DOCROUTER_ORG_API_TOKEN="your_organization_api_token"
+export DOCROUTER_TEAM_ID="your_team_id"
+export DOCROUTER_TEAM_API_TOKEN="your_team_api_token"
 ```
 
 ```python
@@ -62,10 +62,10 @@ from docrouter_sdk import DocRouterClient
 
 client = DocRouterClient(
     base_url=os.getenv("DOCROUTER_URL"),
-    api_token=os.getenv("DOCROUTER_ORG_API_TOKEN")
+    api_token=os.getenv("DOCROUTER_TEAM_API_TOKEN")
 )
 
-organization_id = os.getenv("DOCROUTER_ORG_ID")
+team_id = os.getenv("DOCROUTER_TEAM_ID")
 ```
 
 ## API Modules
@@ -89,16 +89,16 @@ from docrouter_sdk import DocRouterClient
 
 client = DocRouterClient(
     base_url="https://app.docrouter.ai/fastapi",
-    api_token="your_organization_api_token"
+    api_token="your_team_api_token"
 )
 
-organization_id = "your_organization_id"
+team_id = "your_team_id"
 
 # Upload a document
 with open("invoice.pdf", "rb") as f:
     content = base64.b64encode(f.read()).decode("utf-8")
 
-result = client.documents.upload(organization_id, [{
+result = client.documents.upload(team_id, [{
     "name": "invoice.pdf",
     "content": content,  # Base64 encoded content (can be data URL or plain base64)
     "tag_ids": ["tag_id_1", "tag_id_2"],  # Optional list of tag IDs
@@ -113,7 +113,7 @@ print(f"Uploaded document ID: {result['documents'][0]['document_id']}")
 ```python
 # List documents with pagination and filters
 documents = client.documents.list(
-    organization_id,
+    team_id,
     skip=0,                    # Number of documents to skip
     limit=10,                  # Maximum number of documents to return
     tag_ids=["tag_id_1"],      # Optional: filter by tag IDs
@@ -129,7 +129,7 @@ for doc in documents.documents:
 ### Get Document
 
 ```python
-document = client.documents.get(organization_id, document_id)
+document = client.documents.get(team_id, document_id)
 print(f"Document: {document.document_name}")
 print(f"State: {document.state}")
 print(f"Tags: {document.tag_ids}")
@@ -140,7 +140,7 @@ print(f"Metadata: {document.metadata}")
 
 ```python
 result = client.documents.update(
-    organization_id,
+    team_id,
     document_id,
     document_name="New Name",           # Optional: new name for the document
     tag_ids=["tag_id_1", "tag_id_2"],  # Optional: list of tag IDs
@@ -151,7 +151,7 @@ result = client.documents.update(
 ### Delete Document
 
 ```python
-result = client.documents.delete(organization_id, document_id)
+result = client.documents.delete(team_id, document_id)
 print(result)  # Status message
 ```
 
@@ -160,7 +160,7 @@ print(result)  # Status message
 ### Get OCR Blocks
 
 ```python
-blocks = client.ocr.get_blocks(organization_id, document_id)
+blocks = client.ocr.get_blocks(team_id, document_id)
 # Returns dict containing OCR block data with position and text information
 ```
 
@@ -168,17 +168,17 @@ blocks = client.ocr.get_blocks(organization_id, document_id)
 
 ```python
 # Get text for all pages
-text = client.ocr.get_text(organization_id, document_id)
+text = client.ocr.get_text(team_id, document_id)
 print(f"OCR Text: {text[:100]}...")
 
 # Get text for a specific page (1-based)
-page_text = client.ocr.get_text(organization_id, document_id, page_num=1)
+page_text = client.ocr.get_text(team_id, document_id, page_num=1)
 ```
 
 ### Get OCR Metadata
 
 ```python
-metadata = client.ocr.get_metadata(organization_id, document_id)
+metadata = client.ocr.get_metadata(team_id, document_id)
 print(f"Number of pages: {metadata['n_pages']}")
 print(f"OCR date: {metadata['ocr_date']}")
 ```
@@ -197,7 +197,7 @@ print(f"Embedding models: {len(models.embedding_models)}")
 
 ```python
 result = client.llm.run(
-    organization_id,
+    team_id,
     document_id,
     prompt_revid="default",  # The prompt revision ID to use
     force=False              # Whether to force a new run even if results exist
@@ -209,7 +209,7 @@ print(f"LLM Analysis status: {result.status}")
 
 ```python
 llm_result = client.llm.get_result(
-    organization_id=organization_id,
+    team_id=team_id,
     document_id=document_id,
     prompt_revid="default",       # The prompt revision ID to retrieve
     prompt_revid_fallback=False   # Fall back to the latest available result for this prompt
@@ -219,7 +219,7 @@ print(f"LLM Result: {llm_result.llm_result}")
 # Stable lookup by prompt_id: returns the latest available result for the
 # prompt regardless of version. Survives prompt edits (no need to track revisions).
 llm_result = client.llm.get_result(
-    organization_id=organization_id,
+    team_id=team_id,
     document_id=document_id,
     prompt_id="xyz789",  # Stable prompt ID; prompt_revid/fallback are ignored
 )
@@ -230,7 +230,7 @@ print(f"Is verified: {llm_result.is_verified}")
 
 ```python
 updated_result = client.llm.update_result(
-    organization_id,
+    team_id,
     document_id,
     updated_llm_result={"key": "updated_value"},  # The updated LLM result
     prompt_revid="default",                        # The prompt revision ID to update
@@ -242,7 +242,7 @@ updated_result = client.llm.update_result(
 
 ```python
 result = client.llm.delete_result(
-    organization_id,
+    team_id,
     document_id,
     prompt_revid="default"  # The prompt revision ID to delete
 )
@@ -274,7 +274,7 @@ schema_config = {
         }
     }
 }
-new_schema = client.schemas.create(organization_id, schema_config)
+new_schema = client.schemas.create(team_id, schema_config)
 print(f"Created schema: {new_schema.schema_revid}")
 ```
 
@@ -282,7 +282,7 @@ print(f"Created schema: {new_schema.schema_revid}")
 
 ```python
 schemas = client.schemas.list(
-    organization_id,
+    team_id,
     skip=0,    # Number of schemas to skip
     limit=10   # Maximum number of schemas to return
 )
@@ -292,7 +292,7 @@ print(f"Found {schemas.total_count} schemas")
 ### Get Schema
 
 ```python
-schema = client.schemas.get(organization_id, schema_revid)
+schema = client.schemas.get(team_id, schema_revid)
 print(f"Schema: {schema.name}")
 print(f"Version: {schema.schema_version}")
 ```
@@ -301,7 +301,7 @@ print(f"Version: {schema.schema_version}")
 
 ```python
 updated_schema = client.schemas.update(
-    organization_id,
+    team_id,
     schema_id,      # The schema ID (not revision ID)
     schema_config   # The updated schema configuration
 )
@@ -310,14 +310,14 @@ updated_schema = client.schemas.update(
 ### Delete Schema
 
 ```python
-result = client.schemas.delete(organization_id, schema_id)
+result = client.schemas.delete(team_id, schema_id)
 ```
 
 ### Validate Data Against Schema
 
 ```python
 validation_result = client.schemas.validate(
-    organization_id,
+    team_id,
     schema_id,
     {"invoice_date": "2023-01-01"}  # Data to validate
 )
@@ -337,7 +337,7 @@ prompt_config = {
     "model": "gpt-4o-mini",              # LLM model to use
     "kb_id": "kb_id_here"                # Optional: knowledge base ID for RAG
 }
-new_prompt = client.prompts.create(organization_id, prompt_config)
+new_prompt = client.prompts.create(team_id, prompt_config)
 print(f"Created prompt: {new_prompt.prompt_revid}")
 ```
 
@@ -345,7 +345,7 @@ print(f"Created prompt: {new_prompt.prompt_revid}")
 
 ```python
 prompts = client.prompts.list(
-    organization_id,
+    team_id,
     skip=0,                          # Number of prompts to skip
     limit=10,                        # Maximum number of prompts to return
     document_id="doc_id",            # Optional: filter by document ID
@@ -357,7 +357,7 @@ print(f"Found {prompts.total_count} prompts")
 ### Get Prompt
 
 ```python
-prompt = client.prompts.get(organization_id, prompt_revid)
+prompt = client.prompts.get(team_id, prompt_revid)
 print(f"Prompt: {prompt.name}")
 print(f"Version: {prompt.prompt_version}")
 ```
@@ -366,7 +366,7 @@ print(f"Version: {prompt.prompt_version}")
 
 ```python
 updated_prompt = client.prompts.update(
-    organization_id,
+    team_id,
     prompt_id,      # The prompt ID (not revision ID)
     prompt_config   # The updated prompt configuration
 )
@@ -375,7 +375,7 @@ updated_prompt = client.prompts.update(
 ### Delete Prompt
 
 ```python
-result = client.prompts.delete(organization_id, prompt_id)
+result = client.prompts.delete(team_id, prompt_id)
 ```
 
 ## Tags API
@@ -388,7 +388,7 @@ tag_config = {
     "color": "#FF5733",              # Optional: hex color code
     "description": "All invoice documents"  # Optional: description
 }
-new_tag = client.tags.create(organization_id, tag_config)
+new_tag = client.tags.create(team_id, tag_config)
 print(f"Created tag: {new_tag.id}")
 ```
 
@@ -396,7 +396,7 @@ print(f"Created tag: {new_tag.id}")
 
 ```python
 tags = client.tags.list(
-    organization_id,
+    team_id,
     skip=0,   # Number of tags to skip
     limit=10  # Maximum number of tags to return
 )
@@ -409,7 +409,7 @@ for tag in tags.tags:
 
 ```python
 updated_tag = client.tags.update(
-    organization_id,
+    team_id,
     tag_id,
     tag_config  # Updated tag configuration
 )
@@ -418,7 +418,7 @@ updated_tag = client.tags.update(
 ### Delete Tag
 
 ```python
-result = client.tags.delete(organization_id, tag_id)
+result = client.tags.delete(team_id, tag_id)
 ```
 
 ## Example: Complete Workflow
@@ -430,10 +430,10 @@ from docrouter_sdk import DocRouterClient
 # Initialize the client
 client = DocRouterClient(
     base_url="https://app.docrouter.ai/fastapi",
-    api_token="your_organization_api_token"
+    api_token="your_team_api_token"
 )
 
-organization_id = "your_organization_id"
+team_id = "your_team_id"
 
 # 1. Create a tag
 tag_config = {
@@ -441,14 +441,14 @@ tag_config = {
     "color": "#FF5733",
     "description": "All invoice documents"
 }
-tag = client.tags.create(organization_id, tag_config)
+tag = client.tags.create(team_id, tag_config)
 print(f"Created tag: {tag.id}")
 
 # 2. Upload a document with the tag
 with open("invoice.pdf", "rb") as f:
     content = base64.b64encode(f.read()).decode("utf-8")
 
-result = client.documents.upload(organization_id, [{
+result = client.documents.upload(team_id, [{
     "name": "invoice.pdf",
     "content": content,
     "tag_ids": [tag.id],
@@ -459,15 +459,15 @@ document_id = result['documents'][0]['document_id']
 print(f"Uploaded document ID: {document_id}")
 
 # 3. Get OCR text
-ocr_text = client.ocr.get_text(organization_id, document_id)
+ocr_text = client.ocr.get_text(team_id, document_id)
 print(f"OCR Text: {ocr_text[:100]}...")
 
 # 4. Run LLM analysis
-llm_result = client.llm.run(organization_id, document_id, prompt_revid="default")
+llm_result = client.llm.run(team_id, document_id, prompt_revid="default")
 print(f"LLM Analysis status: {llm_result.status}")
 
 # 5. Get LLM result
-result = client.llm.get_result(organization_id=organization_id, document_id=document_id, prompt_revid="default")
+result = client.llm.get_result(team_id=team_id, document_id=document_id, prompt_revid="default")
 print(f"LLM Result: {result.llm_result}")
 ```
 
@@ -477,7 +477,7 @@ The client handles API errors by raising exceptions with detailed error messages
 
 ```python
 try:
-    result = client.documents.get(organization_id, "invalid_id")
+    result = client.documents.get(team_id, "invalid_id")
 except Exception as e:
     print(f"API Error: {str(e)}")
 ```

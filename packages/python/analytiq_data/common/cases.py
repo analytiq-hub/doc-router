@@ -1,4 +1,4 @@
-"""Org-scoped document cases (case collation)."""
+"""Team-scoped document cases (case collation)."""
 
 from __future__ import annotations
 
@@ -58,13 +58,13 @@ def normalize_case_metadata(metadata: dict[str, str] | None) -> dict[str, str]:
     return out
 
 
-async def _validate_tag_ids(db, organization_id: str, tag_ids: list[str]) -> None:
+async def _validate_tag_ids(db, team_id: str, tag_ids: list[str]) -> None:
     if not tag_ids:
         return
     existing = await db.tags.find(
         {
             "_id": {"$in": [ObjectId(tid) for tid in tag_ids]},
-            "organization_id": organization_id,
+            "team_id": team_id,
         },
         {"_id": 1},
     ).to_list(None)
@@ -110,22 +110,22 @@ async def _run_in_transaction(
         await fn(None)
 
 
-async def get_case(analytiq_client, organization_id: str, case_id: str) -> dict | None:
+async def get_case(analytiq_client, team_id: str, case_id: str) -> dict | None:
     case_id = validate_case_id(case_id)
     return await _cases_coll(analytiq_client).find_one(
-        {"organization_id": organization_id, "case_id": case_id, "deleting_at": None}
+        {"team_id": team_id, "case_id": case_id, "deleting_at": None}
     )
 
 
 async def count_documents_in_cases(
-    analytiq_client, organization_id: str, case_ids: list[str]
+    analytiq_client, team_id: str, case_ids: list[str]
 ) -> dict[str, int]:
     """Document counts for several cases with one aggregation. Missing cases count 0."""
     if not case_ids:
         return {}
     rows = await _docs_coll(analytiq_client).aggregate(
         [
-            {"$match": {"organization_id": organization_id, "case_id": {"$in": case_ids}}},
+            {"$match": {"team_id": team_id, "case_id": {"$in": case_ids}}},
             {"$group": {"_id": "$case_id", "count": {"$sum": 1}}},
         ]
     ).to_list(None)
@@ -136,9 +136,9 @@ async def count_documents_in_cases(
 
 
 async def count_documents_in_case(
-    analytiq_client, organization_id: str, case_id: str
+    analytiq_client, team_id: str, case_id: str
 ) -> int:
-    counts = await count_documents_in_cases(analytiq_client, organization_id, [case_id])
+    counts = await count_documents_in_cases(analytiq_client, team_id, [case_id])
     return counts[case_id]
 
 
@@ -154,19 +154,19 @@ def case_name_from_row(case: dict) -> str:
 
 async def resolve_case_for_assignment(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     *,
     case_id: str | None,
 ) -> str:
     """Validate ``case_id`` for document assignment (cases are addressed only by id)."""
     if case_id is None or not str(case_id).strip():
         raise ValueError("case_id is required")
-    return await check_case_assignable(analytiq_client, organization_id, case_id)
+    return await check_case_assignable(analytiq_client, team_id, case_id)
 
 
 async def create_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     *,
     name: str,
     tag_ids: list[str] | None,
@@ -179,11 +179,11 @@ async def create_case(
     tag_ids = tag_ids or []
     metadata = normalize_case_metadata(metadata)
 
-    await _validate_tag_ids(db, organization_id, tag_ids)
+    await _validate_tag_ids(db, team_id, tag_ids)
 
     now = datetime.now(UTC)
     doc = {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "case_id": case_id,
         "name": name,
         "tag_ids": tag_ids,
@@ -199,7 +199,7 @@ async def create_case(
 
 async def update_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     *,
     name: str | None = None,
@@ -212,14 +212,14 @@ async def update_case(
     if name is not None:
         update["name"] = validate_case_name(name)
     if tag_ids is not None:
-        await _validate_tag_ids(db, organization_id, tag_ids)
+        await _validate_tag_ids(db, team_id, tag_ids)
         update["tag_ids"] = tag_ids
     if metadata is not None:
         update["metadata"] = normalize_case_metadata(metadata)
 
     return await _cases_coll(analytiq_client).find_one_and_update(
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "case_id": case_id,
             "deleting_at": None,
         },
@@ -229,7 +229,7 @@ async def update_case(
 
 
 async def build_cases_match_query(
-    organization_id: str,
+    team_id: str,
     *,
     case_id_search: str | None = None,
     tag_ids: list[str] | None = None,
@@ -238,7 +238,7 @@ async def build_cases_match_query(
     updated_before: datetime | None = None,
 ) -> dict[str, Any]:
     query: dict[str, Any] = {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "deleting_at": None,
     }
     if case_id_search:
@@ -277,7 +277,7 @@ _CASE_LIST_DATETIME_FIELDS = {"updated_at", "created_at"}
 
 async def list_cases(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int = 0,
     limit: int = 50,
@@ -296,7 +296,7 @@ async def list_cases(
     db = analytiq_client.mongodb_async[analytiq_client.env]
     coll = _cases_coll(analytiq_client)
     query = await build_cases_match_query(
-        organization_id,
+        team_id,
         case_id_search=case_id_search,
         tag_ids=tag_ids,
         metadata_search=metadata_search,
@@ -307,7 +307,7 @@ async def list_cases(
         filter_model,
         _CASE_LIST_FIELD_MAP,
         db=db,
-        organization_id=organization_id,
+        team_id=team_id,
         datetime_fields=_CASE_LIST_DATETIME_FIELDS,
         tag_id_fields={"tag_ids"},
     )
@@ -331,7 +331,7 @@ async def list_cases(
 
 
 async def _touch_case(
-    analytiq_client, organization_id: str, case_id: str, *, session=None
+    analytiq_client, team_id: str, case_id: str, *, session=None
 ) -> None:
     """
     Bump ``updated_at`` on a live case, or raise ``LookupError``.
@@ -341,7 +341,7 @@ async def _touch_case(
     """
     result = await _cases_coll(analytiq_client).update_one(
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "case_id": case_id,
             "deleting_at": None,
         },
@@ -350,7 +350,7 @@ async def _touch_case(
     )
     if result.matched_count == 0:
         row = await _cases_coll(analytiq_client).find_one(
-            {"organization_id": organization_id, "case_id": case_id},
+            {"team_id": team_id, "case_id": case_id},
             {"deleting_at": 1},
             session=session,
         )
@@ -360,7 +360,7 @@ async def _touch_case(
 
 
 async def check_case_assignable(
-    analytiq_client, organization_id: str, case_id: str
+    analytiq_client, team_id: str, case_id: str
 ) -> str:
     """
     Validate a case id and check that documents can be assigned to it, without writing.
@@ -370,7 +370,7 @@ async def check_case_assignable(
     """
     case_id = validate_case_id(case_id)
     row = await _cases_coll(analytiq_client).find_one(
-        {"organization_id": organization_id, "case_id": case_id},
+        {"team_id": team_id, "case_id": case_id},
         {"deleting_at": 1},
     )
     if not row:
@@ -382,7 +382,7 @@ async def check_case_assignable(
 
 async def assign_documents_to_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     document_ids: list[str],
     case_id: str,
     *,
@@ -407,11 +407,11 @@ async def assign_documents_to_case(
         batch = doc_oids[start:start + ASSIGN_BATCH_SIZE]
 
         async def _run(session, batch=batch):
-            await _touch_case(analytiq_client, organization_id, case_id, session=session)
+            await _touch_case(analytiq_client, team_id, case_id, session=session)
 
             fields = {**(set_fields or {}), "case_id": case_id, "updated_at": datetime.now(UTC)}
             result = await _docs_coll(analytiq_client).update_many(
-                {"_id": {"$in": batch}, "organization_id": organization_id},
+                {"_id": {"$in": batch}, "team_id": team_id},
                 {"$set": fields},
                 session=session,
             )
@@ -431,7 +431,7 @@ async def assign_documents_to_case(
 
 async def remove_documents_from_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     document_ids: list[str],
     *,
     set_fields: dict[str, Any] | None = None,
@@ -452,7 +452,7 @@ async def remove_documents_from_case(
 
         async def _run(session, batch=batch):
             docs = await _docs_coll(analytiq_client).find(
-                {"_id": {"$in": batch}, "organization_id": organization_id},
+                {"_id": {"$in": batch}, "team_id": team_id},
                 {"case_id": 1},
                 session=session,
             ).to_list(None)
@@ -465,13 +465,13 @@ async def remove_documents_from_case(
                 # Bump updated_at on whichever of these cases still exist. Not
                 # filtering on deleting_at keeps removal working during a delete.
                 await _cases_coll(analytiq_client).update_many(
-                    {"organization_id": organization_id, "case_id": {"$in": case_ids}},
+                    {"team_id": team_id, "case_id": {"$in": case_ids}},
                     {"$set": {"updated_at": now}},
                     session=session,
                 )
             fields = {**(set_fields or {}), "case_id": None, "updated_at": now}
             await _docs_coll(analytiq_client).update_many(
-                {"_id": {"$in": batch}, "organization_id": organization_id},
+                {"_id": {"$in": batch}, "team_id": team_id},
                 {"$set": fields},
                 session=session,
             )
@@ -481,7 +481,7 @@ async def remove_documents_from_case(
 
 async def begin_case_delete(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     *,
     cascade_documents: bool,
@@ -497,7 +497,7 @@ async def begin_case_delete(
     coll = _cases_coll(analytiq_client)
     now = datetime.now(UTC)
     row = await coll.find_one_and_update(
-        {"organization_id": organization_id, "case_id": case_id, "deleting_at": None},
+        {"team_id": team_id, "case_id": case_id, "deleting_at": None},
         {
             "$set": {
                 "deleting_at": now,
@@ -510,7 +510,7 @@ async def begin_case_delete(
     if row:
         return row
 
-    row = await coll.find_one({"organization_id": organization_id, "case_id": case_id})
+    row = await coll.find_one({"team_id": team_id, "case_id": case_id})
     if not row:
         return None
     if bool(row.get("delete_cascade")) != cascade_documents:
@@ -520,7 +520,7 @@ async def begin_case_delete(
 
 async def finish_case_delete(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     *,
     cascade_documents: bool,
@@ -533,7 +533,7 @@ async def finish_case_delete(
     """
     case_id = validate_case_id(case_id)
     docs = _docs_coll(analytiq_client)
-    member_query = {"organization_id": organization_id, "case_id": case_id}
+    member_query = {"team_id": team_id, "case_id": case_id}
 
     if cascade_documents:
         previous_batch: list[ObjectId] = []
@@ -548,41 +548,41 @@ async def finish_case_delete(
                 break
             if batch == previous_batch:
                 raise RuntimeError(
-                    f"Cascade delete of case {organization_id}/{case_id} made no progress"
+                    f"Cascade delete of case {team_id}/{case_id} made no progress"
                 )
             previous_batch = batch
             for doc_oid in batch:
-                await ad.common.delete_doc(analytiq_client, str(doc_oid), organization_id)
+                await ad.common.delete_doc(analytiq_client, str(doc_oid), team_id)
     else:
         await docs.update_many(
             member_query,
             {"$set": {"case_id": None, "updated_at": datetime.now(UTC)}},
         )
 
-    await ad.case_llm.delete_case_llm_runs(analytiq_client, organization_id, case_id)
+    await ad.case_llm.delete_case_llm_runs(analytiq_client, team_id, case_id)
 
     await _cases_coll(analytiq_client).delete_one(
-        {"organization_id": organization_id, "case_id": case_id}
+        {"team_id": team_id, "case_id": case_id}
     )
     logger.info(
-        f"Deleted case {organization_id}/{case_id} (cascade_documents={cascade_documents})"
+        f"Deleted case {team_id}/{case_id} (cascade_documents={cascade_documents})"
     )
 
 
 async def delete_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     *,
     cascade_documents: bool,
 ) -> bool:
     """Begin and finish a case delete in one call. Returns ``False`` if there is no case."""
     row = await begin_case_delete(
-        analytiq_client, organization_id, case_id, cascade_documents=cascade_documents
+        analytiq_client, team_id, case_id, cascade_documents=cascade_documents
     )
     if not row:
         return False
     await finish_case_delete(
-        analytiq_client, organization_id, row["case_id"], cascade_documents=cascade_documents
+        analytiq_client, team_id, row["case_id"], cascade_documents=cascade_documents
     )
     return True

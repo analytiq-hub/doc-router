@@ -65,8 +65,8 @@ const env = loadEnv();
 if (!env.DEMO_EMAIL || !env.DEMO_PASSWORD) throw new Error(`DEMO_EMAIL / DEMO_PASSWORD missing; see ${path.join(HERE, '.env')}`);
 
 const vars: Record<string, string> = {
-  ins: ins.org_id,
-  test: cfg.test.org_id,
+  ins: ins.team_id,
+  test: cfg.test.team_id,
   flow: cfg.test.surgery_flow_id,
   home_case: ins.home_claim_case_id,
   home_fnol: ins.home_fnol_doc_id,
@@ -144,7 +144,7 @@ class Demo {
   }
 
   async lookupKbId() {
-    const r = await this.api(`/v0/orgs/${ins.org_id}/knowledge-bases`);
+    const r = await this.api(`/v0/teams/${ins.team_id}/knowledge-bases`);
     const kb = r.knowledge_bases.find((k: any) => k.name === ins.kb.name);
     if (!kb) throw new Error(`Knowledge base '${ins.kb.name}' missing; run \`python reset.py --setup\``);
     return kb.kb_id;
@@ -308,7 +308,7 @@ class Demo {
       case 'preapprove_agent_tools':
         return p.evaluate((o: string, d: string, t: string[]) => {
           localStorage.setItem(`agent-auto-approved-tools-${o}-${d}`, JSON.stringify(t));
-        }, ins.org_id, ins.home_fnol_doc_id, ins.agent_preapproved_tools);
+        }, ins.team_id, ins.home_fnol_doc_id, ins.agent_preapproved_tools);
       case 'wait_agent':
         return this.compressed(() => this.waitAgent((arg.timeout ?? 240) * 1000));
       case 'expand_extraction': {
@@ -320,7 +320,7 @@ class Demo {
         return sleep(1500);
       }
       case 'click_agent_tag': {
-        const tags = (await this.api(`/v0/orgs/${ins.org_id}/tags?limit=100`)).tags as { name: string }[];
+        const tags = (await this.api(`/v0/teams/${ins.team_id}/tags?limit=100`)).tags as { name: string }[];
         const agentTag = tags.find((t) => !ins.baseline_tags.includes(t.name));
         if (!agentTag) throw new Error('No agent-created tag found; did Part 2 run?');
         vars.agent_tag = agentTag.name;
@@ -329,13 +329,13 @@ class Demo {
       case 'open_uploaded_doc': {
         const deadline = Date.now() + (arg.timeout ?? 60) * 1000;
         while (Date.now() < deadline) {
-          const r = await this.api(`/v0/orgs/${ins.org_id}/documents?limit=50&name_search=${encodeURIComponent(ins.upload_file_name)}`);
+          const r = await this.api(`/v0/teams/${ins.team_id}/documents?limit=50&name_search=${encodeURIComponent(ins.upload_file_name)}`);
           const d = r.documents.find((x: any) => x.document_name === ins.upload_file_name);
           if (d) { this.uploadedDocId = d.id; break; }
           await sleep(1000);
         }
         if (!this.uploadedDocId) throw new Error('Uploaded document not found');
-        return this.goto(`${cfg.base_url}/orgs/${ins.org_id}/docs/${this.uploadedDocId}`);
+        return this.goto(`${cfg.base_url}/teams/${ins.team_id}/docs/${this.uploadedDocId}`);
       }
       case 'wait_extraction':
         return this.compressed(async () => {

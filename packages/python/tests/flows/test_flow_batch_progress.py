@@ -244,7 +244,7 @@ async def test_on_error_continue_preserves_batch_partial_results() -> None:
         "t1": {"main": [[ad.flows.NodeConnection(dest_node_id="b1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",

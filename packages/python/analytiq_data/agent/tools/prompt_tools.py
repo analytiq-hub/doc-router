@@ -21,7 +21,7 @@ def _db(context: dict):
 
 
 async def _get_prompt_id_and_version(db, prompt_id: str | None) -> tuple[str, int]:
-    """Next version for existing prompt_id or new prompt_id. Caller must set name and organization_id on prompts doc immediately after (for new prompt_id)."""
+    """Next version for existing prompt_id or new prompt_id. Caller must set name and team_id on prompts doc immediately after (for new prompt_id)."""
     if prompt_id is None:
         result = await db.prompts.insert_one({"prompt_version": 1})
         return str(result.inserted_id), 1
@@ -36,10 +36,10 @@ async def _get_prompt_id_and_version(db, prompt_id: str | None) -> tuple[str, in
 
 async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
     """Creates a new prompt. Returns prompt_revid or error."""
-    org_id = context.get("organization_id")
+    team_id = context.get("team_id")
     created_by = context.get("created_by", "agent")
-    if not org_id:
-        return {"error": "No organization context"}
+    if not team_id:
+        return {"error": "No team context"}
     name = params.get("name")
     content = params.get("content")
     if not name:
@@ -51,7 +51,7 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
     model = params.get("model")
     if not model:
         try:
-            model = await ad.llm.default_model(org_id)
+            model = await ad.llm.default_model(team_id)
         except ad.llm.NoLLMModelError as e:
             return {"error": str(e)}
     tag_ids = params.get("tag_ids") or []
@@ -73,7 +73,7 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
         schema_version = None
     if tag_ids:
         existing = await db.tags.find(
-            {"_id": {"$in": [ObjectId(t) for t in tag_ids]}, "organization_id": org_id}
+            {"_id": {"$in": [ObjectId(t) for t in tag_ids]}, "team_id": team_id}
         ).to_list(None)
         existing_ids = {str(t["_id"]) for t in existing}
         invalid = set(tag_ids) - existing_ids
@@ -81,19 +81,19 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
             return {"error": f"Invalid tag IDs: {list(invalid)}"}
     if kb_id:
         kb = await db.knowledge_bases.find_one(
-            {"_id": ObjectId(kb_id), "organization_id": org_id}
+            {"_id": ObjectId(kb_id), "team_id": team_id}
         )
         if not kb or kb.get("status") != "active":
             return {"error": f"Knowledge base {kb_id} not found or not active"}
     existing_prompt = await db.prompts.find_one(
-        {"name": name, "organization_id": org_id}
+        {"name": name, "team_id": team_id}
     )
     prompt_id, new_version = await _get_prompt_id_and_version(
         db, str(existing_prompt["_id"]) if existing_prompt else None
     )
     await db.prompts.update_one(
         {"_id": ObjectId(prompt_id)},
-        {"$set": {"name": name, "organization_id": org_id}},
+        {"$set": {"name": name, "team_id": team_id}},
         upsert=True,
     )
     doc = {
@@ -104,7 +104,7 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
         "created_by": created_by,
         "tag_ids": tag_ids,
         "model": model,
-        "organization_id": org_id,
+        "team_id": team_id,
         "kb_id": kb_id,
     }
     if schema_id is not None:
@@ -120,9 +120,9 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
 
 async def get_prompt(context: dict, params: dict) -> dict[str, Any]:
     """Returns the full prompt for prompt_revid."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     prompt_revid = params.get("prompt_revid")
     if not prompt_revid:
         return {"error": "prompt_revid is required"}
@@ -131,20 +131,20 @@ async def get_prompt(context: dict, params: dict) -> dict[str, Any]:
     if not revision:
         return {"error": "Prompt not found"}
     prompt = await db.prompts.find_one(
-        {"_id": ObjectId(revision["prompt_id"]), "organization_id": org_id}
+        {"_id": ObjectId(revision["prompt_id"]), "team_id": team_id}
     )
     if not prompt:
-        return {"error": "Prompt not found or not in this organization"}
+        return {"error": "Prompt not found or not in this team"}
     revision["prompt_revid"] = str(revision.pop("_id"))
     revision["name"] = prompt["name"]
     return revision
 
 
 async def list_prompts(context: dict, params: dict) -> dict[str, Any]:
-    """Lists prompts in the org with optional filters."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    """Lists prompts in the team with optional filters."""
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     skip = int(params.get("skip", 0))
     limit = int(params.get("limit", 10))
     limit = min(max(limit, 1), 100)
@@ -154,14 +154,14 @@ async def list_prompts(context: dict, params: dict) -> dict[str, Any]:
     if isinstance(tag_ids, str):
         tag_ids = [t.strip() for t in tag_ids.split(",")] if tag_ids else []
     db = _db(context)
-    query = {"organization_id": org_id}
+    query = {"team_id": team_id}
     if name_search:
         query["name"] = {"$regex": re.escape(name_search), "$options": "i"}
-    org_prompts = await db.prompts.find(query).to_list(None)
-    if not org_prompts:
+    team_prompts = await db.prompts.find(query).to_list(None)
+    if not team_prompts:
         return {"prompts": [], "total_count": 0, "skip": skip}
-    prompt_ids = [str(p["_id"]) for p in org_prompts]
-    id_to_name = {str(p["_id"]): p["name"] for p in org_prompts}
+    prompt_ids = [str(p["_id"]) for p in team_prompts]
+    id_to_name = {str(p["_id"]): p["name"] for p in team_prompts}
     pipeline = [
         {"$match": {"prompt_id": {"$in": prompt_ids}}},
         {"$sort": {"prompt_version": -1, "_id": -1}},
@@ -171,7 +171,7 @@ async def list_prompts(context: dict, params: dict) -> dict[str, Any]:
     ]
     if document_id:
         doc = await db.docs.find_one(
-            {"_id": ObjectId(document_id), "organization_id": org_id}
+            {"_id": ObjectId(document_id), "team_id": team_id}
         )
         if doc and doc.get("tag_ids"):
             pipeline.append({"$match": {"tag_ids": {"$in": doc["tag_ids"]}}})
@@ -194,10 +194,10 @@ async def list_prompts(context: dict, params: dict) -> dict[str, Any]:
 
 async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
     """Creates a new version of an existing prompt."""
-    org_id = context.get("organization_id")
+    team_id = context.get("team_id")
     created_by = context.get("created_by", "agent")
-    if not org_id:
-        return {"error": "No organization context"}
+    if not team_id:
+        return {"error": "No team context"}
     prompt_id = params.get("prompt_id")
     if not prompt_id:
         return {"error": "prompt_id is required"}
@@ -207,7 +207,7 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
     model = params.get("model")
     db = _db(context)
     existing = await db.prompts.find_one(
-        {"_id": ObjectId(prompt_id), "organization_id": org_id}
+        {"_id": ObjectId(prompt_id), "team_id": team_id}
     )
     if not existing:
         return {"error": "Prompt not found"}
@@ -229,12 +229,12 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
     new_model = model if model is not None else latest.get("model")
     if not new_model:
         try:
-            new_model = await ad.llm.default_model(org_id)
+            new_model = await ad.llm.default_model(team_id)
         except ad.llm.NoLLMModelError as e:
             return {"error": str(e)}
     if new_tag_ids:
         existing_tags = await db.tags.find(
-            {"_id": {"$in": [ObjectId(t) for t in new_tag_ids]}, "organization_id": org_id}
+            {"_id": {"$in": [ObjectId(t) for t in new_tag_ids]}, "team_id": team_id}
         ).to_list(None)
         existing_ids = {str(t["_id"]) for t in existing_tags}
         if set(new_tag_ids) - existing_ids:
@@ -250,7 +250,7 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
         "created_by": created_by,
         "tag_ids": new_tag_ids,
         "model": new_model,
-        "organization_id": org_id,
+        "team_id": team_id,
         "kb_id": latest.get("kb_id"),
     }
     result = await db.prompt_revisions.insert_one(doc)
@@ -263,18 +263,18 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
 
 async def delete_prompt(context: dict, params: dict) -> dict[str, Any]:
     """Deletes a prompt."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     prompt_id = params.get("prompt_id")
     if not prompt_id:
         return {"error": "prompt_id is required"}
     db = _db(context)
     prompt = await db.prompts.find_one(
-        {"_id": ObjectId(prompt_id), "organization_id": org_id}
+        {"_id": ObjectId(prompt_id), "team_id": team_id}
     )
     if not prompt:
-        return {"error": "Prompt not found or not in this organization"}
+        return {"error": "Prompt not found or not in this team"}
     await db.prompt_revisions.delete_many({"prompt_id": prompt_id})
     await db.prompts.delete_one({"_id": ObjectId(prompt_id)})
     return {"message": "Prompt deleted successfully"}

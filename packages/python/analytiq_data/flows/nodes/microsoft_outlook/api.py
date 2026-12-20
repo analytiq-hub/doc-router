@@ -17,8 +17,8 @@ _OUTLOOK_CREDENTIAL_SLOT = "microsoftOutlookOAuth2Api"
 _PRODUCT_LABEL = "Microsoft Outlook"
 
 
-async def resolve_outlook_auth_for_org(
-    organization_id: str,
+async def resolve_outlook_auth_for_team(
+    team_id: str,
     node: dict[str, Any],
 ) -> tuple[str, dict[str, Any], str]:
     """Return ``(access_token, credential_fields, mailbox_base_url)``."""
@@ -30,10 +30,10 @@ async def resolve_outlook_auth_for_org(
             f"{_PRODUCT_LABEL} requires a {_OUTLOOK_CREDENTIAL_SLOT} credential on the node."
         )
     _kind, fields = await ad.flows.fetch_credential_kind_and_fields(
-        organization_id, str(cred_id)
+        team_id, str(cred_id)
     )
     token = await resolve_graph_oauth_token(
-        organization_id,
+        team_id,
         node,
         _OUTLOOK_CREDENTIAL_SLOT,
         product_label=_PRODUCT_LABEL,
@@ -46,7 +46,7 @@ async def resolve_outlook_auth(
     context: "ad.flows.ExecutionContext",
     node: dict[str, Any],
 ) -> tuple[str, dict[str, Any], str]:
-    return await resolve_outlook_auth_for_org(context.organization_id, node)
+    return await resolve_outlook_auth_for_team(context.team_id, node)
 
 
 async def outlook_request(

@@ -9,8 +9,8 @@ cwd = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(f"{cwd}/..")
 
 import analytiq_data as ad
-from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
-from app.deployment import default_org_type
+from analytiq_data.team_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
+from app.deployment import default_team_type
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +94,10 @@ async def setup_admin(analytiq_client):
 
         admin_id = str(result.inserted_id)
 
-        await db.organizations.insert_one({
+        await db.teams.insert_one({
             "_id": ObjectId(admin_id),
             "name": "Admin",
-            "type": default_org_type(),
+            "type": default_team_type(),
             "permission_groups": builtin_permission_groups_document(),
             "members": [build_member_entry(admin_id, permission_group_ids=[BUILTIN_ADMIN])],
             "created_at": datetime.now(UTC),

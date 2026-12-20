@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 async def run_kb_chat(
     analytiq_client,
     kb_id: str,
-    organization_id: str,
+    team_id: str,
     request: "KBChatRequest",
     current_user: "User"
 ):
@@ -32,7 +32,7 @@ async def run_kb_chat(
     Args:
         analytiq_client: The analytiq client
         kb_id: Knowledge base ID
-        organization_id: Organization ID
+        team_id: Team ID
         request: The KB chat request
         current_user: The current user making the request
     
@@ -43,7 +43,7 @@ async def run_kb_chat(
     
     # Verify KB exists and is active
     db = ad.common.get_async_db(analytiq_client)
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise HTTPException(
             status_code=404,
@@ -85,14 +85,14 @@ async def run_kb_chat(
     spu_cost = await ad.payments.get_spu_cost(request.model)
     total_spu_needed = spu_cost  # 1 SPU per chat conversation
     
-    # Check if org has enough credits (throws SPUCreditException if insufficient)
-    await ad.payments.check_spu_limits(organization_id, total_spu_needed)
+    # Check if team has enough credits (throws SPUCreditException if insufficient)
+    await ad.payments.check_spu_limits(team_id, total_spu_needed)
 
     if request.thread_id:
         scoped = await ad.agent.agent_threads.get_thread_scoped(
             analytiq_client,
             request.thread_id,
-            organization_id,
+            team_id,
             current_user.user_id,
             kb_id=kb_id,
         )
@@ -256,7 +256,7 @@ async def run_kb_chat(
                                         analytiq_client=analytiq_client,
                                         kb_id=kb_id,
                                         query=search_query,
-                                        organization_id=organization_id,
+                                        team_id=team_id,
                                         top_k=top_k,
                                         metadata_filter=final_metadata_filter,
                                         upload_date_from=request.upload_date_from,
@@ -330,7 +330,7 @@ async def run_kb_chat(
                 total_tokens = total_prompt_tokens + total_completion_tokens
                 try:
                     await ad.payments.record_spu_usage(
-                        org_id=organization_id,
+                        team_id=team_id,
                         spus=total_spu_needed,
                         llm_provider=llm_provider,
                         llm_model=request.model,
@@ -351,7 +351,7 @@ async def run_kb_chat(
                         await ad.agent.agent_threads.append_turn(
                             analytiq_client,
                             request.thread_id,
-                            organization_id,
+                            team_id,
                             current_user.user_id,
                             turn_messages,
                             truncate_to=request.truncate_thread_to_message_count,
@@ -370,7 +370,7 @@ async def run_kb_chat(
                     try:
                         total_tokens = total_prompt_tokens + total_completion_tokens
                         await ad.payments.record_spu_usage(
-                            org_id=organization_id,
+                            team_id=team_id,
                             spus=total_spu_needed,
                             llm_provider=llm_provider,
                             llm_model=request.model,
@@ -437,7 +437,7 @@ async def run_kb_chat(
                                         analytiq_client=analytiq_client,
                                         kb_id=kb_id,
                                         query=search_query,
-                                        organization_id=organization_id,
+                                        team_id=team_id,
                                         top_k=top_k,
                                         metadata_filter=final_metadata_filter,
                                         upload_date_from=request.upload_date_from,
@@ -500,7 +500,7 @@ async def run_kb_chat(
                 total_tokens = total_prompt_tokens + total_completion_tokens
                 try:
                     await ad.payments.record_spu_usage(
-                        org_id=organization_id,
+                        team_id=team_id,
                         spus=total_spu_needed,
                         llm_provider=llm_provider,
                         llm_model=request.model,
@@ -520,7 +520,7 @@ async def run_kb_chat(
                         await ad.agent.agent_threads.append_turn(
                             analytiq_client,
                             request.thread_id,
-                            organization_id,
+                            team_id,
                             current_user.user_id,
                             turn_messages,
                             truncate_to=request.truncate_thread_to_message_count,
@@ -540,7 +540,7 @@ async def run_kb_chat(
                     try:
                         total_tokens = total_prompt_tokens + total_completion_tokens
                         await ad.payments.record_spu_usage(
-                            org_id=organization_id,
+                            team_id=team_id,
                             spus=total_spu_needed,
                             llm_provider=llm_provider,
                             llm_model=request.model,

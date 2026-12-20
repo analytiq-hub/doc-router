@@ -7,7 +7,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from .kb_test_helpers import create_kb_api, create_mock_embedding_response, create_tag_api, delete_kb_api
 
 
@@ -37,7 +37,7 @@ async def test_kb_search_http_endpoint_returns_results_with_mongot(
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(doc_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "doc_search.pdf",
             "tag_ids": [tag_id],
             "upload_date": datetime.now(UTC),
@@ -60,7 +60,7 @@ async def test_kb_search_http_endpoint_returns_results_with_mongot(
         last = None
         for _ in range(30):
             last = client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/search",
+                f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/search",
                 json={"query": "invoice totals", "top_k": 5},
                 headers=get_auth_headers(),
             )

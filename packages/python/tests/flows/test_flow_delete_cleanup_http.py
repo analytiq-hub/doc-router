@@ -11,7 +11,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _auth_multipart_headers() -> dict[str, str]:
@@ -38,14 +38,14 @@ def _std_manual_node() -> dict:
 @pytest_asyncio.fixture
 async def flow_with_associated_data(mock_auth, test_db):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "flow delete cleanup test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "flow delete cleanup test",
@@ -62,7 +62,7 @@ async def flow_with_associated_data(mock_auth, test_db):
     files = {"file": ("blob.bin", BytesIO(b"pin-bytes"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers=_auth_multipart_headers(),
@@ -78,7 +78,7 @@ async def flow_with_associated_data(mock_auth, test_db):
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "success",
             "started_at": datetime.now(UTC),
@@ -102,7 +102,7 @@ async def flow_with_associated_data(mock_auth, test_db):
     await db.flow_triggers.insert_one(
         {
             "flow_id": flow_id,
-            "org_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "trigger_node_id": "t1",
             "trigger_type": "document.uploaded",
             "flow_revid": rev_id,
@@ -111,7 +111,7 @@ async def flow_with_associated_data(mock_auth, test_db):
     await db.flow_trigger_registrations.insert_one(
         {
             "flow_id": flow_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "node_id": "t1",
             "rule_index": 0,
             "trigger_kind": "schedule",
@@ -134,7 +134,7 @@ async def flow_with_associated_data(mock_auth, test_db):
         {
             "_id": "cleanup-test-leaf",
             "leaf": "cleanup-test-leaf",
-            "production": {"flow_id": flow_id, "organization_id": TEST_ORG_ID},
+            "production": {"flow_id": flow_id, "team_id": TEST_TEAM_ID},
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC),
         }
@@ -153,7 +153,7 @@ async def test_delete_flow_removes_all_associated_data(flow_with_associated_data
     assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", exec_blob_key) is not None
 
     r = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text
@@ -172,7 +172,7 @@ async def test_delete_flow_removes_all_associated_data(flow_with_associated_data
     assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", exec_blob_key) is None
 
     r_get = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}",
         headers=get_auth_headers(),
     )
     assert r_get.status_code == 404

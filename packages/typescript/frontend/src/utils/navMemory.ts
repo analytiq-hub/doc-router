@@ -9,7 +9,7 @@ const FORWARDING = [
   /^\/settings\/user\/developer\/?$/,
   /^\/settings\/account\/development\/?$/,
   /^\/settings\/account\/development\/worker-settings\/?$/,
-  /^\/settings\/organizations\/[^/]+\/webhooks\/?$/,
+  /^\/settings\/teams\/[^/]+\/webhooks\/?$/,
 ]
 
 function read(key: string): string | null {
@@ -37,10 +37,10 @@ function isSettingsPath(pathname: string): boolean {
 }
 
 function isAppPath(pathname: string): boolean {
-  return pathname.startsWith('/orgs/')
+  return pathname.startsWith('/teams/')
 }
 
-/** Remembers the page as the last app page (an organization's page) or the last settings page. */
+/** Remembers the page as the last app page (a team's page) or the last settings page. */
 export function rememberPath(pathname: string, search = ''): void {
   if (isSettingsPath(pathname)) write(LAST_SETTINGS, pathname + search)
   else if (isAppPath(pathname)) write(LAST_APP, pathname + search)

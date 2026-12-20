@@ -1,18 +1,18 @@
 import { saveAs } from 'file-saver';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { isOCRSupported, isOcrNotReadyError } from '@/utils/ocr-utils';
 import { toastActionError } from '@/utils/toastActionError';
 
 export type OcrPanelKind = 'text' | 'markdown' | 'html' | 'excel';
 
 export function useDocRouterOcrOutput(
-  organizationId: string,
+  teamId: string,
   documentId: string,
   fileName: string,
 ) {
-  const api = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const api = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [ocrPanelKind, setOcrPanelKind] = useState<OcrPanelKind | null>(null);
   const [ocrMetadataType, setOcrMetadataType] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState('');

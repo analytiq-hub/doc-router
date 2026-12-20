@@ -18,7 +18,7 @@ import type { FlowRfNodeData } from './flowRf';
 import { FLOW_CANVAS_GRID_PX, snapRfNodesPositions } from './canvasGrid';
 import { edgesWithRunDataItemCounts } from './flowNodeIoPreview';
 import { revisionToRF } from './flowRf';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { formatLocalDate } from '@/utils/date';
 import './flows-canvas.css';
 import { FLOW_RF_LABELED_EDGE_TYPE } from './flowRfCanvasTypes';
@@ -126,7 +126,7 @@ function FitViewWhenDataChanges({ id }: { id: string }) {
 }
 
 const FlowExecutionsView: React.FC<{
-  orgApi: DocRouterOrgApi;
+  teamApi: DocRouterTeamApi;
   flowId: string;
   nodeTypes: FlowNodeType[];
   /** Latest graph from the editor; used if an execution’s revision is unavailable. */
@@ -136,7 +136,7 @@ const FlowExecutionsView: React.FC<{
   onEditFlowNode?: (nodeId: string) => void;
   /** When true, omit top border (workspace header above already divides the pane). */
   suppressTopChrome?: boolean;
-}> = ({ orgApi, flowId, nodeTypes, fallbackNodes, fallbackEdges, onEditFlowNode, suppressTopChrome }) => {
+}> = ({ teamApi, flowId, nodeTypes, fallbackNodes, fallbackEdges, onEditFlowNode, suppressTopChrome }) => {
   const nodeTypesByKey = useMemo(() => Object.fromEntries(nodeTypes.map((nt) => [nt.key, nt])), [nodeTypes]);
   const [list, setList] = useState<FlowExecutionSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -206,12 +206,12 @@ const FlowExecutionsView: React.FC<{
   }, [applyExecLogsLayout, selectedId]);
 
   const fetchListPage = useCallback(async () => {
-    return orgApi.listExecutions({
+    return teamApi.listExecutions({
       flowId,
       limit: listPagination.pageSize,
       offset: listPagination.page * listPagination.pageSize,
     });
-  }, [orgApi, flowId, listPagination.page, listPagination.pageSize]);
+  }, [teamApi, flowId, listPagination.page, listPagination.pageSize]);
 
   const loadList = useCallback(async () => {
     try {
@@ -295,12 +295,12 @@ const FlowExecutionsView: React.FC<{
       setDetailLoading(true);
       try {
         setErr('');
-        const ex = await orgApi.getExecution(flowId, id);
+        const ex = await teamApi.getExecution(flowId, id);
         setDetail(ex);
         const runData = ex.run_data as Record<string, unknown> | undefined;
         if (ex.flow_revid) {
           try {
-            const rev = await orgApi.getRevision(flowId, ex.flow_revid);
+            const rev = await teamApi.getRevision(flowId, ex.flow_revid);
             const { nodes, edges } = revisionToRF(rev, nodeTypesByKey);
             const snapped = snapRfNodesPositions(nodes as Node<FlowRfNodeData>[]);
             setViewNodes(applyExecutionStatusToNodes(snapped, runData) as Node<FlowRfNodeData>[]);
@@ -323,7 +323,7 @@ const FlowExecutionsView: React.FC<{
         setDetailLoading(false);
       }
     },
-    [fallbackEdges, fallbackNodes, flowId, nodeTypesByKey, orgApi],
+    [fallbackEdges, fallbackNodes, flowId, nodeTypesByKey, teamApi],
   );
 
   const clearFocus = useCallback(() => {
@@ -381,7 +381,7 @@ const FlowExecutionsView: React.FC<{
       try {
         setErr('');
         setStopLoadingId(executionId);
-        await orgApi.stopExecution(flowId, executionId);
+        await teamApi.stopExecution(flowId, executionId);
         await loadList();
         if (selectedId === executionId) {
           await loadDetailAndGraph(executionId);
@@ -392,7 +392,7 @@ const FlowExecutionsView: React.FC<{
         setStopLoadingId(null);
       }
     },
-    [flowId, loadDetailAndGraph, loadList, orgApi, selectedId],
+    [flowId, loadDetailAndGraph, loadList, teamApi, selectedId],
   );
 
   useEffect(() => {
@@ -702,7 +702,7 @@ const FlowExecutionsView: React.FC<{
             <Panel defaultSize={EXEC_LOGS_COLLAPSED_PCT} minSize={EXEC_LOGS_COLLAPSED_PCT} className="min-h-0 min-w-0">
               <div className="h-full min-h-0 min-w-0">
                 <FlowLogsPanel
-                  orgApi={orgApi}
+                  teamApi={teamApi}
                   flowId={flowId}
                   focusExecutionId={selectedId}
                   onClearFocus={clearFocus}
@@ -726,7 +726,7 @@ const FlowExecutionsView: React.FC<{
         open={configModalId != null && configRf.node != null}
         onClose={() => setConfigModalId(null)}
         readOnly
-        flowOrgApi={orgApi}
+        flowTeamApi={teamApi}
         node={configRf.node}
         nodeType={configRf.nodeType}
         allNodes={viewNodes.map((n) => (n as Node<FlowRfNodeData>).data.flowNode)}
@@ -753,7 +753,7 @@ const FlowExecutionsView: React.FC<{
         flowBlobDownloadContext={
           detail?.execution_id && detail.flow_id
             ? ({
-                organizationId: orgApi.organizationId,
+                teamId: teamApi.teamId,
                 flowId: detail.flow_id,
                 executionId: detail.execution_id,
               } satisfies FlowExecutionBlobContext)

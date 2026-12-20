@@ -487,7 +487,7 @@ async def get_or_generate_embeddings(
     analytiq_client,
     chunks: List[Chunk],
     embedding_model: str,
-    organization_id: str
+    team_id: str
 ) -> Tuple[List[List[float]], int]:
     """
     Get embeddings from cache or generate new ones.
@@ -496,7 +496,7 @@ async def get_or_generate_embeddings(
         analytiq_client: The analytiq client
         chunks: List of Chunk objects
         embedding_model: LiteLLM embedding model string
-        organization_id: Organization ID for SPU metering
+        team_id: Team ID for SPU metering
         
     Returns:
         Tuple of (embeddings list, cache_miss_count)
@@ -534,7 +534,7 @@ async def get_or_generate_embeddings(
         
         # Check SPU credits before generating embeddings (bundled: ceil(misses / EMBEDDINGS_PER_SPU) SPUs)
         # This will raise SPUCreditException if insufficient credits
-        await ad.payments.check_spu_limits(organization_id, spus_to_charge)
+        await ad.payments.check_spu_limits(team_id, spus_to_charge)
         
         generated_embeddings = []
         
@@ -568,7 +568,7 @@ async def get_or_generate_embeddings(
         if cache_miss_count > 0:
             try:
                 await ad.payments.record_spu_usage(
-                    org_id=organization_id,
+                    team_id=team_id,
                     spus=spus_to_charge,
                     llm_provider=provider,
                     llm_model=embedding_model,
@@ -736,7 +736,7 @@ async def index_document_in_kb(
     analytiq_client,
     kb_id: str,
     document_id: str,
-    organization_id: str
+    team_id: str
 ) -> Dict[str, Any]:
     """
     Index a document into a knowledge base.
@@ -751,7 +751,7 @@ async def index_document_in_kb(
         analytiq_client: The analytiq client
         kb_id: Knowledge base ID
         document_id: Document ID to index
-        organization_id: Organization ID
+        team_id: Team ID
         
     Returns:
         Dict with indexing results (chunk_count, cache_misses, etc.)
@@ -759,7 +759,7 @@ async def index_document_in_kb(
     db = analytiq_client.mongodb_async[analytiq_client.env]
     
     # Get KB configuration
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise ValueError(f"Knowledge base {kb_id} not found")
     
@@ -767,7 +767,7 @@ async def index_document_in_kb(
         raise ValueError(f"Knowledge base {kb_id} is in error state")
     
     # Get document
-    doc = await ad.common.doc.get_doc(analytiq_client, document_id, organization_id)
+    doc = await ad.common.doc.get_doc(analytiq_client, document_id, team_id)
     if not doc:
         raise ValueError(f"Document {document_id} not found")
     
@@ -824,7 +824,7 @@ async def index_document_in_kb(
         analytiq_client,
         chunks,
         kb["embedding_model"],
-        organization_id
+        team_id
     )
     
     # Prepare vectors for insertion
@@ -843,7 +843,7 @@ async def index_document_in_kb(
     new_vectors = []
     for chunk, embedding in zip(chunks, embeddings):
         new_vectors.append({
-            "organization_id": organization_id,
+            "team_id": team_id,
             "document_id": document_id,
             "chunk_index": chunk.chunk_index,
             "chunk_hash": chunk.hash,
@@ -880,7 +880,7 @@ async def index_document_in_kb(
             },
             {
                 "$set": {
-                    "organization_id": organization_id,
+                    "team_id": team_id,
                     "kb_id": kb_id,
                     "document_id": document_id,
                     "chunk_count": len(new_vectors),
@@ -930,7 +930,7 @@ async def index_document_in_kb(
         if is_permanent_embedding_error(e):
             error_msg = f"Permanent error indexing document {document_id}: {str(e)}"
             try:
-                await set_kb_status_to_error(analytiq_client, kb_id, organization_id, error_msg)
+                await set_kb_status_to_error(analytiq_client, kb_id, team_id, error_msg)
             except Exception as status_error:
                 logger.error(f"Failed to set KB status to error: {status_error}")
         
@@ -942,7 +942,7 @@ async def remove_document_from_kb(
     analytiq_client,
     kb_id: str,
     document_id: str,
-    organization_id: str
+    team_id: str
 ) -> None:
     """
     Remove a document from a knowledge base.
@@ -951,7 +951,7 @@ async def remove_document_from_kb(
         analytiq_client: The analytiq client
         kb_id: Knowledge base ID
         document_id: Document ID to remove
-        organization_id: Organization ID
+        team_id: Team ID
     """
     db = analytiq_client.mongodb_async[analytiq_client.env]
     collection_name = f"kb_vectors_{kb_id}"

@@ -11,11 +11,11 @@ async def process_case_llm_msg(analytiq_client, msg, force: bool = False) -> Non
     msg_id = str(msg["_id"])
     attempts = msg.get("attempts", 0)
     payload = msg.get("msg") or {}
-    organization_id = payload.get("organization_id")
+    team_id = payload.get("team_id")
     case_id = payload.get("case_id")
     prompt_id = payload.get("prompt_id")
 
-    if not organization_id or not case_id or not prompt_id:
+    if not team_id or not case_id or not prompt_id:
         logger.error(f"Invalid case LLM message {msg_id}: missing fields")
         await ad.queue.delete_msg(analytiq_client, "case_llm", msg_id)
         return
@@ -23,14 +23,14 @@ async def process_case_llm_msg(analytiq_client, msg, force: bool = False) -> Non
     try:
         await ad.case_llm.run_case_llm_from_queue(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id,
             prompt_id,
         )
         await ad.queue.delete_msg(analytiq_client, "case_llm", msg_id)
     except Exception as e:
         logger.error(
-            f"Case LLM failed org={organization_id} case={case_id} prompt={prompt_id}: {e}"
+            f"Case LLM failed team={team_id} case={case_id} prompt={prompt_id}: {e}"
         )
         if attempts >= MAX_QUEUE_ATTEMPTS:
             await ad.queue.move_to_dlq(

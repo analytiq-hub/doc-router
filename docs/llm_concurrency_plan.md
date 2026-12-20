@@ -78,7 +78,7 @@ admin configures specific models.
 - High/low priority scheduling (unlike Textract).
 - Cross-pod coordinated rate limiting.
 - Token-per-minute (TPM) or requests-per-minute (RPM) token buckets — in-flight job count only.
-- Per-organization limits (deployment-wide only).
+- Per-team limits (deployment-wide only).
 - Provider-level shared pools (e.g. all Bedrock models share one counter) — per litellm model string only.
 - Changing `n_llm_workers` defaults or stamina retry policy.
 

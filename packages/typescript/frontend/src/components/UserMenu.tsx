@@ -11,8 +11,8 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { signOut } from '@/utils/signOut';
 import { useAppSession } from '@/contexts/AppSessionContext';
-import { useOrganization } from '@/contexts/OrganizationContext';
-import { isSysAdmin, isOrgAdmin } from '@/utils/roles';
+import { useTeam } from '@/contexts/TeamContext';
+import { isSysAdmin, isTeamAdmin } from '@/utils/roles';
 import { setHasSeenTour } from '@/utils/tourGuide';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -42,7 +42,7 @@ interface UserMenuProps {
 
 const UserMenu: React.FC<UserMenuProps> = ({ user }) => {
   const { session } = useAppSession();
-  const { currentOrganization } = useOrganization();
+  const { currentTeam } = useTeam();
   const navigate = useNavigate();
 
   const getInitials = (name: string | null | undefined): string => {
@@ -56,8 +56,8 @@ const UserMenu: React.FC<UserMenuProps> = ({ user }) => {
   };
 
   const isAdmin = () => {
-    if (!session?.user || !currentOrganization) return false;
-    return isSysAdmin(session) || isOrgAdmin(currentOrganization, session);
+    if (!session?.user || !currentTeam) return false;
+    return isSysAdmin(session) || isTeamAdmin(currentTeam, session);
   };
 
   const startTour = () => {
@@ -105,11 +105,11 @@ const UserMenu: React.FC<UserMenuProps> = ({ user }) => {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        {isAdmin() && currentOrganization ? (
+        {isAdmin() && currentTeam ? (
           <DropdownMenuItem
             render={
               <Link
-                to={`/settings/organizations/${currentOrganization.id}/subscription`}
+                to={`/settings/teams/${currentTeam.id}/subscription`}
                 className="flex w-full items-center"
               />
             }

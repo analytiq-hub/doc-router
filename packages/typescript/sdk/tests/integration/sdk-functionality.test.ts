@@ -1,4 +1,4 @@
-import { DocRouterAccount, DocRouterOrg } from '../../src';
+import { DocRouterAccount, DocRouterTeam } from '../../src';
 
 describe('SDK Functionality Tests', () => {
   describe('Client Instantiation', () => {
@@ -16,22 +16,22 @@ describe('SDK Functionality Tests', () => {
         accountToken: 'account-token'
       });
 
-      expect(typeof client.listOrganizations).toBe('function');
-      expect(typeof client.createOrganization).toBe('function');
+      expect(typeof client.listTeams).toBe('function');
+      expect(typeof client.createTeam).toBe('function');
       expect(typeof client.listLLMModels).toBe('function');
       expect(typeof client.listLLMProviders).toBe('function');
       expect(typeof client.createAccountToken).toBe('function');
       expect(typeof client.listUsers).toBe('function');
     });
 
-    test('DocRouterOrg should create organization-scoped API modules', () => {
-      const client = new DocRouterOrg({
+    test('DocRouterTeam should create team-scoped API modules', () => {
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
 
-      expect(client.organizationId).toBe('org-123');
+      expect(client.teamId).toBe('team-123');
       // flattened API surface
       expect(typeof client.uploadDocuments).toBe('function');
       expect(typeof client.listDocuments).toBe('function');
@@ -70,11 +70,11 @@ describe('SDK Functionality Tests', () => {
       expect(client).toBeDefined();
     });
 
-    test('should update tokens on DocRouterOrg', () => {
-      const client = new DocRouterOrg({
+    test('should update tokens on DocRouterTeam', () => {
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'initial-token',
-        organizationId: 'org-123'
+        teamToken: 'initial-token',
+        teamId: 'team-123'
       });
 
       client.updateToken('new-token');
@@ -85,16 +85,16 @@ describe('SDK Functionality Tests', () => {
   });
 
   describe('API Module Methods', () => {
-    test('DocRouterAccount organizations methods should exist', () => {
+    test('DocRouterAccount teams methods should exist', () => {
       const client = new DocRouterAccount({
         baseURL: 'https://api.example.com',
         accountToken: 'test-token'
       });
-      expect(typeof client.listOrganizations).toBe('function');
-      expect(typeof client.getOrganization).toBe('function');
-      expect(typeof client.createOrganization).toBe('function');
-      expect(typeof client.updateOrganization).toBe('function');
-      expect(typeof client.deleteOrganization).toBe('function');
+      expect(typeof client.listTeams).toBe('function');
+      expect(typeof client.getTeam).toBe('function');
+      expect(typeof client.createTeam).toBe('function');
+      expect(typeof client.updateTeam).toBe('function');
+      expect(typeof client.deleteTeam).toBe('function');
     });
 
     // DocRouter removed
@@ -108,9 +108,9 @@ describe('SDK Functionality Tests', () => {
       });
 
       expect(typeof client.getAccountTokens).toBe('function');
-      expect(typeof client.createOrganizationToken).toBe('function');
+      expect(typeof client.createTeamToken).toBe('function');
       expect(typeof client.deleteAccountToken).toBe('function');
-      expect(typeof client.deleteOrganizationToken).toBe('function');
+      expect(typeof client.deleteTeamToken).toBe('function');
     });
 
     test('account user methods should exist', () => {

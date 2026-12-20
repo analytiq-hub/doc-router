@@ -11,7 +11,7 @@ from .static_data import load_node_static_data, save_node_static_data
 async def run_poll_activation_tests(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     revision: dict,
@@ -46,7 +46,7 @@ async def run_poll_activation_tests(
         node_id = node["id"]
         static_data = await load_node_static_data(db, flow_id, node_id)
         ctx = PollContext(
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid=flow_revid,
             node_id=node_id,

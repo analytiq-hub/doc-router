@@ -1,4 +1,4 @@
-"""Tests for org-scoped document cases."""
+"""Tests for team-scoped document cases."""
 
 import asyncio
 import base64
@@ -9,14 +9,14 @@ from bson import ObjectId
 from datetime import datetime, UTC
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers, get_token_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers, get_token_headers
 
 
-async def _insert_doc(test_db, *, case_id=None, organization_id=TEST_ORG_ID, tag_ids=None):
+async def _insert_doc(test_db, *, case_id=None, team_id=TEST_TEAM_ID, tag_ids=None):
     doc_id = ObjectId()
     doc = {
         "_id": doc_id,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "user_file_name": f"{doc_id}.pdf",
         "mongo_file_name": f"{doc_id}.pdf",
         "document_id": str(doc_id),
@@ -37,7 +37,7 @@ async def _insert_doc(test_db, *, case_id=None, organization_id=TEST_ORG_ID, tag
 def _create_case(name="Test case", headers=None, **extra):
     body = {"name": name, **extra}
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         json=body,
         headers=headers or get_auth_headers(),
     )
@@ -54,7 +54,7 @@ _PDF_B64 = base64.b64encode(b"%PDF-1.4\n%%EOF\n").decode()
 @pytest.mark.asyncio
 async def test_create_and_get_case(test_db, mock_auth):
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         json={
             "name": "Test claim",
             "metadata": {"claim_date": "2026-01-01"},
@@ -67,7 +67,7 @@ async def test_create_and_get_case(test_db, mock_auth):
     assert body["document_count"] == 0
 
     resp2 = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{body['case_id']}",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{body['case_id']}",
         headers=get_auth_headers(),
     )
     assert resp2.status_code == 200
@@ -89,7 +89,7 @@ async def test_assign_document_to_case(test_db, mock_auth):
     await test_db.docs.insert_one(
         {
             "_id": doc_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "a.pdf",
             "mongo_file_name": "f.pdf",
             "document_id": str(doc_id),
@@ -104,7 +104,7 @@ async def test_assign_document_to_case(test_db, mock_auth):
     )
 
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_200}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_200}/documents",
         json={"document_ids": [str(doc_id)]},
         headers=get_auth_headers(),
     )
@@ -114,7 +114,7 @@ async def test_assign_document_to_case(test_db, mock_auth):
     assert doc["case_id"] == cid_CLM_200
 
     resp_list = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents?case_id={cid_CLM_200}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents?case_id={cid_CLM_200}",
         headers=get_auth_headers(),
     )
     assert resp_list.status_code == 200
@@ -127,7 +127,7 @@ async def test_assign_unknown_case_without_create_fails(test_db, mock_auth):
     await test_db.docs.insert_one(
         {
             "_id": doc_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "b.pdf",
             "mongo_file_name": "g.pdf",
             "document_id": str(doc_id),
@@ -141,7 +141,7 @@ async def test_assign_unknown_case_without_create_fails(test_db, mock_auth):
         }
     )
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/NO-SUCH/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/NO-SUCH/documents",
         json={"document_ids": [str(doc_id)]},
         headers=get_auth_headers(),
     )
@@ -155,7 +155,7 @@ async def test_put_document_case_id_null_removes(test_db, mock_auth):
     await test_db.docs.insert_one(
         {
             "_id": doc_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "c.pdf",
             "mongo_file_name": "h.pdf",
             "document_id": str(doc_id),
@@ -171,7 +171,7 @@ async def test_put_document_case_id_null_removes(test_db, mock_auth):
     )
 
     resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         json={"case_id": None},
         headers=get_auth_headers(),
     )
@@ -187,7 +187,7 @@ async def test_delete_case_clears_document_case_id(test_db, mock_auth):
     await test_db.docs.insert_one(
         {
             "_id": doc_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "d.pdf",
             "mongo_file_name": "i.pdf",
             "document_id": str(doc_id),
@@ -203,7 +203,7 @@ async def test_delete_case_clears_document_case_id(test_db, mock_auth):
     )
 
     resp = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_400}",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_400}",
         headers=get_auth_headers(),
     )
     assert resp.status_code == 200
@@ -219,7 +219,7 @@ async def test_list_cases_document_counts(test_db, mock_auth):
     await _insert_doc(test_db, case_id=cid_CNT_1)
     await _insert_doc(test_db, case_id=cid_CNT_1)
 
-    resp = client.get(f"/v0/orgs/{TEST_ORG_ID}/cases?case_id_search=CNT-", headers=get_auth_headers())
+    resp = client.get(f"/v0/teams/{TEST_TEAM_ID}/cases?case_id_search=CNT-", headers=get_auth_headers())
     assert resp.status_code == 200
     cases = resp.json()["cases"]
     by_name = {c["name"]: c["document_count"] for c in cases}
@@ -231,14 +231,14 @@ async def test_assign_document_by_case_id(test_db, mock_auth):
     case = _create_case("NEW-1")
     doc_id = await _insert_doc(test_db)
     resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         json={"case_id": case["case_id"]},
         headers=get_auth_headers(),
     )
     assert resp.status_code == 200, resp.text
     doc = await test_db.docs.find_one({"_id": doc_id})
     assert doc["case_id"] == case["case_id"]
-    row = await test_db.cases.find_one({"organization_id": TEST_ORG_ID, "case_id": doc["case_id"]})
+    row = await test_db.cases.find_one({"team_id": TEST_TEAM_ID, "case_id": doc["case_id"]})
     assert row["name"] == "NEW-1"
 
 
@@ -250,7 +250,7 @@ async def test_assign_to_case_being_deleted_returns_409(test_db, mock_auth):
     )
     doc_id = await _insert_doc(test_db)
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_DEL_ING}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_DEL_ING}/documents",
         json={"document_ids": [str(doc_id)]},
         headers=get_auth_headers(),
     )
@@ -268,7 +268,7 @@ async def test_remove_document_from_case_being_deleted_or_missing(test_db, mock_
 
     for doc_id in (in_deleting, orphan):
         resp = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
             json={"case_id": None},
             headers=get_auth_headers(),
         )
@@ -280,7 +280,7 @@ async def test_remove_document_from_case_being_deleted_or_missing(test_db, mock_
 async def test_put_document_unknown_case_leaves_other_fields_unchanged(test_db, mock_auth):
     doc_id = await _insert_doc(test_db)
     resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         json={"document_name": "renamed.pdf", "metadata": {"a": "b"}, "case_id": "NO-SUCH"},
         headers=get_auth_headers(),
     )
@@ -297,7 +297,7 @@ async def test_put_document_case_id_omitted_or_assigned(test_db, mock_auth):
     doc_id = await _insert_doc(test_db, case_id=cid_PUT_1)
 
     resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         json={"document_name": "renamed.pdf"},
         headers=get_auth_headers(),
     )
@@ -308,7 +308,7 @@ async def test_put_document_case_id_omitted_or_assigned(test_db, mock_auth):
 
     cid_PUT_2 = _case_id("PUT-2")
     resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         json={"case_id": cid_PUT_2, "metadata": {"k": "v"}},
         headers=get_auth_headers(),
     )
@@ -322,7 +322,7 @@ async def test_put_document_case_id_omitted_or_assigned(test_db, mock_auth):
 async def test_upload_with_case(test_db, mock_auth):
     cid_UP_1 = _case_id("UP-1")
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{"name": "a.pdf", "content": _PDF_B64, "case_id": cid_UP_1}]},
         headers=get_auth_headers(),
     )
@@ -334,10 +334,10 @@ async def test_upload_with_case(test_db, mock_auth):
 @pytest.mark.asyncio
 async def test_upload_rejects_bad_case_before_saving_anything(test_db, mock_auth):
     cid_UP_2 = _case_id("UP-2")
-    before = await test_db.docs.count_documents({"organization_id": TEST_ORG_ID})
+    before = await test_db.docs.count_documents({"team_id": TEST_TEAM_ID})
     for bad_case_id in ("NO-SUCH", "bad id!"):
         resp = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json={
                 "documents": [
                     {"name": "a.pdf", "content": _PDF_B64, "case_id": cid_UP_2},
@@ -347,7 +347,7 @@ async def test_upload_rejects_bad_case_before_saving_anything(test_db, mock_auth
             headers=get_auth_headers(),
         )
         assert resp.status_code == 400, (bad_case_id, resp.text)
-    assert await test_db.docs.count_documents({"organization_id": TEST_ORG_ID}) == before
+    assert await test_db.docs.count_documents({"team_id": TEST_TEAM_ID}) == before
 
 
 @pytest.mark.asyncio
@@ -359,44 +359,44 @@ async def test_delete_case_resumes_after_interruption(test_db, mock_auth):
         {"case_id": cid_RES_1}, {"$set": {"deleting_at": datetime.now(UTC), "delete_cascade": False}}
     )
 
-    resp = client.delete(f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_RES_1}?cascade=true", headers=get_auth_headers())
+    resp = client.delete(f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_RES_1}?cascade=true", headers=get_auth_headers())
     assert resp.status_code == 409
 
-    resp = client.delete(f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_RES_1}", headers=get_auth_headers())
+    resp = client.delete(f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_RES_1}", headers=get_auth_headers())
     assert resp.status_code == 200, resp.text
     assert (await test_db.docs.find_one({"_id": doc_id})).get("case_id") is None
     assert await test_db.cases.count_documents({"case_id": cid_RES_1}) == 0
 
-    resp = client.delete(f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_RES_1}", headers=get_auth_headers())
+    resp = client.delete(f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_RES_1}", headers=get_auth_headers())
     assert resp.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_cascade_delete_allowed_with_documents_write(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
-    admin = org_and_users["admin"]
+async def test_cascade_delete_allowed_with_documents_write(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
+    admin = team_and_users["admin"]
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/cases",
+        f"/v0/teams/{team_id}/cases",
         json={"name": "CAS-1"},
         headers=get_token_headers(admin["token"]),
     )
     assert resp.status_code == 200, resp.text
     case_id = resp.json()["case_id"]
-    kept = await _insert_doc(test_db, organization_id=org_id)
-    member_doc = await _insert_doc(test_db, organization_id=org_id, case_id=case_id)
+    kept = await _insert_doc(test_db, team_id=team_id)
+    member_doc = await _insert_doc(test_db, team_id=team_id, case_id=case_id)
 
     # Builder member has documents.write and may cascade-delete case documents.
     resp = client.delete(
-        f"/v0/orgs/{org_id}/cases/{case_id}?cascade=true",
+        f"/v0/teams/{team_id}/cases/{case_id}?cascade=true",
         headers=get_token_headers(member["token"]),
     )
     assert resp.status_code == 202, resp.text
     # TestClient runs background tasks before returning.
     assert await test_db.docs.find_one({"_id": member_doc}) is None
     assert await test_db.docs.find_one({"_id": kept}) is not None
-    assert await test_db.cases.count_documents({"organization_id": org_id, "case_id": case_id}) == 0
+    assert await test_db.cases.count_documents({"team_id": team_id, "case_id": case_id}) == 0
 
 
 @pytest.mark.asyncio
@@ -409,7 +409,7 @@ async def test_concurrent_assign_and_delete_leave_no_orphans(test_db, mock_auth)
         async def assign(doc_id):
             try:
                 await ad.common.assign_documents_to_case(
-                    analytiq_client, TEST_ORG_ID, [doc_id], case_id,
+                    analytiq_client, TEST_TEAM_ID, [doc_id], case_id,
                     created_by="test",
                 )
             except LookupError:
@@ -417,7 +417,7 @@ async def test_concurrent_assign_and_delete_leave_no_orphans(test_db, mock_auth)
 
         await asyncio.gather(
             *(assign(d) for d in doc_ids),
-            ad.common.delete_case(analytiq_client, TEST_ORG_ID, case_id, cascade_documents=False),
+            ad.common.delete_case(analytiq_client, TEST_TEAM_ID, case_id, cascade_documents=False),
         )
         assert await test_db.cases.count_documents({"case_id": case_id}) == 0
         assert await test_db.docs.count_documents({"case_id": case_id}) == 0
@@ -430,13 +430,13 @@ async def test_delete_document_in_case_leaves_case_intact(test_db, mock_auth):
     doc_id = await _insert_doc(test_db, case_id=cid_DOC_IN_CASE)
     did = str(doc_id)
 
-    resp = client.delete(f"/v0/orgs/{TEST_ORG_ID}/documents/{did}", headers=get_auth_headers())
+    resp = client.delete(f"/v0/teams/{TEST_TEAM_ID}/documents/{did}", headers=get_auth_headers())
     assert resp.status_code == 200, resp.text
     assert await test_db.docs.find_one({"_id": doc_id}) is None
     assert await test_db.cases.count_documents({"case_id": cid_DOC_IN_CASE}) == 1
 
     listed = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_DOC_IN_CASE}",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_DOC_IN_CASE}",
         headers=get_auth_headers(),
     )
     assert listed.status_code == 200
@@ -450,7 +450,7 @@ async def test_list_cases_api_updated_after_and_sort(test_db, mock_auth):
     await test_db["cases"].insert_many(
         [
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": api_old,
                 "name": "Old",
                 "tag_ids": [],
@@ -460,7 +460,7 @@ async def test_list_cases_api_updated_after_and_sort(test_db, mock_auth):
                 "updated_at": datetime(2026, 1, 1, tzinfo=UTC),
             },
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": api_new,
                 "name": "New",
                 "tag_ids": [],
@@ -472,7 +472,7 @@ async def test_list_cases_api_updated_after_and_sort(test_db, mock_auth):
         ]
     )
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         params={"updated_after": "2026-02-01T00:00:00Z", "limit": 50},
         headers=get_auth_headers(),
     )
@@ -482,7 +482,7 @@ async def test_list_cases_api_updated_after_and_sort(test_db, mock_auth):
 
     sort = json.dumps([{"field": "case_id", "sort": "asc"}])
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         params={"sort": sort, "limit": 50},
         headers=get_auth_headers(),
     )
@@ -497,18 +497,18 @@ async def test_list_cases_api_updated_after_and_sort(test_db, mock_auth):
 async def test_delete_document_removes_related_data(test_db, mock_auth):
     doc_id = await _insert_doc(test_db)
     did = str(doc_id)
-    scope = {"organization_id": TEST_ORG_ID, "document_id": did}
+    scope = {"team_id": TEST_TEAM_ID, "document_id": did}
     await test_db.form_submissions.insert_one({**scope, "form_revid": "x"})
     await test_db.chat_threads.insert_one({**scope, "created_by": "u", "messages": []})
     await test_db.webhook_deliveries.insert_one({**scope, "status": "pending"})
     finished = await test_db.flow_executions.insert_one(
-        {"organization_id": TEST_ORG_ID, "flow_id": "f", "status": "success", "trigger": {"document_id": did}}
+        {"team_id": TEST_TEAM_ID, "flow_id": "f", "status": "success", "trigger": {"document_id": did}}
     )
     running = await test_db.flow_executions.insert_one(
-        {"organization_id": TEST_ORG_ID, "flow_id": "f2", "status": "running", "trigger": {"document_id": did}}
+        {"team_id": TEST_TEAM_ID, "flow_id": "f2", "status": "running", "trigger": {"document_id": did}}
     )
 
-    resp = client.delete(f"/v0/orgs/{TEST_ORG_ID}/documents/{did}", headers=get_auth_headers())
+    resp = client.delete(f"/v0/teams/{TEST_TEAM_ID}/documents/{did}", headers=get_auth_headers())
     assert resp.status_code == 200, resp.text
 
     assert await test_db.docs.find_one({"_id": doc_id}) is None
@@ -522,9 +522,9 @@ async def test_delete_document_removes_related_data(test_db, mock_auth):
 @pytest.mark.asyncio
 async def test_delete_doc_without_docs_row_still_cleans_up(test_db, mock_auth):
     did = str(ObjectId())
-    scope = {"organization_id": TEST_ORG_ID, "document_id": did}
+    scope = {"team_id": TEST_TEAM_ID, "document_id": did}
     await test_db.form_submissions.insert_one({**scope, "form_revid": "x"})
-    await ad.common.delete_doc(ad.common.get_analytiq_client(), did, TEST_ORG_ID)
+    await ad.common.delete_doc(ad.common.get_analytiq_client(), did, TEST_TEAM_ID)
     assert await test_db.form_submissions.count_documents(scope) == 0
 
 
@@ -533,7 +533,7 @@ async def test_list_cases_search_matches_display_name(test_db, mock_auth):
     aq = ad.common.get_analytiq_client()
     await ad.common.create_case(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         name="Smith auto loss",
         tag_ids=[],
         metadata={},
@@ -541,7 +541,7 @@ async def test_list_cases_search_matches_display_name(test_db, mock_auth):
     )
     await ad.common.create_case(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         name="Other",
         tag_ids=[],
         metadata={},
@@ -549,7 +549,7 @@ async def test_list_cases_search_matches_display_name(test_db, mock_auth):
     )
     cases, total = await ad.common.list_cases(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         case_id_search="smith auto",
     )
     assert total == 1
@@ -564,7 +564,7 @@ async def test_list_cases_grid_created_at_date_range(test_db, mock_auth):
     await coll.insert_many(
         [
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": str(ObjectId()),
                 "name": "Early",
                 "tag_ids": [],
@@ -574,7 +574,7 @@ async def test_list_cases_grid_created_at_date_range(test_db, mock_auth):
                 "updated_at": datetime(2026, 1, 10, 12, 0, tzinfo=UTC),
             },
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": mid_id,
                 "name": "Mid",
                 "tag_ids": [],
@@ -584,7 +584,7 @@ async def test_list_cases_grid_created_at_date_range(test_db, mock_auth):
                 "updated_at": datetime(2026, 2, 15, 8, 30, tzinfo=UTC),
             },
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": str(ObjectId()),
                 "name": "Late",
                 "tag_ids": [],
@@ -605,7 +605,7 @@ async def test_list_cases_grid_created_at_date_range(test_db, mock_auth):
         }
     )
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         params={"filters": filters, "limit": 50},
         headers=get_auth_headers(),
     )
@@ -623,7 +623,7 @@ async def test_list_cases_grid_created_at_date_range(test_db, mock_auth):
         }
     )
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases",
+        f"/v0/teams/{TEST_TEAM_ID}/cases",
         params={"filters": filters, "limit": 50},
         headers=get_auth_headers(),
     )
@@ -655,7 +655,7 @@ async def test_list_cases_default_sort_is_updated_at_desc(test_db, mock_auth):
         cid = str(ObjectId())
         rows.append(
             {
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "case_id": cid,
                 "name": label,
                 "tag_ids": [],
@@ -668,7 +668,7 @@ async def test_list_cases_default_sort_is_updated_at_desc(test_db, mock_auth):
     await test_db["cases"].insert_many(rows)
     by_label = {r["name"]: r["case_id"] for r in rows}
     aq = ad.common.get_analytiq_client()
-    cases, _ = await ad.common.list_cases(aq, TEST_ORG_ID)
+    cases, _ = await ad.common.list_cases(aq, TEST_TEAM_ID)
     assert [c["case_id"] for c in cases] == [
         by_label["CASE-A-NEW"],
         by_label["CASE-M-MID"],
@@ -677,11 +677,11 @@ async def test_list_cases_default_sort_is_updated_at_desc(test_db, mock_auth):
 
     # An explicit sort by case_id alone is still honored.
     cases, _ = await ad.common.list_cases(
-        aq, TEST_ORG_ID, sort_model=[{"field": "case_id", "sort": "asc"}]
+        aq, TEST_TEAM_ID, sort_model=[{"field": "case_id", "sort": "asc"}]
     )
     assert [c["case_id"] for c in cases] == sorted(by_label.values())
     cases, _ = await ad.common.list_cases(
-        aq, TEST_ORG_ID, sort_model=[{"field": "case_id", "sort": "desc"}]
+        aq, TEST_TEAM_ID, sort_model=[{"field": "case_id", "sort": "desc"}]
     )
     assert [c["case_id"] for c in cases] == sorted(by_label.values(), reverse=True)
 
@@ -691,7 +691,7 @@ async def _insert_prompt(test_db, *, name="Case prompt"):
     await test_db.prompts.insert_one(
         {
             "_id": prompt_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": name,
         }
     )
@@ -702,7 +702,7 @@ async def _insert_prompt(test_db, *, name="Case prompt"):
             "prompt_id": str(prompt_id),
             "prompt_version": 1,
             "content": "Extract fields.",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "tag_ids": [],
             "model": "gpt-4o-mini",
             "include": {"ocr_text": False, "pdf": False, "metadata_keys": []},
@@ -719,7 +719,7 @@ async def test_case_llm_run_rejects_prompt_without_shared_tag(test_db, mock_auth
     await test_db.tags.insert_one(
         {
             "_id": tag_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": "claim",
             "color": "#000000",
         }
@@ -729,7 +729,7 @@ async def test_case_llm_run_rejects_prompt_without_shared_tag(test_db, mock_auth
     await _insert_doc(test_db, case_id=case_id)
     prompt_id, _ = await _insert_prompt(test_db)
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{case_id}/runs",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{case_id}/runs",
         json={"prompt_id": prompt_id},
         headers=get_auth_headers(),
     )
@@ -742,7 +742,7 @@ async def test_case_llm_run_enqueue_and_results(test_db, mock_auth):
     await test_db.tags.insert_one(
         {
             "_id": tag_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": "claim",
             "color": "#000000",
         }
@@ -757,7 +757,7 @@ async def test_case_llm_run_enqueue_and_results(test_db, mock_auth):
     )
 
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{case_id}/runs",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{case_id}/runs",
         json={"prompt_id": prompt_id},
         headers=get_auth_headers(),
     )
@@ -767,7 +767,7 @@ async def test_case_llm_run_enqueue_and_results(test_db, mock_auth):
     aq = ad.common.get_analytiq_client()
     await ad.case_llm.save_case_llm_run(
         aq,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         case_id=case_id,
         prompt_id=prompt_id,
         prompt_revid=rev_id,
@@ -779,7 +779,7 @@ async def test_case_llm_run_enqueue_and_results(test_db, mock_auth):
     )
 
     results = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{case_id}/results",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{case_id}/results",
         params={"prompt_id": prompt_id},
         headers=get_auth_headers(),
     )
@@ -798,7 +798,7 @@ async def test_case_llm_results_stale_when_membership_changes(test_db, mock_auth
     aq = ad.common.get_analytiq_client()
     await ad.case_llm.save_case_llm_run(
         aq,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         case_id=cid_CLM_stale,
         prompt_id=prompt_id,
         prompt_revid=rev_id,
@@ -810,7 +810,7 @@ async def test_case_llm_results_stale_when_membership_changes(test_db, mock_auth
     )
     extra = await _insert_doc(test_db, case_id=cid_CLM_stale)
     results = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_stale}/results",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_stale}/results",
         params={"prompt_id": prompt_id},
         headers=get_auth_headers(),
     )
@@ -827,7 +827,7 @@ async def test_delete_case_removes_case_llm_runs(test_db, mock_auth):
     aq = ad.common.get_analytiq_client()
     await ad.case_llm.save_case_llm_run(
         aq,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         case_id=cid_CLM_del_runs,
         prompt_id=prompt_id,
         prompt_revid=rev_id,
@@ -838,7 +838,7 @@ async def test_delete_case_removes_case_llm_runs(test_db, mock_auth):
         status="completed",
     )
     resp = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_del_runs}",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_del_runs}",
         headers=get_auth_headers(),
     )
     assert resp.status_code == 200
@@ -852,14 +852,14 @@ async def test_case_llm_endpoints_malformed_prompt_id_returns_404(test_db, mock_
     await _insert_doc(test_db, case_id=cid_CLM_bad_prompt)
 
     run_resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_bad_prompt}/runs",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_bad_prompt}/runs",
         json={"prompt_id": "not-an-object-id"},
         headers=get_auth_headers(),
     )
     assert run_resp.status_code == 404, run_resp.text
 
     results_resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/cases/{cid_CLM_bad_prompt}/results",
+        f"/v0/teams/{TEST_TEAM_ID}/cases/{cid_CLM_bad_prompt}/results",
         params={"prompt_id": "not-an-object-id"},
         headers=get_auth_headers(),
     )

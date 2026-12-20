@@ -13,7 +13,7 @@ const api = {
   updateSmtpSettings: vi.fn(),
   deleteSmtpSettings: vi.fn(),
   sendTestEmail: vi.fn(),
-  listOrganizations: vi.fn().mockResolvedValue({ organizations: [] }),
+  listTeams: vi.fn().mockResolvedValue({ teams: [] }),
 }
 vi.mock('@/utils/api', () => ({
   DocRouterAccountApi: class {
@@ -23,7 +23,7 @@ vi.mock('@/utils/api', () => ({
     updateSmtpSettings = (...a: unknown[]) => api.updateSmtpSettings(...a)
     deleteSmtpSettings = (...a: unknown[]) => api.deleteSmtpSettings(...a)
     sendTestEmail = (...a: unknown[]) => api.sendTestEmail(...a)
-    listOrganizations = (...a: unknown[]) => api.listOrganizations(...a)
+    listTeams = (...a: unknown[]) => api.listTeams(...a)
   },
   getApiErrorMsg: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }))

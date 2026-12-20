@@ -64,7 +64,7 @@ export function NavLinkItem({
   return (
     <Tooltip>
       <TooltipTrigger render={link} />
-      <TooltipContent side="right">{disabled ? 'Select an organization' : item.tooltip}</TooltipContent>
+      <TooltipContent side="right">{disabled ? 'Select a team' : item.tooltip}</TooltipContent>
     </Tooltip>
   )
 }

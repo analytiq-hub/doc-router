@@ -94,8 +94,8 @@ export function getMessagesBeforeTurn(messages: AgentChatMessage[], turnIndex: n
   return messages.slice(0, messages.length);
 }
 
-function getChatUrl(organizationId: string, documentId: string, path: string) {
-  const base = `/v0/orgs/${organizationId}/documents/${documentId}`;
+function getChatUrl(teamId: string, documentId: string, path: string) {
+  const base = `/v0/teams/${teamId}/documents/${documentId}`;
   if (path === 'threads') return `${base}/chat/threads`;
   if (path === 'tools') return `${base}/chat/tools`;
   return `${base}/${path}`;
@@ -103,10 +103,10 @@ function getChatUrl(organizationId: string, documentId: string, path: string) {
 
 const AUTO_APPROVED_TOOLS_KEY = 'agent-auto-approved-tools';
 
-function loadAutoApprovedToolsFromStorage(organizationId: string, documentId: string): string[] {
+function loadAutoApprovedToolsFromStorage(teamId: string, documentId: string): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(`${AUTO_APPROVED_TOOLS_KEY}-${organizationId}-${documentId}`);
+    const raw = localStorage.getItem(`${AUTO_APPROVED_TOOLS_KEY}-${teamId}-${documentId}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.every((x) => typeof x === 'string') ? parsed : [];
@@ -115,10 +115,10 @@ function loadAutoApprovedToolsFromStorage(organizationId: string, documentId: st
   }
 }
 
-function saveAutoApprovedToolsToStorage(organizationId: string, documentId: string, tools: string[]) {
+function saveAutoApprovedToolsToStorage(teamId: string, documentId: string, tools: string[]) {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(`${AUTO_APPROVED_TOOLS_KEY}-${organizationId}-${documentId}`, JSON.stringify(tools));
+    localStorage.setItem(`${AUTO_APPROVED_TOOLS_KEY}-${teamId}-${documentId}`, JSON.stringify(tools));
   } catch {
     // ignore
   }
@@ -148,7 +148,7 @@ function messageFromApi(m: {
   };
 }
 
-export function useAgentChat(organizationId: string, documentId: string) {
+export function useAgentChat(teamId: string, documentId: string) {
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [pendingTurnId, setPendingTurnId] = useState<string | null>(null);
   const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
@@ -160,17 +160,17 @@ export function useAgentChat(organizationId: string, documentId: string) {
   /** Refresh key to re-read from localStorage; source of truth is browser storage, not React state */
   const [autoApprovedToolsRefresh, setAutoApprovedToolsRefresh] = useState(0);
   const autoApprovedTools = useMemo(
-    () => loadAutoApprovedToolsFromStorage(organizationId, documentId),
-    [organizationId, documentId, autoApprovedToolsRefresh]
+    () => loadAutoApprovedToolsFromStorage(teamId, documentId),
+    [teamId, documentId, autoApprovedToolsRefresh]
   );
   const setAutoApprovedTools = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
-      const current = loadAutoApprovedToolsFromStorage(organizationId, documentId);
+      const current = loadAutoApprovedToolsFromStorage(teamId, documentId);
       const next = typeof updater === 'function' ? updater(current) : updater;
-      saveAutoApprovedToolsToStorage(organizationId, documentId, next);
+      saveAutoApprovedToolsToStorage(teamId, documentId, next);
       setAutoApprovedToolsRefresh((k) => k + 1);
     },
-    [organizationId, documentId]
+    [teamId, documentId]
   );
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -213,7 +213,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
     setThreadsLoading(true);
     try {
       const { data } = await apiClient.get<AgentThreadSummary[]>(
-        getChatUrl(organizationId, documentId, 'threads')
+        getChatUrl(teamId, documentId, 'threads')
       );
       setThreads(Array.isArray(data) ? data : []);
     } catch {
@@ -221,7 +221,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
     } finally {
       setThreadsLoading(false);
     }
-  }, [organizationId, documentId]);
+  }, [teamId, documentId]);
 
   const loadThread = useCallback(
     async (id: string) => {
@@ -239,7 +239,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
             executed_rounds?: ExecutedRound[] | null;
           }>;
           extraction: Record<string, unknown>;
-        }>(`${getChatUrl(organizationId, documentId, 'threads')}/${id}`);
+        }>(`${getChatUrl(teamId, documentId, 'threads')}/${id}`);
         setThreadId(data.id);
         setMessages((data.messages ?? []).map(messageFromApi));
         setExtraction(data.extraction && Object.keys(data.extraction).length > 0 ? data.extraction : null);
@@ -252,13 +252,13 @@ export function useAgentChat(organizationId: string, documentId: string) {
         setThreadsLoading(false);
       }
     },
-    [organizationId, documentId]
+    [teamId, documentId]
   );
 
   const createThread = useCallback(async (): Promise<string | null> => {
     try {
       const { data } = await apiClient.post<{ thread_id: string }>(
-        getChatUrl(organizationId, documentId, 'threads'),
+        getChatUrl(teamId, documentId, 'threads'),
         {}
       );
       const id = data.thread_id;
@@ -267,12 +267,12 @@ export function useAgentChat(organizationId: string, documentId: string) {
     } catch {
       return null;
     }
-  }, [organizationId, documentId]);
+  }, [teamId, documentId]);
 
   const deleteThread = useCallback(
     async (id: string) => {
       try {
-        await apiClient.delete(`${getChatUrl(organizationId, documentId, 'threads')}/${id}`);
+        await apiClient.delete(`${getChatUrl(teamId, documentId, 'threads')}/${id}`);
         setThreads((prev) => prev.filter((t) => t.id !== id));
         if (threadId === id) {
           setThreadId(null);
@@ -286,7 +286,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
         setError(getApiErrorMsg(err) ?? 'Failed to delete conversation');
       }
     },
-    [organizationId, documentId, threadId]
+    [teamId, documentId, threadId]
   );
 
   const startNewChat = useCallback(() => {
@@ -315,7 +315,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
       setMessages((prev) => [...prev, placeholder]);
       let hadError = false;
       try {
-        const url = `${API_BASE}${getChatUrl(organizationId, documentId, 'chat')}`;
+        const url = `${API_BASE}${getChatUrl(teamId, documentId, 'chat')}`;
         const res = await fetch(url, {
           method: 'POST',
           headers: {
@@ -500,7 +500,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
         else setMessages((prev) => prev.slice(0, -1));
       }
     },
-    [organizationId, documentId, loadThreads]
+    [teamId, documentId, loadThreads]
   );
 
   const sendMessage = useCallback(
@@ -557,7 +557,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
         setLoading(false);
       }
     },
-    [organizationId, documentId, messages, model, autoApprove, autoApprovedTools, loading, threadId, createThread, runStreamingChat]
+    [teamId, documentId, messages, model, autoApprove, autoApprovedTools, loading, threadId, createThread, runStreamingChat]
   );
 
   /** Send a new message with a specific history (e.g. after editing and resubmitting from a prior turn). Truncates conversation to history then sends content. Uses streaming like sendMessage. */
@@ -623,7 +623,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
         setLoading(false);
       }
     },
-    [organizationId, documentId, model, autoApprove, autoApprovedTools, loading, threadId, createThread, runStreamingChat]
+    [teamId, documentId, model, autoApprove, autoApprovedTools, loading, threadId, createThread, runStreamingChat]
   );
 
   const approveToolCalls = useCallback(
@@ -650,7 +650,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
           working_state?: { extraction?: Record<string, unknown> };
           thinking?: string;
           executed_rounds?: ExecutedRound[] | null;
-        }>(getChatUrl(organizationId, documentId, 'chat/approve'), {
+        }>(getChatUrl(teamId, documentId, 'chat/approve'), {
           turn_id: pendingTurnId,
           approvals,
           thread_id: threadId ?? undefined,
@@ -713,13 +713,13 @@ export function useAgentChat(organizationId: string, documentId: string) {
         setLoading(false);
       }
     },
-    [organizationId, documentId, pendingTurnId, loading, threadId, loadThreads]
+    [teamId, documentId, pendingTurnId, loading, threadId, loadThreads]
   );
 
   const loadModels = useCallback(async () => {
     try {
       const { data } = await apiClient.get<{ models: string[] }>(
-        `/v0/orgs/${organizationId}/llm/models`,
+        `/v0/teams/${teamId}/llm/models`,
         { params: { chat_only: true } }
       );
       setAvailableModels(data.models ?? []);
@@ -729,12 +729,12 @@ export function useAgentChat(organizationId: string, documentId: string) {
     } catch {
       // optional; keep default model
     }
-  }, [organizationId, model]);
+  }, [teamId, model]);
 
   const loadTools = useCallback(async (): Promise<string[]> => {
     try {
       const { data } = await apiClient.get<{ read_only: string[]; read_write: string[] }>(
-        getChatUrl(organizationId, documentId, 'tools')
+        getChatUrl(teamId, documentId, 'tools')
       );
       const tools = data.read_write ?? [];
       setReadWriteTools(tools);
@@ -745,7 +745,7 @@ export function useAgentChat(organizationId: string, documentId: string) {
       setReadOnlyTools([]);
       return [];
     }
-  }, [organizationId, documentId]);
+  }, [teamId, documentId]);
 
   const toggleToolAutoApproved = useCallback((toolName: string) => {
     setAutoApprovedTools((prev) =>

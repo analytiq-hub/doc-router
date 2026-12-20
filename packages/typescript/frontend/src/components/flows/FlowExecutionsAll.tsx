@@ -41,9 +41,9 @@ function statusLabel(e: FlowExecutionSummary) {
   }
 }
 
-const FlowExecutionsAll: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+const FlowExecutionsAll: React.FC<{ teamId: string }> = ({ teamId }) => {
   const router = useRouter();
-  const api = useFlowApi(organizationId);
+  const api = useFlowApi(teamId);
   const [list, setList] = useState<FlowExecutionSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -131,12 +131,12 @@ const FlowExecutionsAll: React.FC<{ organizationId: string }> = ({ organizationI
                   key={e.execution_id}
                   className="cursor-pointer hover:bg-gray-50"
                   onClick={() =>
-                    router.push(`/orgs/${organizationId}/flows/${e.flow_id}?tab=executions`)
+                    router.push(`/teams/${teamId}/flows/${e.flow_id}?tab=executions`)
                   }
                 >
                   <td className={td}>
                     <Link
-                      to={`/orgs/${organizationId}/flows/${e.flow_id}?tab=executions`}
+                      to={`/teams/${teamId}/flows/${e.flow_id}?tab=executions`}
                       className="font-medium text-primary-700 hover:underline"
                       onClick={(ev) => ev.stopPropagation()}
                     >

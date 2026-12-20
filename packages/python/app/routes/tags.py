@@ -13,8 +13,8 @@ from bson import ObjectId
 
 # Local imports
 import analytiq_data as ad
-from analytiq_data.common.tag_list import list_tags_for_org
-from app.org_auth import require_org_config_read, require_org_config_write
+from analytiq_data.common.tag_list import list_tags_for_team
+from app.team_auth import require_team_config_read, require_team_config_write
 from app.models import User
 
 # Configure logger
@@ -40,18 +40,18 @@ class ListTagsResponse(BaseModel):
     skip: int
 
 # Tag management endpoints
-@tags_router.post("/v0/orgs/{organization_id}/tags", response_model=Tag)
+@tags_router.post("/v0/teams/{team_id}/tags", response_model=Tag)
 async def create_tag(
-    organization_id: str,
+    team_id: str,
     tag: TagConfig,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """Create a tag"""
     db = ad.common.get_async_db()
     # Check if tag with this name already exists for this user
     existing_tag = await db.tags.find_one({
         "name": tag.name,
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if existing_tag:
@@ -71,7 +71,7 @@ async def create_tag(
         "description": tag.description,
         "created_at": datetime.now(UTC),
         "created_by": current_user.user_id,
-        "organization_id": organization_id  # Add organization_id
+        "team_id": team_id  # Add team_id
     }
     
     result = await db.tags.insert_one(new_tag)
@@ -79,15 +79,15 @@ async def create_tag(
     
     return Tag(**new_tag)
 
-@tags_router.get("/v0/orgs/{organization_id}/tags", response_model=ListTagsResponse)
+@tags_router.get("/v0/teams/{team_id}/tags", response_model=ListTagsResponse)
 async def list_tags(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     name_search: str = Query(None, description="Search term for tag names"),
     sort: str = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: str = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """List tags"""
     sort_model = None
@@ -104,13 +104,13 @@ async def list_tags(
             raise HTTPException(status_code=400, detail="Invalid filters JSON")
 
     logger.info(
-        f"list_tags(): org={organization_id} skip={skip} limit={limit} "
+        f"list_tags(): team={team_id} skip={skip} limit={limit} "
         f"name_search={name_search} sort_model={sort_model} filter_model={filter_model}"
     )
     db = ad.common.get_async_db()
-    tags, total_count = await list_tags_for_org(
+    tags, total_count = await list_tags_for_team(
         db,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -120,18 +120,18 @@ async def list_tags(
 
     return ListTagsResponse(tags=tags, total_count=total_count, skip=skip)
 
-@tags_router.delete("/v0/orgs/{organization_id}/tags/{tag_id}")
+@tags_router.delete("/v0/teams/{team_id}/tags/{tag_id}")
 async def delete_tag(
-    organization_id: str,
+    team_id: str,
     tag_id: str,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """Delete a tag"""
     db = ad.common.get_async_db()
     # Verify tag exists and belongs to user
     tag = await db.tags.find_one({
         "_id": ObjectId(tag_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not tag:
@@ -161,7 +161,7 @@ async def delete_tag(
     
     result = await db.tags.delete_one({
         "_id": ObjectId(tag_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if result.deleted_count == 0:
@@ -169,12 +169,12 @@ async def delete_tag(
     
     return {"message": "Tag deleted successfully"}
 
-@tags_router.put("/v0/orgs/{organization_id}/tags/{tag_id}", response_model=Tag)
+@tags_router.put("/v0/teams/{team_id}/tags/{tag_id}", response_model=Tag)
 async def update_tag(
-    organization_id: str,
+    team_id: str,
     tag_id: str,
     tag: TagConfig,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """Update a tag"""
     db = ad.common.get_async_db()
@@ -182,7 +182,7 @@ async def update_tag(
     # Verify tag exists and belongs to user
     existing_tag = await db.tags.find_one({
         "_id": ObjectId(tag_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not existing_tag:
@@ -207,17 +207,17 @@ async def update_tag(
     
     return Tag(**{**updated_tag, "id": str(updated_tag["_id"])})
 
-@tags_router.get("/v0/orgs/{organization_id}/tags/{tag_id}", response_model=Tag)
+@tags_router.get("/v0/teams/{team_id}/tags/{tag_id}", response_model=Tag)
 async def get_tag(
-    organization_id: str,
+    team_id: str,
     tag_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Get a tag by ID"""
     db = ad.common.get_async_db()
     tag = await db.tags.find_one({
         "_id": ObjectId(tag_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")

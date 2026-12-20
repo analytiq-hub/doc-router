@@ -6,9 +6,9 @@ import logging
 from datetime import UTC, datetime
 
 import analytiq_data as ad
-from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
+from analytiq_data.team_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
 from app.routes.payments import sync_customer
-from app.deployment import default_org_type
+from app.deployment import default_team_type
 from app.account.oauth_models import OAuthSignInRequest
 
 logger = logging.getLogger(__name__)
@@ -70,20 +70,20 @@ async def provision_oauth_signin(oauth_request: OAuthSignInRequest) -> tuple[str
         "refresh_token": oauth_request.account.refresh_token,
     })
 
-    org_result = await db.organizations.insert_one({
+    team_result = await db.teams.insert_one({
         "name": oauth_request.email,
-        "type": default_org_type(),
+        "type": default_team_type(),
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC),
     })
-    org_id = str(org_result.inserted_id)
-    logger.info(f"Created organization {org_id} for user {user_id}")
+    team_id = str(team_result.inserted_id)
+    logger.info(f"Created team {team_id} for user {user_id}")
 
     try:
-        await sync_customer(db=db, org_id=org_id)
+        await sync_customer(db=db, team_id=team_id)
     except Exception as e:
-        logger.warning(f"Failed to sync organization {org_id} with Stripe: {e}")
+        logger.warning(f"Failed to sync team {team_id} with Stripe: {e}")
 
     return user_id, is_new_user

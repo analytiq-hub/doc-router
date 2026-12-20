@@ -41,7 +41,7 @@ The Smart Document Router is a full-stack document processing platform with huma
 - Vite SPA (Next removed); styling is Tailwind 4 + shadcn/Base UI — see `docs/design/ui-migration.md`
 - React Flow for visual workflow builder
 - Monaco Editor for code editing
-- Multi-tenant organization structure
+- Multi-tenant team structure
 
 **Backend (FastAPI + Python)**
 - Main API server in `packages/python/app/`
@@ -64,10 +64,10 @@ The Smart Document Router is a full-stack document processing platform with huma
 
 ### Key Architectural Patterns
 
-**Multi-tenant Organization Model**
-- Organizations contain users, documents, forms, schemas, prompts
+**Multi-tenant Team Model**
+- Teams contain users, documents, forms, schemas, prompts
 - Role-based access control (admin, member)
-- Organization-scoped data isolation
+- Team-scoped data isolation
 
 **Document Processing Pipeline**
 - Upload → OCR (Textract) → LLM Processing → Human Review → Export
@@ -76,7 +76,7 @@ The Smart Document Router is a full-stack document processing platform with huma
 
 **Authentication & Authorization**
 - FastAPI-owned browser session (httpOnly cookie) + OAuth
-- Organization invitation system
+- Team invitation system
 
 ## Development Workflow
 

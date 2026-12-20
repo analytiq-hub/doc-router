@@ -37,13 +37,13 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
       test('should call correct endpoint with invitation data', async () => {
         const invitationData = {
           email: 'test@example.com',
-          organization_id: 'org-123',
+          team_id: 'team-123',
         };
 
         const expectedResponse = {
           id: 'inv-123',
           email: 'test@example.com',
-          organization_id: 'org-123',
+          team_id: 'team-123',
           role: 'user',
           created_at: '2024-01-01T00:00:00Z',
           expires_at: '2024-01-08T00:00:00Z'
@@ -68,7 +68,7 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
             {
               id: 'inv-123',
               email: 'test@example.com',
-              organization_id: 'org-123',
+              team_id: 'team-123',
               role: 'user',
               created_at: '2024-01-01T00:00:00Z',
               expires_at: '2024-01-08T00:00:00Z'
@@ -109,7 +109,7 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
         const expectedResponse = {
           id: 'inv-123',
           email: 'test@example.com',
-          organization_id: 'org-123',
+          team_id: 'team-123',
           role: 'user',
           created_at: '2024-01-01T00:00:00Z',
           expires_at: '2024-01-08T00:00:00Z'
@@ -147,7 +147,7 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
   });
 
   describe('Payment APIs', () => {
-    const testOrgId = 'org-123';
+    const testTeamId = 'team-123';
 
     describe('getCustomerPortal', () => {
       test('should call correct endpoint', async () => {
@@ -155,9 +155,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.post.mockResolvedValue(expectedResponse);
 
-        const result = await client.getCustomerPortal(testOrgId);
+        const result = await client.getCustomerPortal(testTeamId);
 
-        expect(mockHttpClient.post).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/customer-portal`);
+        expect(mockHttpClient.post).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/customer-portal`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -174,9 +174,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getSubscription(testOrgId);
+        const result = await client.getSubscription(testTeamId);
 
-        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/subscription`);
+        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/subscription`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -187,9 +187,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.put.mockResolvedValue(expectedResponse);
 
-        const result = await client.activateSubscription(testOrgId);
+        const result = await client.activateSubscription(testTeamId);
 
-        expect(mockHttpClient.put).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/subscription`);
+        expect(mockHttpClient.put).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/subscription`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -200,9 +200,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.delete.mockResolvedValue(expectedResponse);
 
-        const result = await client.cancelSubscription(testOrgId);
+        const result = await client.cancelSubscription(testTeamId);
 
-        expect(mockHttpClient.delete).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/subscription`);
+        expect(mockHttpClient.delete).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/subscription`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -218,9 +218,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getCurrentUsage(testOrgId);
+        const result = await client.getCurrentUsage(testTeamId);
 
-        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/usage`);
+        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/usage`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -235,10 +235,10 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.post.mockResolvedValue(expectedResponse);
 
-        const result = await client.addCredits(testOrgId, amount);
+        const result = await client.addCredits(testTeamId, amount);
 
         expect(mockHttpClient.post).toHaveBeenCalledWith(
-          `/v0/orgs/${testOrgId}/payments/credits/add`,
+          `/v0/teams/${testTeamId}/payments/credits/add`,
           { amount }
         );
         expect(result).toEqual(expectedResponse);
@@ -254,9 +254,9 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getCreditConfig(testOrgId);
+        const result = await client.getCreditConfig(testTeamId);
 
-        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/orgs/${testOrgId}/payments/credits/config`);
+        expect(mockHttpClient.get).toHaveBeenCalledWith(`/v0/teams/${testTeamId}/payments/credits/config`);
         expect(result).toEqual(expectedResponse);
       });
     });
@@ -271,10 +271,10 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.post.mockResolvedValue(expectedResponse);
 
-        const result = await client.purchaseCredits(testOrgId, purchaseData);
+        const result = await client.purchaseCredits(testTeamId, purchaseData);
 
         expect(mockHttpClient.post).toHaveBeenCalledWith(
-          `/v0/orgs/${testOrgId}/payments/credits/purchase`,
+          `/v0/teams/${testTeamId}/payments/credits/purchase`,
           purchaseData
         );
         expect(result).toEqual(expectedResponse);
@@ -296,10 +296,10 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getUsageRange(testOrgId, dateRange);
+        const result = await client.getUsageRange(testTeamId, dateRange);
 
         expect(mockHttpClient.get).toHaveBeenCalledWith(
-          `/v0/orgs/${testOrgId}/payments/usage/range?start_date=2024-01-01&end_date=2024-01-31`
+          `/v0/teams/${testTeamId}/payments/usage/range?start_date=2024-01-01&end_date=2024-01-31`
         );
         expect(result).toEqual(expectedResponse);
       });
@@ -312,10 +312,10 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
 
         mockHttpClient.post.mockResolvedValue(expectedResponse);
 
-        const result = await client.createCheckoutSession(testOrgId, planId);
+        const result = await client.createCheckoutSession(testTeamId, planId);
 
         expect(mockHttpClient.post).toHaveBeenCalledWith(
-          `/v0/orgs/${testOrgId}/payments/checkout-session`,
+          `/v0/teams/${testTeamId}/payments/checkout-session`,
           { plan_id: planId }
         );
         expect(result).toEqual(expectedResponse);
@@ -324,35 +324,35 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
   });
 
   describe('Token APIs', () => {
-    describe('getOrganizationFromToken', () => {
+    describe('getTeamFromToken', () => {
       test('should call correct endpoint with token parameter', async () => {
         const token = 'test-api-token-123';
         const expectedResponse = {
-          organization_id: 'org-123'
+          team_id: 'team-123'
         };
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getOrganizationFromToken(token);
+        const result = await client.getTeamFromToken(token);
 
         expect(mockHttpClient.get).toHaveBeenCalledWith(
-          `/v0/account/token/organization?token=${encodeURIComponent(token)}`
+          `/v0/account/token/team?token=${encodeURIComponent(token)}`
         );
         expect(result).toEqual(expectedResponse);
       });
 
-      test('should handle account-level token (null organization_id)', async () => {
+      test('should handle account-level token (null team_id)', async () => {
         const token = 'account-level-token-456';
         const expectedResponse = {
-          organization_id: null
+          team_id: null
         };
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getOrganizationFromToken(token);
+        const result = await client.getTeamFromToken(token);
 
         expect(mockHttpClient.get).toHaveBeenCalledWith(
-          `/v0/account/token/organization?token=${encodeURIComponent(token)}`
+          `/v0/account/token/team?token=${encodeURIComponent(token)}`
         );
         expect(result).toEqual(expectedResponse);
       });
@@ -360,15 +360,15 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
       test('should properly encode special characters in token', async () => {
         const token = 'token with spaces & special chars!';
         const expectedResponse = {
-          organization_id: 'org-789'
+          team_id: 'team-789'
         };
 
         mockHttpClient.get.mockResolvedValue(expectedResponse);
 
-        const result = await client.getOrganizationFromToken(token);
+        const result = await client.getTeamFromToken(token);
 
         expect(mockHttpClient.get).toHaveBeenCalledWith(
-          `/v0/account/token/organization?token=${encodeURIComponent(token)}`
+          `/v0/account/token/team?token=${encodeURIComponent(token)}`
         );
         expect(result).toEqual(expectedResponse);
       });
@@ -376,7 +376,7 @@ describe('DocRouterAccount New APIs Unit Tests', () => {
   });
 });
 
-describe('Organization token listing (S10)', () => {
+describe('Team token listing (S10)', () => {
   let client: DocRouterAccount;
   let mockHttpClient: jest.Mocked<HttpClient>;
 
@@ -388,12 +388,12 @@ describe('Organization token listing (S10)', () => {
   });
 
   test('lists your own tokens by default', async () => {
-    await client.getOrganizationTokens('org-1');
-    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/orgs/org-1/access_tokens');
+    await client.getTeamTokens('team-1');
+    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/teams/team-1/access_tokens');
   });
 
-  test('org admins can list every member\'s tokens', async () => {
-    await client.getOrganizationTokens('org-1', { allMembers: true });
-    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/orgs/org-1/access_tokens?all_members=true');
+  test('team admins can list every member\'s tokens', async () => {
+    await client.getTeamTokens('team-1', { allMembers: true });
+    expect(mockHttpClient.get).toHaveBeenCalledWith('/v0/teams/team-1/access_tokens?all_members=true');
   });
 });

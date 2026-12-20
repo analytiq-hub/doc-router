@@ -2,7 +2,7 @@
 
 ## Overview
 
-The DocRouter TypeScript SDK provides type-safe access to the DocRouter API, enabling developers to integrate document processing, OCR, LLM operations, knowledge bases, forms, schemas, and organization management into their applications. The SDK supports both Node.js and browser environments with comprehensive TypeScript support.
+The DocRouter TypeScript SDK provides type-safe access to the DocRouter API, enabling developers to integrate document processing, OCR, LLM operations, knowledge bases, forms, schemas, and team management into their applications. The SDK supports both Node.js and browser environments with comprehensive TypeScript support.
 
 ## Installation
 
@@ -55,34 +55,34 @@ const client = new DocRouterAccount({
 
 **Use cases:**
 - Server-to-server applications
-- Organization management
+- Team management
 - Token creation and management
 - User management
 - Account-level LLM operations
 
-### 2. Organization Token
+### 2. Team Token
 
-Use `DocRouterOrg` for organization-scoped operations:
+Use `DocRouterTeam` for team-scoped operations:
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token-here',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token-here',
+  teamId: 'team-123'
 });
 ```
 
 **Use cases:**
-- Document processing within an organization
+- Document processing within a team
 - OCR operations
 - LLM operations
 - Tag, prompt, schema, and form management
 - Knowledge base operations
 - Payment and subscription management
 
-**Note**: The organization ID can be resolved from the token using `DocRouterAccount.getOrganizationFromToken()`.
+**Note**: The team ID can be resolved from the token using `DocRouterAccount.getTeamFromToken()`.
 
 ## Quick Start Examples
 
@@ -96,28 +96,28 @@ const client = new DocRouterAccount({
   accountToken: 'your-account-token'
 });
 
-// List organizations
-const orgs = await client.listOrganizations();
+// List teams
+const teams = await client.listTeams();
 
-// Get organization from token
-const orgInfo = await client.getOrganizationFromToken('org-token');
+// Get team from token
+const teamInfo = await client.getTeamFromToken('team-token');
 
-// Create organization token
-const token = await client.createOrganizationToken({
+// Create team token
+const token = await client.createTeamToken({
   name: 'My App Token',
   lifetime: 86400 // 24 hours
-}, 'org-123');
+}, 'team-123');
 ```
 
 ### Document Processing
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token',
+  teamId: 'team-123'
 });
 
 // Upload documents (content should be base64 encoded)
@@ -174,35 +174,35 @@ const client = new DocRouterAccount({
 });
 ```
 
-#### Organization Management
+#### Team Management
 
 ```typescript
-// List organizations with optional filters
-const orgs = await client.listOrganizations({
+// List teams with optional filters
+const teams = await client.listTeams({
   userId: 'user-123',
-  organizationId: 'org-123',
-  nameSearch: 'My Org',
+  teamId: 'team-123',
+  nameSearch: 'My Team',
   memberSearch: 'user@example.com',
   skip: 0,
   limit: 10
 });
 
-// Get organization details
-const org = await client.getOrganization('org-123');
+// Get team details
+const team = await client.getTeam('team-123');
 
-// Create new organization
-const newOrg = await client.createOrganization({
-  name: 'My Organization',
-  type: 'team' // or 'personal'
+// Create new team
+const newTeam = await client.createTeam({
+  name: 'My Team',
+  type: 'business' // or 'personal'
 });
 
-// Update organization
-await client.updateOrganization('org-123', {
+// Update team
+await client.updateTeam('team-123', {
   name: 'Updated Name'
 });
 
-// Delete organization
-await client.deleteOrganization('org-123');
+// Delete team
+await client.deleteTeam('team-123');
 ```
 
 #### Token Management
@@ -220,20 +220,20 @@ const tokens = await client.getAccountTokens();
 // Delete account token
 await client.deleteAccountToken('token-id');
 
-// Create organization token
-const orgToken = await client.createOrganizationToken({
-  name: 'My Org Token',
+// Create team token
+const teamToken = await client.createTeamToken({
+  name: 'My Team Token',
   lifetime: 86400
-}, 'org-123');
+}, 'team-123');
 
-// List organization tokens
-const orgTokens = await client.getOrganizationTokens('org-123');
+// List team tokens
+const teamTokens = await client.getTeamTokens('team-123');
 
-// Delete organization token
-await client.deleteOrganizationToken('token-id', 'org-123');
+// Delete team token
+await client.deleteTeamToken('token-id', 'team-123');
 
-// Get organization from token
-const orgInfo = await client.getOrganizationFromToken('org-token');
+// Get team from token
+const teamInfo = await client.getTeamFromToken('team-token');
 ```
 
 #### User Management
@@ -243,7 +243,7 @@ const orgInfo = await client.getOrganizationFromToken('org-token');
 const users = await client.listUsers({
   skip: 0,
   limit: 10,
-  organization_id: 'org-123',
+  team_id: 'team-123',
   user_id: 'user-123',
   search_name: 'John'
 });
@@ -302,7 +302,7 @@ await client.deleteAWSConfig();
 // Create invitation
 const invitation = await client.createInvitation({
   email: 'user@example.com',
-  organization_id: 'org-123',
+  team_id: 'team-123',
   role: 'member'
 });
 
@@ -373,52 +373,52 @@ const testResult = await client.testEmbeddingModel({
 
 ```typescript
 // Get customer portal
-const portal = await client.getCustomerPortal('org-123');
+const portal = await client.getCustomerPortal('team-123');
 
 // Get subscription
-const subscription = await client.getSubscription('org-123');
+const subscription = await client.getSubscription('team-123');
 
 // Activate subscription
-await client.activateSubscription('org-123');
+await client.activateSubscription('team-123');
 
 // Cancel subscription
-await client.cancelSubscription('org-123');
+await client.cancelSubscription('team-123');
 
 // Get current usage
-const usage = await client.getCurrentUsage('org-123');
+const usage = await client.getCurrentUsage('team-123');
 
 // Add credits
-await client.addCredits('org-123', 1000);
+await client.addCredits('team-123', 1000);
 
 // Get credit config
-const creditConfig = await client.getCreditConfig('org-123');
+const creditConfig = await client.getCreditConfig('team-123');
 
 // Purchase credits
-const purchase = await client.purchaseCredits('org-123', {
+const purchase = await client.purchaseCredits('team-123', {
   credits: 1000,
   success_url: 'https://example.com/success',
   cancel_url: 'https://example.com/cancel'
 });
 
 // Get usage range
-const usageRange = await client.getUsageRange('org-123', {
+const usageRange = await client.getUsageRange('team-123', {
   start_date: '2024-01-01',
   end_date: '2024-01-31'
 });
 
 // Create checkout session
-const checkout = await client.createCheckoutSession('org-123', 'plan-id');
+const checkout = await client.createCheckoutSession('team-123', 'plan-id');
 ```
 
-### DocRouterOrg Client
+### DocRouterTeam Client
 
-The `DocRouterOrg` client provides organization-scoped operations:
+The `DocRouterTeam` client provides team-scoped operations:
 
 ```typescript
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token',
+  teamId: 'team-123'
 });
 ```
 
@@ -887,7 +887,7 @@ await client.runKBChatStream(
 );
 ```
 
-#### Payment and Subscription Management (Org Level)
+#### Payment and Subscription Management (Team Level)
 
 ```typescript
 // Get customer portal
@@ -933,12 +933,12 @@ const checkout = await client.createCheckoutSession('plan-id');
 The SDK provides comprehensive error handling with retry logic and authentication callbacks:
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123',
+  teamToken: 'your-team-token',
+  teamId: 'team-123',
   timeout: 30000, // 30 seconds
   retries: 3,
   onAuthError: (error) => {
@@ -968,12 +968,12 @@ try {
 The SDK supports real-time streaming for LLM operations:
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123'
+  teamToken: 'your-team-token',
+  teamId: 'team-123'
 });
 
 // Stream LLM responses
@@ -1009,12 +1009,12 @@ The SDK works in browser environments with proper polyfills:
 
 ```typescript
 // In a browser environment
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-jwt-token',
-  organizationId: 'your-org-id'
+  teamToken: 'your-jwt-token',
+  teamId: 'your-team-id'
 });
 
 // File upload from browser
@@ -1048,12 +1048,12 @@ if (file) {
 You can provide custom configuration for the underlying HTTP client:
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: 'https://app.docrouter.ai/fastapi',
-  orgToken: 'your-org-token',
-  organizationId: 'org-123',
+  teamToken: 'your-team-token',
+  teamId: 'team-123',
   timeout: 30000, // 30 seconds
   retries: 3,
   onAuthError: (error) => {
@@ -1065,23 +1065,23 @@ const client = new DocRouterOrg({
 ### Environment-Specific Configuration
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
 const config = {
   development: {
     baseURL: 'http://localhost:8000',
-    orgToken: process.env.DOCROUTER_DEV_TOKEN!,
-    organizationId: process.env.DOCROUTER_DEV_ORG_ID!
+    teamToken: process.env.DOCROUTER_DEV_TOKEN!,
+    teamId: process.env.DOCROUTER_DEV_TEAM_ID!
   },
   production: {
     baseURL: 'https://app.docrouter.ai/fastapi',
-    orgToken: process.env.DOCROUTER_PROD_TOKEN!,
-    organizationId: process.env.DOCROUTER_PROD_ORG_ID!
+    teamToken: process.env.DOCROUTER_PROD_TOKEN!,
+    teamId: process.env.DOCROUTER_PROD_TEAM_ID!
   }
 };
 
 const environment = process.env.NODE_ENV || 'development';
-const client = new DocRouterOrg(config[environment]);
+const client = new DocRouterTeam(config[environment]);
 ```
 
 ### Token Updates
@@ -1089,8 +1089,8 @@ const client = new DocRouterOrg(config[environment]);
 You can update the token for an existing client:
 
 ```typescript
-// Update organization token
-client.updateToken('new-org-token');
+// Update team token
+client.updateToken('new-team-token');
 
 // For account client
 accountClient.updateToken('new-account-token');
@@ -1126,9 +1126,9 @@ try {
 Leverage TypeScript for type safety:
 
 ```typescript
-import { DocRouterOrg, UploadDocumentsResponse } from '@docrouter/sdk';
+import { DocRouterTeam, UploadDocumentsResponse } from '@docrouter/sdk';
 
-const client = new DocRouterOrg(config);
+const client = new DocRouterTeam(config);
 
 // Type-safe response
 const result: UploadDocumentsResponse = await client.uploadDocuments({
@@ -1147,10 +1147,10 @@ Properly manage resources and connections:
 
 ```typescript
 class DocumentService {
-  private client: DocRouterOrg;
+  private client: DocRouterTeam;
   
-  constructor(config: DocRouterOrgConfig) {
-    this.client = new DocRouterOrg(config);
+  constructor(config: DocRouterTeamConfig) {
+    this.client = new DocRouterTeam(config);
   }
   
   async uploadDocument(file: File): Promise<Document> {
@@ -1182,12 +1182,12 @@ class DocumentService {
 Use environment variables for configuration:
 
 ```typescript
-import { DocRouterOrg } from '@docrouter/sdk';
+import { DocRouterTeam } from '@docrouter/sdk';
 
-const client = new DocRouterOrg({
+const client = new DocRouterTeam({
   baseURL: process.env.DOCROUTER_API_URL || 'https://app.docrouter.ai/fastapi',
-  orgToken: process.env.DOCROUTER_ORG_TOKEN!,
-  organizationId: process.env.DOCROUTER_ORG_ID!
+  teamToken: process.env.DOCROUTER_TEAM_TOKEN!,
+  teamId: process.env.DOCROUTER_TEAM_ID!
 });
 ```
 
@@ -1202,8 +1202,8 @@ const client = new DocRouterOrg({
 **Solutions:**
 - Verify your token is valid and not expired
 - Check that you're using the correct token type for your client
-- Ensure the organization ID is correct for `DocRouterOrg`
-- Use `getOrganizationFromToken()` to resolve organization ID from token
+- Ensure the team ID is correct for `DocRouterTeam`
+- Use `getTeamFromToken()` to resolve team ID from token
 
 #### 2. TypeScript Errors
 

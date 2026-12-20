@@ -5,7 +5,7 @@ from typing import List
 async def delete_user(db, user_id: str) -> bool:
     """
     Delete a single user and clean up all associated data.
-    Removes user from all organizations and deletes organizations where they were the last member.
+    Removes user from all teams and deletes teams where they were the last member.
     
     Args:
         db: MongoDB database instance
@@ -15,19 +15,19 @@ async def delete_user(db, user_id: str) -> bool:
         bool: True if user was deleted, False if user was not found
     """
     try:
-        # Find all organizations where user is a member
-        async for org in db.organizations.find({"members.user_id": user_id}):
-            if len(org["members"]) == 1:
-                # If user is the only member, delete the organization
-                await db.organizations.delete_one({"_id": org["_id"]})
-                logging.info(f"Deleted organization {org['_id']} as user was the last member")
+        # Find all teams where user is a member
+        async for team in db.teams.find({"members.user_id": user_id}):
+            if len(team["members"]) == 1:
+                # If user is the only member, delete the team
+                await db.teams.delete_one({"_id": team["_id"]})
+                logging.info(f"Deleted team {team['_id']} as user was the last member")
             else:
-                # Otherwise, remove user from organization
-                await db.organizations.update_one(
-                    {"_id": org["_id"]},
+                # Otherwise, remove user from team
+                await db.teams.update_one(
+                    {"_id": team["_id"]},
                     {"$pull": {"members": {"user_id": user_id}}}
                 )
-                logging.info(f"Removed user {user_id} from organization {org['_id']}")
+                logging.info(f"Removed user {user_id} from team {team['_id']}")
 
         # Delete user's OAuth accounts
         await db.accounts.delete_many({"userId": user_id})

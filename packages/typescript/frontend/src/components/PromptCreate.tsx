@@ -2,7 +2,7 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { DocRouterOrgApi, DocRouterAccountApi } from '@/utils/api';
+import { DocRouterTeamApi, DocRouterAccountApi } from '@/utils/api';
 import type {
   LLMChatModel,
   Prompt,
@@ -20,7 +20,7 @@ import { getApiErrorMsg } from '@/utils/api';
 import InfoTooltip from '@/components/InfoTooltip';
 import { TagCheckboxList } from '@/components/TagCheckboxList';
 import { MetadataKeysInput } from '@/components/MetadataKeysInput';
-import { useOrgAllTags } from '@/api/orgQueries';
+import { useTeamAllTags } from '@/api/teamQueries';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { useRouter } from '@/utils/appRouter';
@@ -29,15 +29,15 @@ import { ArrowLeftRight } from 'lucide-react';
 import PromptVersionSelector from './PromptVersionSelector';
 import PromptVersionCompareModal from './PromptVersionCompareModal';
 import PromptDiffView from './PromptDiffView';
-import { catalogModel, isPromptModelUsable, useOrgLlmModels } from '@/hooks/useOrgLlmModels';
+import { catalogModel, isPromptModelUsable, useTeamLlmModels } from '@/hooks/useTeamLlmModels';
 
-const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> = ({ organizationId, promptRevId }) => {
+const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ teamId, promptRevId }) => {
   const router = useRouter();
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
-  const orgLlm = useOrgLlmModels(organizationId);
+  const teamLlm = useTeamLlmModels(teamId);
   // A Bedrock model saved with a region prefix (from before) shows, and is saved, as its catalog name.
-  const promptModel = (m: string | null | undefined) => catalogModel(m, orgLlm.enabledModels) || undefined;
+  const promptModel = (m: string | null | undefined) => catalogModel(m, teamLlm.enabledModels) || undefined;
   const [currentPromptId, setCurrentPromptId] = useState<string | null>(null);
   const [currentPromptFull, setCurrentPromptFull] = useState<Prompt | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
@@ -63,7 +63,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
   const [schemas, setSchemas] = useState<Schema[]>([]);
   const [selectedSchema, setSelectedSchema] = useState<string>('');
   const [selectedSchemaDetails, setSelectedSchemaDetails] = useState<Schema | null>(null);
-  const { data: availableTags = [] } = useOrgAllTags(organizationId);
+  const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [llmModels, setLLMModels] = useState<LLMChatModel[]>([]);
   const [availableKnowledgeBases, setAvailableKnowledgeBases] = useState<KnowledgeBase[]>([]);
@@ -92,7 +92,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
             (b.schema_version || 0) - (a.schema_version || 0)
           )[0];
           
-          const schema = await docRouterOrgApi.getSchema({ 
+          const schema = await docRouterTeamApi.getSchema({ 
             schemaRevId: schemaDoc.schema_revid 
           });
 
@@ -110,7 +110,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
     } else {
       setSelectedSchemaDetails(null);
     }
-  }, [schemas, docRouterOrgApi, setSelectedSchema, setSelectedSchemaDetails, setCurrentPrompt])
+  }, [schemas, docRouterTeamApi, setSelectedSchema, setSelectedSchemaDetails, setCurrentPrompt])
 
   // Load editing prompt if available
   useEffect(() => {
@@ -118,12 +118,12 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
       if (promptRevId) {
         try {
           setIsLoading(true);
-          const prompt = await docRouterOrgApi.getPrompt({ promptRevId });
+          const prompt = await docRouterTeamApi.getPrompt({ promptRevId });
           setCurrentPromptId(prompt.prompt_id);
           setCurrentPromptFull(prompt);
           setViewingVersion(prompt.prompt_version);
           // Check if this is the latest version
-          const versionsResponse = await docRouterOrgApi.listPromptVersions({ promptId: prompt.prompt_id });
+          const versionsResponse = await docRouterTeamApi.listPromptVersions({ promptId: prompt.prompt_id });
           const latestVersion = versionsResponse.prompts.sort(
             (a: Prompt, b: Prompt) => b.prompt_version - a.prompt_version,
           )[0];
@@ -163,7 +163,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
     };
     loadPrompt();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [promptRevId, organizationId]);
+  }, [promptRevId, teamId]);
 
   // Initialize schema details when form is loaded with a schema
   useEffect(() => {
@@ -178,7 +178,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
           )[0];
           
           try {
-            const schema = await docRouterOrgApi.getSchema({ 
+            const schema = await docRouterTeamApi.getSchema({ 
               schemaRevId: schemaDoc.schema_revid 
             });
             setSelectedSchemaDetails(schema);
@@ -195,7 +195,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
     };
     
     initSchema();
-  }, [schemas, currentPrompt.schema_id, docRouterOrgApi]);
+  }, [schemas, currentPrompt.schema_id, docRouterTeamApi]);
 
   const savePrompt = async () => {
     try {
@@ -224,10 +224,10 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
 
       if (currentPromptId) {
         // Update existing prompt
-        await docRouterOrgApi.updatePrompt({ promptId: currentPromptId, prompt: promptToSave });
+        await docRouterTeamApi.updatePrompt({ promptId: currentPromptId, prompt: promptToSave });
       } else {
         // Create new prompt
-        await docRouterOrgApi.createPrompt({ prompt: promptToSave });
+        await docRouterTeamApi.createPrompt({ prompt: promptToSave });
       }
 
       // Clear the form
@@ -254,7 +254,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
       setIncludeOcrText(true);
       setIncludePdf(true);
 
-      router.push(`/orgs/${organizationId}/prompts`);
+      router.push(`/teams/${teamId}/prompts`);
       
     } catch (error) {
       toastActionError('Failed to save prompt', error);
@@ -265,12 +265,12 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
 
   const loadSchemas = useCallback(async () => {
     try {
-      const response = await docRouterOrgApi.listSchemas({ limit: 100 });
+      const response = await docRouterTeamApi.listSchemas({ limit: 100 });
       setSchemas(response.schemas);
     } catch (error) {
       toastActionError('Failed to load schemas', error);
     }
-  }, [docRouterOrgApi]);
+  }, [docRouterTeamApi]);
 
   const loadLLMModels = useCallback(async () => {
     try {
@@ -286,7 +286,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
 
   const loadKnowledgeBases = useCallback(async () => {
     try {
-      const response = await docRouterOrgApi.listKnowledgeBases({ limit: 100 });
+      const response = await docRouterTeamApi.listKnowledgeBases({ limit: 100 });
       // Only show active knowledge bases
       const activeKBs = response.knowledge_bases.filter(
         (kb: KnowledgeBase) => kb.status === 'active',
@@ -295,7 +295,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
     } catch (error) {
       toastActionError('Failed to load knowledge bases', error);
     }
-  }, [docRouterOrgApi]);
+  }, [docRouterTeamApi]);
 
   useEffect(() => {
     loadSchemas();
@@ -358,17 +358,17 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
           {currentPromptFull && currentPromptId && (
             <>
               <PromptVersionSelector
-                organizationId={organizationId}
+                teamId={teamId}
                 promptId={currentPromptId}
                 currentVersion={currentPromptFull.prompt_version}
                 onVersionSelect={async (promptRevId, version) => {
                   try {
                     setIsLoading(true);
-                    const prompt = await docRouterOrgApi.getPrompt({ promptRevId });
+                    const prompt = await docRouterTeamApi.getPrompt({ promptRevId });
                     setCurrentPromptFull(prompt);
                     setViewingVersion(version);
                     // Check if this is the latest version
-                    const versionsResponse = await docRouterOrgApi.listPromptVersions({ promptId: currentPromptId });
+                    const versionsResponse = await docRouterTeamApi.listPromptVersions({ promptId: currentPromptId });
                     const latestVersion = versionsResponse.prompts.sort(
                       (a: Prompt, b: Prompt) => b.prompt_version - a.prompt_version,
                     )[0];
@@ -397,7 +397,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                       await handleSchemaSelect(prompt.schema_id);
                     }
                     // Update URL to reflect the selected version
-                    router.push(`/orgs/${organizationId}/prompts/${promptRevId}`);
+                    router.push(`/teams/${teamId}/prompts/${promptRevId}`);
                   } catch (error) {
                     toastActionError('Failed to load prompt version', error);
                   } finally {
@@ -447,11 +447,11 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                   if (!currentPromptId) return;
                   try {
                     setIsLoading(true);
-                    const versionsResponse = await docRouterOrgApi.listPromptVersions({ promptId: currentPromptId });
+                    const versionsResponse = await docRouterTeamApi.listPromptVersions({ promptId: currentPromptId });
                     const latestVersion = versionsResponse.prompts.sort(
                       (a: Prompt, b: Prompt) => b.prompt_version - a.prompt_version,
                     )[0];
-                    const prompt = await docRouterOrgApi.getPrompt({ promptRevId: latestVersion.prompt_revid });
+                    const prompt = await docRouterTeamApi.getPrompt({ promptRevId: latestVersion.prompt_revid });
                     setCurrentPromptFull(prompt);
                     setViewingVersion(prompt.prompt_version);
                     setIsReadOnly(false);
@@ -478,7 +478,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                     if (prompt.schema_id) {
                       await handleSchemaSelect(prompt.schema_id);
                     }
-                    router.push(`/orgs/${organizationId}/prompts/${latestVersion.prompt_revid}`);
+                    router.push(`/teams/${teamId}/prompts/${latestVersion.prompt_revid}`);
                   } catch (error) {
                     toastActionError('Failed to load latest version', error);
                   } finally {
@@ -575,7 +575,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                   Model
                 </label>
                 <select
-                  value={promptModel(currentPrompt.model) || orgLlm.defaultModel || ''}
+                  value={promptModel(currentPrompt.model) || teamLlm.defaultModel || ''}
                   onChange={(e) => setCurrentPrompt(prev => ({ ...prev, model: e.target.value }))}
                   disabled={isLoading || isReadOnly}
                   className="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
@@ -592,10 +592,10 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
                     </option>
                   ))}
                 </select>
-                {currentPrompt.model && !isPromptModelUsable(currentPrompt.model, orgLlm.enabledModels) ? (
+                {currentPrompt.model && !isPromptModelUsable(currentPrompt.model, teamLlm.enabledModels) ? (
                   <p className="mt-1 text-xs text-amber-700" data-testid="prompt-model-not-enabled">
                     {currentPrompt.model} is not enabled; runs use the default model
-                    {orgLlm.defaultModel ? ` (${orgLlm.defaultModel})` : ''}. Choose another model to change it.
+                    {teamLlm.defaultModel ? ` (${teamLlm.defaultModel})` : ''}. Choose another model to change it.
                   </p>
                 ) : null}
               </div>
@@ -722,7 +722,7 @@ const PromptCreate: React.FC<{ organizationId: string, promptRevId?: string }> =
         <PromptVersionCompareModal
           isOpen={isCompareModalOpen}
           onClose={() => setIsCompareModalOpen(false)}
-          organizationId={organizationId}
+          teamId={teamId}
           promptId={currentPromptId}
           currentPrompt={currentPromptFull}
           onCompare={(leftPrompt, rightPrompt) => {

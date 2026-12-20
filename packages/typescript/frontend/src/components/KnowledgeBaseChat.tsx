@@ -2,7 +2,7 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { DocRouterOrgApi, DocRouterAccountApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, DocRouterAccountApi, getApiErrorMsg } from '@/utils/api';
 import { KBChatRequest, LLMMessage, KBChatStreamChunk, KBChatStreamError, Tag } from '@docrouter/sdk';
 import { toast } from 'sonner';
 import ThreadDropdown from '@/components/agent/ThreadDropdown';
@@ -13,7 +13,7 @@ import remarkGfm from 'remark-gfm';
 import { isColorLight } from '@/utils/colors';
 
 interface KnowledgeBaseChatProps {
-  organizationId: string;
+  teamId: string;
   kbId: string;
 }
 
@@ -80,8 +80,8 @@ function mapApiThreadMessagesToUi(raw: Array<Record<string, unknown>>): Message[
   return out;
 }
 
-const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, kbId }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ teamId, kbId }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
   
   const [messages, setMessages] = useState<Message[]>([]);
@@ -135,7 +135,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
     const loadFilterData = async () => {
       try {
         // Load tags
-        const tagsResponse = await docRouterOrgApi.listTags({ limit: 100 });
+        const tagsResponse = await docRouterTeamApi.listTags({ limit: 100 });
         setAvailableTags(tagsResponse.tags);
       } catch (error) {
         console.error('Error loading tags:', error);
@@ -144,19 +144,19 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
       
     };
     loadFilterData();
-  }, [docRouterOrgApi, kbId]);
+  }, [docRouterTeamApi, kbId]);
 
   const loadThreads = useCallback(async () => {
     setThreadsLoading(true);
     try {
-      const list = await docRouterOrgApi.listKbChatThreads(kbId);
+      const list = await docRouterTeamApi.listKbChatThreads(kbId);
       setThreads(Array.isArray(list) ? list : []);
     } catch {
       setThreads([]);
     } finally {
       setThreadsLoading(false);
     }
-  }, [docRouterOrgApi, kbId]);
+  }, [docRouterTeamApi, kbId]);
 
   useEffect(() => {
     void loadThreads();
@@ -167,7 +167,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
       setThreadsLoading(true);
       setError(null);
       try {
-        const data = await docRouterOrgApi.getKbChatThread(kbId, id);
+        const data = await docRouterTeamApi.getKbChatThread(kbId, id);
         setThreadId(data.id);
         setMessages(mapApiThreadMessagesToUi(data.messages));
       } catch (err) {
@@ -178,7 +178,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
         setThreadsLoading(false);
       }
     },
-    [docRouterOrgApi, kbId]
+    [docRouterTeamApi, kbId]
   );
 
   const buildMetadataFilter = useCallback((): Record<string, unknown> | undefined => {
@@ -226,7 +226,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
     try {
       let effectiveThreadId = threadId;
       if (!effectiveThreadId) {
-        const created = await docRouterOrgApi.createKbChatThread(kbId);
+        const created = await docRouterTeamApi.createKbChatThread(kbId);
         effectiveThreadId = created.thread_id;
         setThreadId(created.thread_id);
         setThreads((prev) => [
@@ -267,7 +267,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
       const toolCalls: ToolCallInfo[] = [];
       let streamHadError = false;
 
-      await docRouterOrgApi.runKBChatStream(
+      await docRouterTeamApi.runKBChatStream(
         kbId,
         request,
         (chunk: KBChatStreamChunk | KBChatStreamError) => {
@@ -378,7 +378,7 @@ const KnowledgeBaseChat: React.FC<KnowledgeBaseChatProps> = ({ organizationId, k
 
   const handleDeleteThread = async (id: string) => {
     try {
-      await docRouterOrgApi.deleteKbChatThread(kbId, id);
+      await docRouterTeamApi.deleteKbChatThread(kbId, id);
       setThreads((prev) => prev.filter((t) => t.id !== id));
       if (threadId === id) {
         handleNewChat();

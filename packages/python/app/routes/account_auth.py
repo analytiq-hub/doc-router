@@ -238,7 +238,7 @@ class AuthCapabilities(BaseModel):
     registration_enabled: bool
     google: bool
     github: bool
-    #: DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans).
+    #: DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only teams, no credits or plans).
     deployment_mode: str = "default"
     #: AWS Marketplace only: the bootstrap admin still has its initial password (the EC2 instance
     #: ID), so the sign-in page explains how to sign in the first time.

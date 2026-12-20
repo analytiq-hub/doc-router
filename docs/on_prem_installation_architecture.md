@@ -211,7 +211,7 @@ On the **user**, add `sts:AssumeRole` for the role ARN and `bedrock:InvokeModel`
 | Service             | Required?                            | Used for                                                                    |
 | ------------------- | ------------------------------------ | --------------------------------------------------------------------------- |
 | **Amazon S3**       | Yes (for default OCR pipeline)       | Document binaries, Textract temp uploads, exports                           |
-| **Amazon Textract** | Yes (unless org OCR mode is changed) | Default OCR engine (`textract` mode)                                        |
+| **Amazon Textract** | Yes (unless team OCR mode is changed) | Default OCR engine (`textract` mode)                                        |
 | **Amazon SES**      | Optional                             | Outbound email when `SES_FROM_EMAIL` is set; sender must be verified in SES |
 | **Amazon Bedrock**  | Optional                             | Claude and embedding models via `bedrock` LLM provider                      |
 | **AWS STS**         | Yes (with role pattern)              | `AssumeRole` from user to role                                              |
@@ -435,7 +435,7 @@ Use this ordered checklist for a typical on-prem deployment.
 ### LLM
 
 - [ ] Add API keys via `.env` or **LLM Manager** (OpenAI, Mistral, etc.)
-- [ ] Enable chosen models per organization prompts and flows
+- [ ] Enable chosen models per team prompts and flows
 - [ ] (Optional) Enable Bedrock provider after AWS + model access
 - [ ] (Optional) Complete GCP Vertex setup and enable `vertex_ai/gemini-2.5-flash`
 

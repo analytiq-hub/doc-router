@@ -26,11 +26,11 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/lib/useDebounced'
 import { shortName } from '@/lib/shortName'
-import { useInvalidateOrgLists, useOrgSchemas } from '@/api/orgQueries'
-import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api'
+import { useInvalidateTeamLists, useTeamSchemas } from '@/api/teamQueries'
+import { DocRouterAccountApi, DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 
 const jsonStringifyForQuery = (value: unknown): string =>
   JSON.stringify(value, (_key, v) => (v instanceof Date ? v.toISOString() : v))
@@ -75,19 +75,19 @@ function jsonSchemaToFields(responseFormat: SchemaResponseFormat): SchemaField[]
 type SchemaRow = Schema & { created_by?: string }
 
 function SchemaNameDialog({
-  organizationId,
+  teamId,
   originalName,
   isCloning,
   onClose,
   onSubmit,
 }: {
-  organizationId: string
+  teamId: string
   originalName: string
   isCloning: boolean
   onClose: () => void
   onSubmit: (name: string) => Promise<void>
 }) {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [name, setName] = useState(originalName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,10 +98,10 @@ function SchemaNameDialog({
   }, [originalName])
 
   useEffect(() => {
-    void docRouterOrgApi.listSchemas({ limit: 100 }).then((res) => {
+    void docRouterTeamApi.listSchemas({ limit: 100 }).then((res) => {
       setExistingNames(res.schemas.map((s) => s.name.toLowerCase()))
     })
-  }, [docRouterOrgApi])
+  }, [docRouterTeamApi])
 
   const save = async () => {
     const trimmed = name.trim()
@@ -190,9 +190,9 @@ function SchemaPropertiesPanel({ schema, onClose }: { schema: SchemaRow; onClose
   )
 }
 
-const SchemaList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+const SchemaList: React.FC<{ teamId: string }> = ({ teamId }) => {
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'created_at', sort: 'desc' }])
@@ -202,14 +202,14 @@ const SchemaList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
   const nameSearch = useDebounced(search.trim())
   const activeFilters = filters.filter(isActiveFilter)
   const sortForApi = sortModel.filter((s) => s.field !== 'fields' && s.field !== 'actions')
-  const schemasQuery = useOrgSchemas(organizationId, {
+  const schemasQuery = useTeamSchemas(teamId, {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
     nameSearch: nameSearch || undefined,
     sort: sortForApi.length ? jsonStringifyForQuery(sortForApi) : undefined,
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   })
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const invalidate = useInvalidateTeamLists(teamId)
 
   const [viewing, setViewing] = useState<SchemaRow | null>(null)
   const [nameEdit, setNameEdit] = useState<{ schema: Schema; cloning: boolean } | null>(null)
@@ -217,16 +217,16 @@ const SchemaList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>(null)
 
-  const editPath = (schema: Schema) => `/orgs/${organizationId}/schemas/${schema.schema_revid}`
+  const editPath = (schema: Schema) => `/teams/${teamId}/schemas/${schema.schema_revid}`
 
   const handleNameSubmit = async (newName: string) => {
     if (!nameEdit) return
     const { schema, cloning } = nameEdit
     const schemaConfig = { name: newName, response_format: schema.response_format }
     if (cloning) {
-      await docRouterOrgApi.createSchema(schemaConfig)
+      await docRouterTeamApi.createSchema(schemaConfig)
     } else {
-      await docRouterOrgApi.updateSchema({ schemaId: schema.schema_id, schema: schemaConfig })
+      await docRouterTeamApi.updateSchema({ schemaId: schema.schema_id, schema: schemaConfig })
     }
     await invalidate.schemas()
   }
@@ -254,7 +254,7 @@ const SchemaList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await docRouterOrgApi.deleteSchema({ schemaId: deleting.schema_id })
+      await docRouterTeamApi.deleteSchema({ schemaId: deleting.schema_id })
       toast.success('Schema deleted')
       setDeleting(null)
       void invalidate.schemas()
@@ -412,7 +412,7 @@ const SchemaList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
       {viewing ? <SchemaPropertiesPanel schema={viewing} onClose={() => setViewing(null)} /> : null}
       {nameEdit ? (
         <SchemaNameDialog
-          organizationId={organizationId}
+          teamId={teamId}
           originalName={nameEdit.cloning ? `${nameEdit.schema.name} (Copy)` : nameEdit.schema.name}
           isCloning={nameEdit.cloning}
           onClose={() => setNameEdit(null)}

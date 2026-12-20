@@ -13,7 +13,7 @@ import analytiq_data as ad
 from analytiq_data.flows.agent_loop.dispatch import execute_tool_call
 from analytiq_data.flows.agent_loop.types import NormalizedToolCall
 from analytiq_data.flows.tool_wiring import WiredTool
-from tests.conftest_utils import TEST_ORG_ID, TEST_USER_ID
+from tests.conftest_utils import TEST_TEAM_ID, TEST_USER_ID
 
 
 def _std_node(id_: str, ntype: str, x: int = 0, parameters: dict | None = None) -> dict:
@@ -66,7 +66,7 @@ async def _seed_callable_flow(
     await db.flows.insert_one(
         {
             "_id": flow_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": "Callable sub-flow",
             "active": active,
             "active_flow_revid": str(rev_id) if active else None,
@@ -122,7 +122,7 @@ def _register_nodes() -> None:
 def parent_ctx(test_db) -> ad.flows.ExecutionContext:
     aclient = ad.common.get_analytiq_client()
     return ad.flows.ExecutionContext(
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         execution_id=str(ObjectId()),
         flow_id=str(ObjectId()),
         flow_revid=str(ObjectId()),

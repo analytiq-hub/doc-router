@@ -21,7 +21,7 @@ async def test_get_prompt_content_no_kb_id_returns_raw_content(test_db, mock_aut
             "content": "Hello extraction",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "x",
+            "team_id": "x",
         }
     )
     out = await ad.common.get_prompt_content(analytiq_client, str(rev_id))
@@ -36,7 +36,7 @@ async def test_get_prompt_content_with_kb_id_returns_raw_content_only(test_db, m
     await db.knowledge_bases.insert_one(
         {
             "_id": kb_oid,
-            "organization_id": "org1",
+            "team_id": "team1",
             "name": "KB",
             "system_prompt": "You are an invoice expert.",
         }
@@ -48,7 +48,7 @@ async def test_get_prompt_content_with_kb_id_returns_raw_content_only(test_db, m
             "content": "Extract line items.",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "org1",
+            "team_id": "team1",
             "kb_id": str(kb_oid),
         }
     )
@@ -64,7 +64,7 @@ async def test_get_prompt_kb_system_prompt_returns_kb_text(test_db, mock_auth):
     await db.knowledge_bases.insert_one(
         {
             "_id": kb_oid,
-            "organization_id": "org1",
+            "team_id": "team1",
             "name": "KB",
             "system_prompt": "You are an invoice expert.",
         }
@@ -76,7 +76,7 @@ async def test_get_prompt_kb_system_prompt_returns_kb_text(test_db, mock_auth):
             "content": "Extract line items.",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "org1",
+            "team_id": "team1",
             "kb_id": str(kb_oid),
         }
     )
@@ -95,7 +95,7 @@ async def test_get_prompt_kb_system_prompt_no_kb_id_returns_empty(test_db, mock_
             "content": "Hello extraction",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "x",
+            "team_id": "x",
         }
     )
     out = await ad.common.get_prompt_kb_system_prompt(analytiq_client, str(rev_id))
@@ -121,7 +121,7 @@ async def test_get_prompt_kb_system_prompt_kb_not_found_returns_empty(test_db, m
             "content": "Only this",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "org1",
+            "team_id": "team1",
             "kb_id": missing_kb_id,
         }
     )
@@ -137,7 +137,7 @@ async def test_get_prompt_kb_system_prompt_empty_system_prompt_returns_empty(tes
     await db.knowledge_bases.insert_one(
         {
             "_id": kb_oid,
-            "organization_id": "org1",
+            "team_id": "team1",
             "name": "KB",
             "system_prompt": "   ",
         }
@@ -149,7 +149,7 @@ async def test_get_prompt_kb_system_prompt_empty_system_prompt_returns_empty(tes
             "content": "Body only",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "org1",
+            "team_id": "team1",
             "kb_id": str(kb_oid),
         }
     )
@@ -165,7 +165,7 @@ async def test_get_prompt_kb_system_prompt_missing_system_prompt_field_returns_e
     await db.knowledge_bases.insert_one(
         {
             "_id": kb_oid,
-            "organization_id": "org1",
+            "team_id": "team1",
             "name": "KB",
         }
     )
@@ -176,7 +176,7 @@ async def test_get_prompt_kb_system_prompt_missing_system_prompt_field_returns_e
             "content": "Legacy kb doc",
             "prompt_id": str(ObjectId()),
             "prompt_version": 1,
-            "organization_id": "org1",
+            "team_id": "team1",
             "kb_id": str(kb_oid),
         }
     )

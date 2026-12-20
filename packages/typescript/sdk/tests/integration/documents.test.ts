@@ -1,19 +1,19 @@
-import { DocRouterOrg } from '../../src';
+import { DocRouterTeam } from '../../src';
 import { getTestDatabase, getBaseUrl, createTestFixtures } from '../setup/jest-setup';
 
 describe('Documents Integration Tests', () => {
-  let testFixtures: { org_id: string; admin: { id: string; token: string; account_token: string }; member: { id: string; token: string; account_token: string }; outsider: { id: string; token: string; account_token: string } };
-  let client: DocRouterOrg;
+  let testFixtures: { team_id: string; admin: { id: string; token: string; account_token: string }; member: { id: string; token: string; account_token: string }; outsider: { id: string; token: string; account_token: string } };
+  let client: DocRouterTeam;
 
   beforeEach(async () => {
     const testDb = getTestDatabase();
     const baseUrl = getBaseUrl();
     testFixtures = await createTestFixtures(testDb, baseUrl);
 
-    client = new DocRouterOrg({
+    client = new DocRouterTeam({
       baseURL: baseUrl,
-      orgToken: testFixtures.member.token,
-      organizationId: testFixtures.org_id
+      teamToken: testFixtures.member.token,
+      teamId: testFixtures.team_id
     });
   });
 

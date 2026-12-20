@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowChatStreamEvent, FlowNode, RevisionSnapshotPayload } from '@docrouter/sdk';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { Send } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -37,7 +37,7 @@ function newMessageId(): string {
 }
 
 const FlowEditorChatPanel: React.FC<{
-  organizationId: string;
+  teamId: string;
   flowId: string;
   flowRevid?: string | null;
   chatTriggerNode: FlowNode;
@@ -47,7 +47,7 @@ const FlowEditorChatPanel: React.FC<{
   /** When false, hide streamed tool-call details in the chat transcript. */
   showToolTrace?: boolean;
 }> = ({
-  organizationId,
+  teamId,
   flowId,
   flowRevid,
   chatTriggerNode,
@@ -56,7 +56,7 @@ const FlowEditorChatPanel: React.FC<{
   onExecutionId,
   showToolTrace = true,
 }) => {
-  const api = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const api = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const params = chatTriggerNode.parameters ?? {};
   const responseMode = String(params.response_mode ?? 'streaming');
   const isStreamingMode = responseMode === 'streaming';

@@ -28,14 +28,14 @@ describe('Users Integration Tests', () => {
       expect(response.skip).toBeDefined();
     });
 
-    test('should list users with organization filter', async () => {
+    test('should list users with team filter', async () => {
       const client = new DocRouterAccount({
         baseURL: getBaseUrl(),
         accountToken: testFixtures.admin.account_token
       });
 
       const response = await client.listUsers({
-        organization_id: testFixtures.org_id
+        team_id: testFixtures.team_id
       });
       
       expect(response).toBeDefined();

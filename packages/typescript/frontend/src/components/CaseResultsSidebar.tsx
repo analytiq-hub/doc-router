@@ -18,7 +18,7 @@ import {
   JsonValue,
   Prompt,
 } from '@docrouter/sdk';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { toast } from 'sonner';
 import DraggablePanel from '@/components/DraggablePanel';
 import LlmResultTree from '@/components/extraction/LlmResultTree';
@@ -26,7 +26,7 @@ import { formatLocalDate } from '@/utils/date';
 import { Button } from '@/components/ui/button';
 
 type Props = {
-  organizationId: string;
+  teamId: string;
   caseId: string;
   caseTagIds: string[];
 };
@@ -61,8 +61,8 @@ function caseResultsToLlmResponse(
   };
 }
 
-const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagIds }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const CaseResultsSidebar: React.FC<Props> = ({ teamId, caseId, caseTagIds }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [matchingPrompts, setMatchingPrompts] = useState<Prompt[]>([]);
   const [loadingPromptsList, setLoadingPromptsList] = useState(true);
   const [expandedPromptRevId, setExpandedPromptRevId] = useState('');
@@ -91,7 +91,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
         const pageSize = 100;
         const all: Prompt[] = [];
         for (let skip = 0; ; skip += pageSize) {
-          const res = await docRouterOrgApi.listPrompts({ skip, limit: pageSize });
+          const res = await docRouterTeamApi.listPrompts({ skip, limit: pageSize });
           all.push(...res.prompts);
           if (res.prompts.length < pageSize) break;
         }
@@ -102,7 +102,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
         setLoadingPromptsList(false);
       }
     })();
-  }, [docRouterOrgApi, caseTagIds]);
+  }, [docRouterTeamApi, caseTagIds]);
 
   // Returns true when a result is available. When ``afterRunId`` is given (a run id, or null if no run
   // existed yet), only a run different from it counts, so a re-run is not mistaken for its stale predecessor.
@@ -111,7 +111,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
       const revId = prompt.prompt_revid;
       setLoadingPrompts((prev) => new Set(prev).add(revId));
       try {
-        const data = await docRouterOrgApi.getCaseLlmResults({
+        const data = await docRouterTeamApi.getCaseLlmResults({
           caseId,
           promptId: prompt.prompt_id,
         });
@@ -147,7 +147,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
         });
       }
     },
-    [caseId, docRouterOrgApi]
+    [caseId, docRouterTeamApi]
   );
 
   const handlePromptToggle = async (prompt: Prompt) => {
@@ -166,9 +166,9 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
     const revId = prompt.prompt_revid;
     setRunningPrompts((prev) => new Set(prev).add(revId));
     try {
-      const before = await docRouterOrgApi.getCaseLlmResults({ caseId, promptId: prompt.prompt_id });
+      const before = await docRouterTeamApi.getCaseLlmResults({ caseId, promptId: prompt.prompt_id });
       const baselineRunId = before.case_run?.run_id ?? null;
-      await docRouterOrgApi.startCaseLlmRun({ caseId, promptId: prompt.prompt_id });
+      await docRouterTeamApi.startCaseLlmRun({ caseId, promptId: prompt.prompt_id });
       toast.success('Case prompt run queued');
       for (let i = 0; i < 20; i++) {
         await new Promise((r) => setTimeout(r, 2000));
@@ -396,7 +396,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
                   <label className="mb-1 block text-sm font-semibold text-gray-700">Prompt</label>
                   <div className="break-words rounded border bg-gray-50 p-2 text-sm">
                     <Link
-                      to={`/orgs/${organizationId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`}
+                      to={`/teams/${teamId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`}
                       className="font-mono text-primary-600 hover:underline"
                     >
                       {runInfoResult.prompt_revid}
@@ -423,7 +423,7 @@ const CaseResultsSidebar: React.FC<Props> = ({ organizationId, caseId, caseTagId
                       {runInfoResult.run.document_ids.map((docId) => (
                         <li key={docId}>
                           <Link
-                            to={`/orgs/${organizationId}/docs/${docId}`}
+                            to={`/teams/${teamId}/docs/${docId}`}
                             className="text-primary-600 hover:underline font-mono text-xs"
                           >
                             {docId}

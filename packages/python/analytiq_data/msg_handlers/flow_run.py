@@ -216,7 +216,7 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
     flow_id = payload["flow_id"]
     flow_revid_payload = payload.get("flow_revid") or ""
     exec_id = payload["execution_id"]
-    org_id = payload["organization_id"]
+    team_id = payload["team_id"]
     trigger = payload.get("trigger") or {"type": "manual"}
 
     db = ad.common.get_async_db(analytiq_client)
@@ -349,7 +349,7 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
 
     lineage_revid = str(exec_doc.get("flow_revid") or flow_revid_payload or "")
 
-    flow_log_level = await ad.flows.fetch_org_flow_log_level(db, org_id)
+    flow_log_level = await ad.flows.fetch_team_flow_log_level(db, team_id)
 
     completed_raw = exec_doc.get("completed_nodes") or []
     completed_nodes = frozenset(str(x) for x in completed_raw if x)
@@ -357,7 +357,7 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
     resumed_from = str(resumed_from_raw).strip() if resumed_from_raw else None
 
     context = ad.flows.ExecutionContext(
-        organization_id=org_id,
+        team_id=team_id,
         execution_id=exec_id,
         flow_id=flow_id,
         flow_revid=lineage_revid,

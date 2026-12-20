@@ -41,7 +41,7 @@ What already works:
 |-------|------|
 | `record_spu_usage` → `payments_usage_records` | Single write path |
 | `GET …/payments/usage/range` | Day × `operation` aggregates |
-| `SubscriptionSPUUsageChart` | Org UI over that API |
+| `SubscriptionSPUUsageChart` | Team UI over that API |
 
 **Do not** add `usage_events`, daily rollup jobs, or a second chart stack unless
 Phase 1–2 prove insufficient.
@@ -123,7 +123,7 @@ the same API:
 
 ```python
 await record_spu_usage(
-    org_id,
+    team_id,
     spus=0,                          # no credit impact
     operation="flow_step",
     pages=None,

@@ -470,7 +470,7 @@ async def _read_input_binary(
             )
         raise RuntimeError("Google Drive binary upload requires analytiq_client on the execution context")
     blob = await ad.flows.get_binary_stream(
-        ref, context.analytiq_client, organization_id=context.organization_id
+        ref, context.analytiq_client, team_id=context.team_id
     )
     return (
         blob,

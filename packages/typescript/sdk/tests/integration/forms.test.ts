@@ -1,19 +1,19 @@
-import { DocRouterOrg } from '../../src';
+import { DocRouterTeam } from '../../src';
 import { getTestDatabase, getBaseUrl, createTestFixtures } from '../setup/jest-setup';
 
 describe('Forms Integration Tests', () => {
   let testFixtures: any;
-  let client: DocRouterOrg;
+  let client: DocRouterTeam;
 
   beforeEach(async () => {
     const testDb = getTestDatabase();
     const baseUrl = getBaseUrl();
     testFixtures = await createTestFixtures(testDb, baseUrl);
 
-    client = new DocRouterOrg({
+    client = new DocRouterTeam({
       baseURL: baseUrl,
-      orgToken: testFixtures.member.token,
-      organizationId: testFixtures.org_id
+      teamToken: testFixtures.member.token,
+      teamId: testFixtures.team_id
     });
   });
 
@@ -167,7 +167,7 @@ describe('Forms Integration Tests', () => {
         submission_data: { testField: 'test value' }
       });
       expect(submission).toBeDefined();
-      expect(submission.organization_id).toBeDefined();
+      expect(submission.team_id).toBeDefined();
       expect(submission.form_revid).toBe(form.form_revid);
 
       // Get form submission
@@ -176,7 +176,7 @@ describe('Forms Integration Tests', () => {
         formRevId: form.form_revid
       });
       expect(retrievedSubmission).toBeDefined();
-      expect(retrievedSubmission?.organization_id).toBeDefined();
+      expect(retrievedSubmission?.team_id).toBeDefined();
 
       // Delete form submission
       await client.deleteFormSubmission({

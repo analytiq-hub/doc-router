@@ -34,7 +34,7 @@ describe('flowTargetFlow', () => {
   });
 
   it('builds editor paths and subtitles', () => {
-    expect(flowEditorPath('org1', 'flow-1')).toBe('/orgs/org1/flows/flow-1');
+    expect(flowEditorPath('team1', 'flow-1')).toBe('/teams/team1/flows/flow-1');
     expect(targetFlowSubtitle('flow-1', { 'flow-1': 'Send email' })).toBe('Flow: Send email');
     expect(targetFlowSubtitle('flow-2', {})).toBe('Flow: flow-2');
   });

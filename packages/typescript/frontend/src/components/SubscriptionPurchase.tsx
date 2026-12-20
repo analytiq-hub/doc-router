@@ -9,7 +9,7 @@ import { isSysAdmin } from '@/utils/roles';
 import { CreditConfig } from '@/types/index';
 
 interface SubscriptionPurchaseProps {
-  organizationId: string;
+  teamId: string;
   currentPlan?: string | null;
   subscriptionStatus?: string | null;
   refreshKey?: number;
@@ -18,7 +18,7 @@ interface SubscriptionPurchaseProps {
 }
 
 const SubscriptionPurchase: React.FC<SubscriptionPurchaseProps> = ({ 
-  organizationId, 
+  teamId, 
   currentPlan, 
   subscriptionStatus,
   refreshKey,
@@ -40,7 +40,7 @@ const SubscriptionPurchase: React.FC<SubscriptionPurchaseProps> = ({
     const fetchData = async () => {
       try {
         setLoading(true);
-        const configResponse = await docRouterAccountApi.getCreditConfig(organizationId);
+        const configResponse = await docRouterAccountApi.getCreditConfig(teamId);
         setCreditConfig(configResponse);
       } catch (error) {
         console.error('Error fetching credits data:', error);
@@ -50,11 +50,11 @@ const SubscriptionPurchase: React.FC<SubscriptionPurchaseProps> = ({
     };
 
     fetchData();
-  }, [organizationId, refreshKey, docRouterAccountApi]);
+  }, [teamId, refreshKey, docRouterAccountApi]);
 
   const canPurchaseCredits = () => {
     if (!currentPlan) return true; // No subscription, can purchase
-    const allowedPlans = ['individual', 'team'];
+    const allowedPlans = ['individual', 'business'];
     return allowedPlans.includes(currentPlan) || 
            ['no_subscription', 'canceled', 'incomplete_expired'].includes(subscriptionStatus || '');
   };
@@ -72,7 +72,7 @@ const SubscriptionPurchase: React.FC<SubscriptionPurchaseProps> = ({
     setPurchaseLoading(true);
     try {
       const currentUrl = window.location.href;
-      const response = await docRouterAccountApi.purchaseCredits(organizationId, { 
+      const response = await docRouterAccountApi.purchaseCredits(teamId, { 
         credits: purchaseAmount,
         success_url: currentUrl, 
         cancel_url: currentUrl 
@@ -99,7 +99,7 @@ const SubscriptionPurchase: React.FC<SubscriptionPurchaseProps> = ({
 
     setAdminLoading(true);
     try {
-      await docRouterAccountApi.addCredits(organizationId, adminAmount);
+      await docRouterAccountApi.addCredits(teamId, adminAmount);
       toast.success(`Added ${adminAmount} credits successfully!`);
       setAdminAmount(100); // Reset to default
       // Trigger refresh of credits display

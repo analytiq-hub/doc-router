@@ -28,7 +28,7 @@ def kb_vector_search_index_definition(embedding_dimensions: int) -> dict:
                     "numDimensions": embedding_dimensions,
                     "similarity": "cosine",
                 },
-                {"type": "filter", "path": "organization_id"},
+                {"type": "filter", "path": "team_id"},
                 {"type": "filter", "path": "metadata_snapshot.tag_ids"},
                 {"type": "filter", "path": "metadata_snapshot.upload_date"},
             ]
@@ -53,7 +53,7 @@ def kb_lexical_search_index_definition() -> dict:
                     "chunk_text": {"type": "string"},
                     "heading_path": {"type": "string"},
                     # token (not string) so Atlas Search ``equals`` / ``in`` match exactly
-                    "organization_id": {"type": "token"},
+                    "team_id": {"type": "token"},
                     "metadata_snapshot": {
                         "type": "document",
                         "fields": {

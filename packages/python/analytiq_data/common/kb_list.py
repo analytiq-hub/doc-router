@@ -28,9 +28,9 @@ _TAG_ID_FIELDS = {"tag_ids"}
 _NULL_ONLY_EMPTY_FIELDS = {"last_reconciled_at"}
 
 
-async def list_knowledge_base_docs_for_org(
+async def list_knowledge_base_docs_for_team(
     db: Any,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int,
     limit: int,
@@ -38,13 +38,13 @@ async def list_knowledge_base_docs_for_org(
     sort_model: list | None,
     filter_model: dict | None,
 ) -> tuple[list[dict[str, Any]], int]:
-    query: dict[str, Any] = {"organization_id": organization_id}
+    query: dict[str, Any] = {"team_id": team_id}
     if name_search:
         query["name"] = {"$regex": name_search, "$options": "i"}
 
     grid_match = await build_filter_match(
         filter_model, _FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields=_DATETIME_FIELDS,
         tag_id_fields=_TAG_ID_FIELDS,
         null_only_empty_fields=_NULL_ONLY_EMPTY_FIELDS,

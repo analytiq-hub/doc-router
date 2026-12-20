@@ -2,7 +2,7 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi, DocRouterAccountApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, DocRouterAccountApi, getApiErrorMsg } from '@/utils/api';
 import {
   KnowledgeBaseConfig,
   KnowledgeBaseUpdate,
@@ -15,7 +15,7 @@ import {
 import { useRouter } from '@/utils/appRouter';
 import { toast } from 'sonner';
 import InfoTooltip from '@/components/InfoTooltip';
-import { useOrgAllTags } from '@/api/orgQueries';
+import { useTeamAllTags } from '@/api/teamQueries';
 import { TagCheckboxList } from '@/components/TagCheckboxList';
 
 const CHUNKER_TYPES: ChunkerType[] = ['token', 'word', 'sentence', 'recursive'];
@@ -31,8 +31,8 @@ const DEFAULT_COALESCE_NEIGHBORS = 1;
 const MIN_CHUNK_SIZE = 50;
 const MAX_CHUNK_SIZE = 2000;
 const MAX_COALESCE_NEIGHBORS = 5;
-const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> = ({ organizationId, kbId }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const KnowledgeBaseCreate: React.FC<{ teamId: string; kbId?: string }> = ({ teamId, kbId }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
@@ -50,7 +50,7 @@ const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> =
     reconcile_interval_seconds: undefined,
     min_vector_score: undefined,
   });
-  const { data: availableTags = [] } = useOrgAllTags(organizationId);
+  const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [availableEmbeddingModels, setAvailableEmbeddingModels] = useState<LLMEmbeddingModel[]>([]);
   const [isEditing, setIsEditing] = useState(false);
 
@@ -74,7 +74,7 @@ const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> =
       if (kbId) {
         setIsLoading(true);
         try {
-          const kb = await docRouterOrgApi.getKnowledgeBase({ kbId });
+          const kb = await docRouterTeamApi.getKnowledgeBase({ kbId });
           const loadedPreset = (kb.chunking_preset as ChunkingPreset | undefined) ?? DEFAULT_CHUNKING_PRESET;
           setCurrentKB({
             name: kb.name,
@@ -104,7 +104,7 @@ const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> =
       }
     }
     loadKB();
-  }, [kbId, docRouterOrgApi]);
+  }, [kbId, docRouterTeamApi]);
 
   const handleTagChange = (tagIds: string[]) => {
     setCurrentKB({
@@ -153,15 +153,15 @@ const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> =
           chunk_size: currentKB.chunk_size,
           chunk_overlap: currentKB.chunk_overlap,
         };
-        await docRouterOrgApi.updateKnowledgeBase({
+        await docRouterTeamApi.updateKnowledgeBase({
           kbId,
           update,
         });
       } else {
-        await docRouterOrgApi.createKnowledgeBase({ kb: currentKB });
+        await docRouterTeamApi.createKnowledgeBase({ kb: currentKB });
       }
 
-      router.push(`/orgs/${organizationId}/knowledge-bases`);
+      router.push(`/teams/${teamId}/knowledge-bases`);
     } catch (error) {
       toastActionError('Failed to save knowledge base', error);
     } finally {
@@ -634,7 +634,7 @@ const KnowledgeBaseCreate: React.FC<{ organizationId: string; kbId?: string }> =
           <div className="flex flex-col sm:flex-row gap-2 justify-end pt-4 border-t">
             <button
               type="button"
-              onClick={() => router.push(`/orgs/${organizationId}/knowledge-bases`)}
+              onClick={() => router.push(`/teams/${teamId}/knowledge-bases`)}
               className="w-full sm:w-auto px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50"
               disabled={isLoading}
             >

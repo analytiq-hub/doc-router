@@ -46,7 +46,7 @@ class DocRouterLlmRunNode:
                 "type": "string",
                 "title": "Prompt",
                 "description": "Prompt to run.",
-                "x-ui-widget": "org_prompt_picker",
+                "x-ui-widget": "team_prompt_picker",
             },
         },
         "required": ["prompt_id"],
@@ -99,7 +99,7 @@ class DocRouterLlmRunNode:
 
             llm_result = await flow_services.run_flow_llm_run(
                 context.analytiq_client,
-                context.organization_id,
+                context.team_id,
                 prompt_id=prompt_id,
                 item_json=dict(it.json),
                 ocr_pages=ocr_pages,

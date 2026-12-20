@@ -10,17 +10,17 @@ class CasesAPI:
     def __init__(self, client):
         self.client = client
 
-    def create(self, organization_id: str, body: Dict[str, Any]) -> CaseOut:
+    def create(self, team_id: str, body: Dict[str, Any]) -> CaseOut:
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/cases",
+            f"/v0/teams/{team_id}/cases",
             json=body,
         )
         return CaseOut(**data)
 
     def list(
         self,
-        organization_id: str,
+        team_id: str,
         skip: int = 0,
         limit: int = 50,
         case_id_search: Optional[str] = None,
@@ -49,72 +49,72 @@ class CasesAPI:
             params["filters"] = filters if isinstance(filters, str) else json.dumps(filters)
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/cases",
+            f"/v0/teams/{team_id}/cases",
             params=params,
         )
         return ListCasesResponse(**data)
 
-    def get(self, organization_id: str, case_id: str) -> CaseOut:
+    def get(self, team_id: str, case_id: str) -> CaseOut:
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/cases/{case_id}",
+            f"/v0/teams/{team_id}/cases/{case_id}",
         )
         return CaseOut(**data)
 
-    def update(self, organization_id: str, case_id: str, body: Dict[str, Any]) -> CaseOut:
+    def update(self, team_id: str, case_id: str, body: Dict[str, Any]) -> CaseOut:
         data = self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/cases/{case_id}",
+            f"/v0/teams/{team_id}/cases/{case_id}",
             json=body,
         )
         return CaseOut(**data)
 
     def delete(
-        self, organization_id: str, case_id: str, *, cascade: bool = False
+        self, team_id: str, case_id: str, *, cascade: bool = False
     ) -> Dict[str, str]:
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/cases/{case_id}",
+            f"/v0/teams/{team_id}/cases/{case_id}",
             params={"cascade": cascade},
         )
 
     def assign_documents(
         self,
-        organization_id: str,
+        team_id: str,
         case_id: str,
         document_ids: List[str],
     ) -> Dict[str, Any]:
         return self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/cases/{case_id}/documents",
+            f"/v0/teams/{team_id}/cases/{case_id}/documents",
             json={"document_ids": document_ids},
         )
 
     def remove_document(
-        self, organization_id: str, case_id: str, document_id: str
+        self, team_id: str, case_id: str, document_id: str
     ) -> Dict[str, str]:
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/cases/{case_id}/documents/{document_id}",
+            f"/v0/teams/{team_id}/cases/{case_id}/documents/{document_id}",
         )
 
     def start_llm_run(
-        self, organization_id: str, case_id: str, prompt_id: str
+        self, team_id: str, case_id: str, prompt_id: str
     ) -> CaseLlmRunStartResponse:
         """Queue a case-scoped LLM run (HTTP 202)."""
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/cases/{case_id}/runs",
+            f"/v0/teams/{team_id}/cases/{case_id}/runs",
             json={"prompt_id": prompt_id},
         )
         return CaseLlmRunStartResponse(**data)
 
     def get_llm_results(
-        self, organization_id: str, case_id: str, prompt_id: str
+        self, team_id: str, case_id: str, prompt_id: str
     ) -> CaseLlmResultsResponse:
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/cases/{case_id}/results",
+            f"/v0/teams/{team_id}/cases/{case_id}/results",
             params={"prompt_id": prompt_id},
         )
         return CaseLlmResultsResponse(**data)

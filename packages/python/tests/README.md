@@ -22,7 +22,7 @@ Common test utilities are centralized in `conftest_utils.py`, including:
 
 The test database is automatically:
 - Created before each test
-- Populated with minimal test data (organization, user)
+- Populated with minimal test data (team, user)
 - Cleaned up after each test
 
 ## Running Tests
@@ -65,7 +65,7 @@ import os
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -97,7 +97,7 @@ async def test_access_tokens(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             json=token_data,
             headers=get_auth_headers()
         )
@@ -113,7 +113,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 2: List access tokens to verify it was created
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             headers=get_auth_headers()
         )
         
@@ -129,7 +129,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 3: Delete the access token
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens/{token_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens/{token_id}",
             headers=get_auth_headers()
         )
         
@@ -137,7 +137,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 4: List access tokens again to verify it was deleted
         list_after_delete_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             headers=get_auth_headers()
         )
         

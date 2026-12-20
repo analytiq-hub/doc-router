@@ -30,7 +30,7 @@ import analytiq_data as ad
 
 from tests.conftest_utils import (
     TEST_USER_ID,
-    TEST_ORG_ID,
+    TEST_TEAM_ID,
     TEST_USER
 )
 from tests.mongo_test_support import (
@@ -108,7 +108,7 @@ async def session_test_db(mongo_test_client, worker_db_name):
     return mongo_test_client[worker_db_name]
 
 
-async def _seed_default_org_and_user(db) -> None:
+async def _seed_default_team_and_user(db) -> None:
     await db.users.insert_one({
         "_id": ObjectId(TEST_USER_ID),
         "email": "test@example.com",
@@ -118,18 +118,18 @@ async def _seed_default_org_and_user(db) -> None:
         "has_password": True,
         "created_at": datetime.now(UTC),
     })
-    await db.organizations.insert_one({
-        "_id": ObjectId(TEST_ORG_ID),
-        "name": "Test Organization",
+    await db.teams.insert_one({
+        "_id": ObjectId(TEST_TEAM_ID),
+        "name": "Test Team",
         "members": [{
             "user_id": TEST_USER_ID,
             "permission_group_ids": ["admin"],
         }],
-        "type": "team",
+        "type": "business",
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC),
     })
-    await sync_payments_customer(db, TEST_ORG_ID)
+    await sync_payments_customer(db, TEST_TEAM_ID)
 
 
 @pytest_asyncio.fixture
@@ -152,7 +152,7 @@ async def test_db(session_test_db, worker_db_name, request):
         await clear_all_documents(db)
 
     await init_payments(db)
-    await _seed_default_org_and_user(db)
+    await _seed_default_team_and_user(db)
 
     if not is_index_reconcile_test(request.node):
         await ensure_runtime_indexes_for_new_collections(db, worker_db_name)
@@ -167,10 +167,10 @@ def _session_token(user_id: str, email: str) -> str:
 
 
 @pytest_asyncio.fixture
-async def org_and_users(test_db):
+async def team_and_users(test_db):
     """
-    Create an organization, an admin, a member, and a non-member user, and generate tokens for each.
-    Returns a dict with user/org info and tokens.
+    Create a team, an admin, a member, and a non-member user, and generate tokens for each.
+    Returns a dict with user/team info and tokens.
     """
     from app.main import app
     import secrets
@@ -183,57 +183,57 @@ async def org_and_users(test_db):
     await test_db.users.insert_many([
         {
             "_id": ObjectId(admin_id),
-            "email": "org-admin@example.com",
-            "name": "Org Admin",
+            "email": "team-admin@example.com",
+            "name": "Team Admin",
             "email_verified": True,
             "has_password": True,
             "created_at": datetime.now(UTC)
         },
         {
             "_id": ObjectId(member_id),
-            "email": "org-member@example.com",
-            "name": "Org Member",
+            "email": "team-member@example.com",
+            "name": "Team Member",
             "email_verified": True,
             "has_password": True,
             "created_at": datetime.now(UTC)
         },
         {
             "_id": ObjectId(outsider_id),
-            "email": "org-outsider@example.com",
-            "name": "Not In Org",
+            "email": "team-outsider@example.com",
+            "name": "Not In Team",
             "email_verified": True,
             "has_password": True,
             "created_at": datetime.now(UTC)
         }
     ])
 
-    # Create org with admin and member
-    org_id = str(ObjectId())
-    await test_db.organizations.insert_one({
-        "_id": ObjectId(org_id),
-        "name": "Test Org For Auth",
+    # Create team with admin and member
+    team_id = str(ObjectId())
+    await test_db.teams.insert_one({
+        "_id": ObjectId(team_id),
+        "name": "Test Team For Auth",
         "members": [
             {"user_id": admin_id, "permission_group_ids": ["admin"]},
             {"user_id": member_id, "permission_group_ids": ["builder"]},
         ],
-        "type": "team",
+        "type": "business",
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC)
     })
 
-    await sync_payments_customer(test_db, org_id)
+    await sync_payments_customer(test_db, team_id)
 
     # Helper to create a token for a user
-    async def create_token(user_id, org_id, name):
-        if org_id is None:
+    async def create_token(user_id, team_id, name):
+        if team_id is None:
             # Account-level token
             token = f"acc_{secrets.token_urlsafe(32)}"
         else:
-            # Organization-level token
-            token = f"org_{secrets.token_urlsafe(32)}"
+            # Team-level token
+            token = f"doc_team_{secrets.token_urlsafe(32)}"
         token_doc = {
             "user_id": user_id,
-            "organization_id": org_id,
+            "team_id": team_id,
             "name": name,
             "token": ad.crypto.encrypt_secret(token),
             "fingerprint": ad.crypto.fingerprint_secret(token),
@@ -243,10 +243,10 @@ async def org_and_users(test_db):
         await test_db.access_tokens.insert_one(token_doc)
         return token
 
-    # Create org-level tokens (backward compatibility - existing tests use these)
-    admin_token = await create_token(admin_id, org_id, "admin-token")
-    member_token = await create_token(member_id, org_id, "member-token")
-    outsider_token = await create_token(outsider_id, org_id, "outsider-token")
+    # Create team-level tokens (backward compatibility - existing tests use these)
+    admin_token = await create_token(admin_id, team_id, "admin-token")
+    member_token = await create_token(member_id, team_id, "member-token")
+    outsider_token = await create_token(outsider_id, team_id, "outsider-token")
     
     # Create account-level tokens (for /v0/account/* endpoints)
     admin_account_token = await create_token(admin_id, None, "admin-account-token")
@@ -254,15 +254,15 @@ async def org_and_users(test_db):
     outsider_account_token = await create_token(outsider_id, None, "outsider-account-token")
 
     return {
-        "org_id": org_id,
+        "team_id": team_id,
         # account_token: account-level tokens work for sysadmins only (none of these users is one);
         # session_token: a browser-session JWT, how non-sysadmins call account APIs.
         "admin": {"id": admin_id, "token": admin_token, "account_token": admin_account_token,
-                  "session_token": _session_token(admin_id, "org-admin@example.com")},
+                  "session_token": _session_token(admin_id, "team-admin@example.com")},
         "member": {"id": member_id, "token": member_token, "account_token": member_account_token,
-                   "session_token": _session_token(member_id, "org-member@example.com")},
+                   "session_token": _session_token(member_id, "team-member@example.com")},
         "outsider": {"id": outsider_id, "token": outsider_token, "account_token": outsider_account_token,
-                     "session_token": _session_token(outsider_id, "org-outsider@example.com")}
+                     "session_token": _session_token(outsider_id, "team-outsider@example.com")}
     }
 
 @pytest.fixture

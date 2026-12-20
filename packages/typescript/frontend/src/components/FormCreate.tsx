@@ -2,14 +2,14 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Form } from '@docrouter/sdk';
 
 // Type alias for form creation/update (without id and timestamps)
 type FormConfig = Omit<Form, 'form_revid' | 'form_id' | 'form_version' | 'created_at' | 'created_by'>;
 import { getApiErrorMsg } from '@/utils/api';
 import { TagCheckboxList } from '@/components/TagCheckboxList';
-import { useOrgAllTags } from '@/api/orgQueries';
+import { useTeamAllTags } from '@/api/teamQueries';
 import { toast } from 'sonner';
 import { useRouter } from '@/utils/appRouter';
 import dynamic from '@/utils/dynamicImport';
@@ -35,9 +35,9 @@ import FormVersionSelector from './FormVersionSelector';
 import FormVersionCompareModal from './FormVersionCompareModal';
 import FormDiffView from './FormDiffView';
 
-const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ organizationId, formId }) => {
+const FormCreate: React.FC<{ teamId: string, formId?: string }> = ({ teamId, formId }) => {
   const router = useRouter();
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [currentFormId, setCurrentFormId] = useState<string | null>(null);
   const [currentFormFull, setCurrentFormFull] = useState<Form | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
@@ -51,7 +51,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
     tag_ids: [] // Initialize with empty array
   });
   const [isLoading, setIsLoading] = useState(false);
-  const { data: availableTags = [] } = useOrgAllTags(organizationId);
+  const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'builder' | 'mapper' | 'json'>('builder');
   const [jsonForm, setJsonForm] = useState('');
@@ -65,12 +65,12 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
       if (formId) {
         try {
           setIsLoading(true);
-          const form = await docRouterOrgApi.getForm({ formRevId: formId });
+          const form = await docRouterTeamApi.getForm({ formRevId: formId });
           setCurrentFormId(form.form_id);
           setCurrentFormFull(form);
           setViewingVersion(form.form_version);
           // Check if this is the latest version
-          const versionsResponse = await docRouterOrgApi.listFormVersions({ formId: form.form_id });
+          const versionsResponse = await docRouterTeamApi.listFormVersions({ formId: form.form_id });
           const latestVersion = versionsResponse.forms.sort((a, b) => b.form_version - a.form_version)[0];
           setIsReadOnly(form.form_version !== latestVersion.form_version);
           setCurrentForm({
@@ -90,7 +90,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
       }
     };
     loadForm();
-  }, [formId, docRouterOrgApi]);
+  }, [formId, docRouterTeamApi]);
 
   // Update jsonForm when currentForm changes
   useEffect(() => {
@@ -135,13 +135,13 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
 
       if (currentFormId) {
         // Update existing form
-        await docRouterOrgApi.updateForm({
+        await docRouterTeamApi.updateForm({
           formId: currentFormId, 
           form: formToSave
         });
       } else {
         // Create new form
-        await docRouterOrgApi.createForm(formToSave);
+        await docRouterTeamApi.createForm(formToSave);
       }
 
       // Clear the form
@@ -156,7 +156,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
       setCurrentFormId(null);
       setSelectedTagIds([]);
 
-      router.push(`/orgs/${organizationId}/forms`);
+      router.push(`/teams/${teamId}/forms`);
       
     } catch (error) {
       toastActionError('Failed to save form', error);
@@ -175,17 +175,17 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
           {currentFormFull && currentFormId && (
             <>
               <FormVersionSelector
-                organizationId={organizationId}
+                teamId={teamId}
                 formId={currentFormId}
                 currentVersion={currentFormFull.form_version}
                 onVersionSelect={async (formRevId, version) => {
                   try {
                     setIsLoading(true);
-                    const form = await docRouterOrgApi.getForm({ formRevId });
+                    const form = await docRouterTeamApi.getForm({ formRevId });
                     setCurrentFormFull(form);
                     setViewingVersion(version);
                     // Check if this is the latest version
-                    const versionsResponse = await docRouterOrgApi.listFormVersions({ formId: currentFormId });
+                    const versionsResponse = await docRouterTeamApi.listFormVersions({ formId: currentFormId });
                     const latestVersion = versionsResponse.forms.sort((a, b) => b.form_version - a.form_version)[0];
                     setIsReadOnly(version !== latestVersion.form_version);
                     setCurrentForm({
@@ -198,7 +198,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
                     });
                     setSelectedTagIds(form.tag_ids || []);
                     // Update URL to reflect the selected version
-                    router.push(`/orgs/${organizationId}/forms/${formRevId}`);
+                    router.push(`/teams/${teamId}/forms/${formRevId}`);
                   } catch (error) {
                     toastActionError('Failed to load form version', error);
                   } finally {
@@ -244,9 +244,9 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
                   if (!currentFormId) return;
                   try {
                     setIsLoading(true);
-                    const versionsResponse = await docRouterOrgApi.listFormVersions({ formId: currentFormId });
+                    const versionsResponse = await docRouterTeamApi.listFormVersions({ formId: currentFormId });
                     const latestVersion = versionsResponse.forms.sort((a, b) => b.form_version - a.form_version)[0];
-                    const form = await docRouterOrgApi.getForm({ formRevId: latestVersion.form_revid });
+                    const form = await docRouterTeamApi.getForm({ formRevId: latestVersion.form_revid });
                     setCurrentFormFull(form);
                     setViewingVersion(form.form_version);
                     setIsReadOnly(false);
@@ -259,7 +259,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
                       tag_ids: form.tag_ids || []
                     });
                     setSelectedTagIds(form.tag_ids || []);
-                    router.push(`/orgs/${organizationId}/forms/${latestVersion.form_revid}`);
+                    router.push(`/teams/${teamId}/forms/${latestVersion.form_revid}`);
                   } catch (error) {
                     toastActionError('Failed to load latest version', error);
                   } finally {
@@ -387,7 +387,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
             ) : activeTab === 'mapper' ? (
               // Form Mapper Tab
               <FormioMapper
-                organizationId={organizationId}
+                teamId={teamId}
                 selectedTagIds={selectedTagIds}
                 formComponents={currentForm.response_format.json_formio as FormComponent[] || []}
                 fieldMappings={currentForm.response_format.json_formio_mapping || {}}
@@ -450,7 +450,7 @@ const FormCreate: React.FC<{ organizationId: string, formId?: string }> = ({ org
         <FormVersionCompareModal
           isOpen={isCompareModalOpen}
           onClose={() => setIsCompareModalOpen(false)}
-          organizationId={organizationId}
+          teamId={teamId}
           formId={currentFormId}
           currentForm={currentFormFull}
           onCompare={(leftForm, rightForm) => {

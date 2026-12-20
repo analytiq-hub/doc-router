@@ -18,8 +18,8 @@ Implementation plan for an **AI Agent** flow node modeled on [n8n's AI Agent](ht
 | AI Agent root node | `flows.agent` |
 | `ai_tool` connection | `flows.tool` port type |
 | Code Tool sub-node | `flows.tool_code` |
-| Knowledge Base Tool sub-node | `flows.kb_tool` (RAG search against an org knowledge base) |
-| Workflow Tool sub-node | `flows.flow_tool` (org-scoped flat flow picker) |
+| Knowledge Base Tool sub-node | `flows.kb_tool` (RAG search against a team knowledge base) |
+| Workflow Tool sub-node | `flows.flow_tool` (team-scoped flat flow picker) |
 | Tool test / direct dispatch | `flows.tool_executor` (n8n `PartialExecutionToolExecutor` semantics, **persisted** on canvas) |
 | Execute step on tool node | `rewire_graph_for_tool_test()` + **`ToolTestArgsModal`** (Path B — shipped) |
 | Chat Trigger | `flows.trigger.chat` (Phase F) |
@@ -50,7 +50,7 @@ Implementation plan for an **AI Agent** flow node modeled on [n8n's AI Agent](ht
 - Output parser sub-node (structured output via agent `response_schema` parameter instead).
 - Human-in-the-loop approval UI mid-flow-run — flow loop runs to completion (see §7.6.3).
 - Refactoring, extracting, or unifying with `agent/agent_loop.py` — the two loops evolve independently.
-- **Flow subfolders / folder tree** — organization scoping is sufficient for v1; flows are listed and picked within the current org only (no nested folder hierarchy).
+- **Flow subfolders / folder tree** — team scoping is sufficient for v1; flows are listed and picked within the current team only (no nested folder hierarchy).
 
 ---
 
@@ -61,7 +61,7 @@ Implementation plan for an **AI Agent** flow node modeled on [n8n's AI Agent](ht
 | Flow connection types | `main`, `docrouter.ocr` only | `main`, `docrouter.ocr`, **`flows.tool`** |
 | Agentic loop | Document Agent (`agent_loop.py`) — chat UI, not a flow node | **`analytiq_data/flows/agent_loop/`** + **`flows.agent`** node; document agent unchanged |
 | Code node | `flows.code` — transforms items; not an LLM tool | `flows.code` + **`flows.tool_code`** (`def run(params, context)`) |
-| Flow list | Flat table; no `callable_as_tool` filter | Flat table; **`callable_as_tool`** metadata on `FlowHeader`; org-scoped **`GET /flows?callable_as_tool=true`** for pickers |
+| Flow list | Flat table; no `callable_as_tool` filter | Flat table; **`callable_as_tool`** metadata on `FlowHeader`; team-scoped **`GET /flows?callable_as_tool=true`** for pickers |
 | Composite / sub-workflow | Manifest stub only | **`flows.flow_tool`** + **`flows.trigger.tool`** / **`flows.respond_to_tool`** sub-execution runtime |
 | Chat entry | — | **`flows.trigger.chat`** + **`POST …/flows/{id}/chat`** (production) + **`POST …/chat/test`** (editor snapshot); **`FlowEditorChatPanel`** |
 | Manual chat test (Execute flow) | — | Chat Trigger **`initial_messages`** fallback when `chatInput` empty on manual runs |
@@ -109,7 +109,7 @@ Phases **B** and **C** are **complete**. **E** and **F** have landed core UX; **
 |-------|--------|---------|-----------|
 | **B — Tool port + Tool Code + Tool Executor** | **Done** | `flows.tool` SDK/engine/canvas; `tool_provider` / `tool_consumer` flags; `tool_wiring.py`; `flows.tool_code`, `flows.tool_executor`; `dispatch.execute_tool_call()`; Path B `rewire_graph_for_tool_test()` + **execute-step UI**; **`ai` palette section** | — |
 | **C — Agent loop + Agent + KB Tool** | **Done** | `flows/agent_loop/` (`loop.py`, `dispatch.py`, `billing.py`, `stream.py`); `flows.agent`, `flows.kb_tool`; `test_flow_agent_loop.py`, `test_flows_tool_graph.py`; **`llm_model_picker`** + **`knowledge_base_picker`** widgets via SDK | Dedicated tests: `test_flows_agent_node.py`, `test_flows_kb_tool.py`, `test_flows_tool_executor.py` (planned in §15) |
-| **D — Flow Tool** | Partial | `callable_as_tool` on `FlowHeader`; `flows.flow_tool`, `flows.trigger.tool`, `flows.respond_to_tool`; sub-flow stack + timeout in engine | **`flow_picker`** widget (flat org-scoped search); callable-flow validation on activate |
+| **D — Flow Tool** | Partial | `callable_as_tool` on `FlowHeader`; `flows.flow_tool`, `flows.trigger.tool`, `flows.respond_to_tool`; sub-flow stack + timeout in engine | **`flow_picker`** widget (flat team-scoped search); callable-flow validation on activate |
 | **E — Polish** | Partial | **Agent tool trace** in logs Trace tab (`agent_tool_calls` via `flowNodeIoPreview`, `flowNodeTracePanel`, `FlowLogsPanel`) | Pin data support for agent node; canvas badge polish for tool rounds |
 | **F — Chat Trigger + streaming** | Partial | `flows.trigger.chat`; `ExecutionContext.is_streaming` + `stream_sink`; streaming in `FlowAgentLoop`; `app/routes/flow_chat.py` (`/chat` + **`/chat/test`**); **`FlowEditorChatPanel.tsx`** (toolbar **Test chat**); SDK `runFlowChatTest` + `streamNdjson`; manual-run **`initial_messages`** → `chatInput` fallback; multi-turn stream fixes | **F.1:** embed widget, file uploads, session history / memory; KB streaming QA |
 
@@ -118,22 +118,22 @@ Phases **B** and **C** are **complete**. **E** and **F** have landed core UX; **
 | Widget / UI | Status | Notes |
 |-------------|--------|-------|
 | `flows.tool` handles + edge rules | Done | Amber `in-tool` bus handle; tool out on providers |
-| `llm_model_picker` | Done | `flowOrgApi.listLLMModels({ excludeEmbeddings: true })`; SDK `ListOrgLLMModelsParams` |
-| `knowledge_base_picker` | Done | `flowOrgApi.listKnowledgeBases`; active KBs only |
+| `llm_model_picker` | Done | `flowTeamApi.listLLMModels({ excludeEmbeddings: true })`; SDK `ListTeamLLMModelsParams` |
+| `knowledge_base_picker` | Done | `flowTeamApi.listKnowledgeBases`; active KBs only |
 | `tool_name_input` | Partial | Freetext placeholder; wired-tool dropdown deferred |
 | Agent / Tool Executor canvas layout | Done | Rectangular nodes; tool connector styling |
 | Chat Trigger test panel | **Done** | `FlowEditorChatPanel.tsx`; streams NDJSON; focuses logs on `meta.execution_id` |
 | Execution log agent tool trace | **Done** | Trace tab shows `agent_tool_calls` (args, preview, duration, success) |
-| Flow picker widget | Not started | Flat org-scoped list; `callable_as_tool` flows only |
+| Flow picker widget | Not started | Flat team-scoped list; `callable_as_tool` flows only |
 | Execute-step Path B modal | **Done** | `ToolTestArgsModal.tsx` (`z-[260]` above node config); args JSON + pin load + **Result** panel; **Run again** / **Close**; canvas + node modal **Execute step** on `tool_provider` |
 
-**Review fixes applied during implementation:** palette bucket init for `ai` section; org LLM models API `exclude_embeddings` param; SDK build required for frontend picker types; logs panel min expanded height; chat stream `end`/`meta` events + guaranteed stream close on execution finalize; `busy` cleared on `end` so multi-turn test chat works; Path B modal z-index above node config; tool test modal stays open with inline result.
+**Review fixes applied during implementation:** palette bucket init for `ai` section; team LLM models API `exclude_embeddings` param; SDK build required for frontend picker types; logs panel min expanded height; chat stream `end`/`meta` events + guaranteed stream close on execution finalize; `busy` cleared on `end` so multi-turn test chat works; Path B modal z-index above node config; tool test modal stays open with inline result.
 
 ### 2.3 Recommended next work
 
 Priority order to finish v1:
 
-1. **`flow_picker` widget** (Phase D) — searchable flat list of `callable_as_tool` flows in the current org.
+1. **`flow_picker` widget** (Phase D) — searchable flat list of `callable_as_tool` flows in the current team.
 2. **Callable-flow validation on activate** — reject activate when `callable_as_tool` flow lacks `flows.trigger.tool` + `flows.respond_to_tool`.
 3. **§15 test suites** — especially `test_flow_chat_trigger.py` (HTTP), `test_flows_kb_tool.py`, `test_flows_tool_executor.py`, `test_flow_agent_loop_streaming.py`.
 4. **Pin data for agent node** (Phase E remainder).
@@ -167,7 +167,7 @@ flowchart TB
     Downstream["Downstream main"]
   end
 
-  subgraph org["Organization flows"]
+  subgraph team["Team flows"]
     Callable["lookup-order.flow\ncallable_as_tool"]
   end
 
@@ -199,12 +199,12 @@ The **flow agent loop** (§7.6) is the runtime core; `FlowsAgentNode` is a thin 
 
 ## 4. Flow organization (out of scope for v1)
 
-**Decision:** Do **not** implement flow subfolders or a folder tree. **Organization** is the namespace — all flows, credentials, and KBs already belong to one org; that boundary is sufficient for v1.
+**Decision:** Do **not** implement flow subfolders or a folder tree. **Team** is the namespace — all flows, credentials, and KBs already belong to one team; that boundary is sufficient for v1.
 
 Implications:
 
-- **`FlowList`** stays a flat, paginated table scoped to the current org.
-- **`flow_picker`** (Flow Tool parameter widget) is a **flat, searchable list** of flows in the org where `callable_as_tool: true` — same pattern as n8n’s sub-workflow picker (project-wide search, no folder paths).
+- **`FlowList`** stays a flat, paginated table scoped to the current team.
+- **`flow_picker`** (Flow Tool parameter widget) is a **flat, searchable list** of flows in the team where `callable_as_tool: true` — same pattern as n8n’s sub-workflow picker (project-wide search, no folder paths).
 - No `flow_folders` collection, `folder_id` on flow headers, or folder CRUD in this plan.
 - If hierarchical grouping is needed later, treat it as a **separate v2** feature; it is not a prerequisite for Flow Tool or the agent node.
 
@@ -305,7 +305,7 @@ Ships in **Phase F** (after batch agent in Phase C). Reuses existing flow sync-e
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `response_mode` | `streaming` \| `last_node` | `streaming` | How the HTTP handler returns the agent reply (see §6.4) |
-| `authentication` | `none` \| `org_member` \| `api_key` | `org_member` | Who may POST chat messages |
+| `authentication` | `none` \| `team_member` \| `api_key` | `team_member` | Who may POST chat messages |
 | `title` | `string` | flow name | Chat panel / embed title |
 | `subtitle` | `string` | — | Optional subtitle |
 | `input_placeholder` | `string` | `Type your message…` | Input placeholder |
@@ -347,7 +347,7 @@ File uploads (when enabled): binaries on the item keyed by field name; `chatInpu
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `POST` | `/v0/orgs/{org_id}/flows/{flow_id}/chat` | Submit a chat message; run active revision from Chat Trigger |
+| `POST` | `/v0/teams/{team_id}/flows/{flow_id}/chat` | Submit a chat message; run active revision from Chat Trigger |
 | `GET` | same path | Phase F.1: serve embeddable chat page (optional) |
 
 **Request body (JSON):**
@@ -440,7 +440,7 @@ Trigger nodes do not execute in the DAG — the **HTTP route** validates auth, b
 | `prompt_text` | `string` | — | When `fixed`; supports `={{ ... }}` expressions |
 | `prompt_field` | `string` | `query` | JSON key on input item when `from_input` |
 | `system_message` | `string` | built-in | System instructions; expression-capable |
-| `model` | `string` | org default | LiteLLM model id (`x-ui-widget: llm_model_picker` — **shipped**; org enabled models minus embeddings via SDK) |
+| `model` | `string` | team default | LiteLLM model id (`x-ui-widget: llm_model_picker` — **shipped**; team enabled models minus embeddings via SDK) |
 | `temperature` | `number` | `0.2` | |
 | `max_tool_rounds` | `integer` | `10` | Cap tool loop (1–20) |
 | `mode` | `per_item` \| `all_items` | `per_item` | One agent run per item vs single run over batch |
@@ -554,7 +554,7 @@ class FlowAgentLoop:
         self,
         *,
         analytiq_client: Any,
-        organization_id: str,
+        team_id: str,
         execution_context: ExecutionContext,  # flow_id, execution_id, node_logs, etc.
         tool_registry: WiredToolRegistry,
     ): ...
@@ -594,7 +594,7 @@ trace    ← []
 while round < config.max_tool_rounds:
     round += 1
     try:
-        await billing.check_spu_limits(org, model)
+        await billing.check_spu_limits(team, model)
     except Exception as e:
         return FlowAgentResult(..., error=str(e))
 
@@ -705,7 +705,7 @@ def to_context_dict(self) -> dict:
 
 ```python
 {
-    "organization_id": ...,
+    "team_id": ...,
     "flow_id": ...,
     "execution_id": ...,
     "consumer_node_id": ...,
@@ -1053,7 +1053,7 @@ def run(params: dict, context: dict) -> dict:
 
 - Reuse **`flows.code` subprocess sandbox** (`code_runner/`) with a **tool entrypoint** (`tool_runner.py`) that calls `run(params, context)` once per tool invocation.
 - **Network / I/O (same as `flows.code` v1):** no arbitrary network or filesystem access. Subprocess with import denylist, no `socket`/`urllib`/`requests`, no `__import__` — see [flows.code plan](https://github.com/analytiq-hub/doc-router/blob/main/docs/flows_code_node_plan.md) §1 non-goals and §3 security. Tool Code is not a second sandbox policy.
-- `context` includes: `organization_id`, `flow_id`, `execution_id`, `nodes` (upstream main data snapshot from consumer’s input item — read-only), `trigger`.
+- `context` includes: `team_id`, `flow_id`, `execution_id`, `nodes` (upstream main data snapshot from consumer’s input item — read-only), `trigger`.
 - Return value must be JSON-serializable `dict`; engine `json.dumps` for LLM tool message content.
 - **`run()` signature:** validated in the **sandbox subprocess** on each dispatch (same as `flows.code` — AST / entrypoint check in `tool_runner.py`). First failed dispatch surfaces the error; not checked at flow save time in v1.
 - **No main input items** — the consumer passes arguments from parameters or the LLM.
@@ -1100,7 +1100,7 @@ Exposes **hybrid knowledge-base search** as an LLM tool wired through `flows.too
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `knowledge_base_id` | `string` | yes | `x-ui-widget: knowledge_base_picker` — org-scoped KB list; only `status: active` KBs |
+| `knowledge_base_id` | `string` | yes | `x-ui-widget: knowledge_base_picker` — team-scoped KB list; only `status: active` KBs |
 | `tool_name` | `string` | yes | LLM function name; **auto-derived from selected KB** (see below) |
 | `tool_description` | `string` | yes | Shown to the model; default includes KB display name |
 | `default_top_k` | `integer` | no | Default when the LLM omits `top_k` (default `5`, max `20`) |
@@ -1156,7 +1156,7 @@ Wire **multiple** `flows.kb_tool` nodes to one agent when the model should searc
 
 | Rule | Error if violated |
 |------|-------------------|
-| `knowledge_base_id` belongs to org | Run-time / save-time validation |
+| `knowledge_base_id` belongs to team | Run-time / save-time validation |
 | KB `status` is `active` | `"Knowledge base is not active"` at dispatch |
 | Duplicate `tool_name` on same consumer | Same as other tool providers; UI warns on save when auto-name collides |
 | Inactive or deleted KB at run time | Dispatch error returned to LLM as tool message |
@@ -1177,7 +1177,7 @@ search_results = await ad.kb.search.search_knowledge_base(
     analytiq_client=ctx.analytiq_client,
     kb_id=node_params["knowledge_base_id"],
     query=args["query"],
-    organization_id=ctx.organization_id,
+    team_id=ctx.team_id,
     top_k=top_k,
     metadata_filter=args.get("metadata_filter"),
     coalesce_neighbors=coalesce_neighbors,
@@ -1193,7 +1193,7 @@ search_results = await ad.kb.search.search_knowledge_base(
 
 | Condition | Tool message content |
 |-----------|----------------------|
-| KB not found / wrong org | `{"error": "Knowledge base not found"}` (JSON string) |
+| KB not found / wrong team | `{"error": "Knowledge base not found"}` (JSON string) |
 | KB not active | `{"error": "Knowledge base is not active"}` |
 | Index building | Friendly retry message (same as document RAG) |
 | SPU limit on embedding | Propagate quota message in tool error JSON |
@@ -1221,7 +1221,7 @@ At compile time, for each wired `flows.kb_tool` node:
 
 ## 11. `flows.flow_tool` — Flow as Tool node
 
-Invokes another flow's **active revision** as a single tool call (n8n Workflow Tool). Callable flows are selected from a **flat org-scoped picker** (see §4).
+Invokes another flow's **active revision** as a single tool call (n8n Workflow Tool). Callable flows are selected from a **flat team-scoped picker** (see §4).
 
 ### 11.1 Identity
 
@@ -1240,7 +1240,7 @@ Invokes another flow's **active revision** as a single tool call (n8n Workflow T
 |-----------|------|-------------|
 | `tool_name` | `string` | LLM function name (can default from target flow name) |
 | `tool_description` | `string` | Override; default from target flow description |
-| `target_flow_id` | `string` | `x-ui-widget: flow_picker` (searchable flat list; only `callable_as_tool` flows in the current org) |
+| `target_flow_id` | `string` | `x-ui-widget: flow_picker` (searchable flat list; only `callable_as_tool` flows in the current team) |
 | `parameters_schema` | `object` | Optional override; default from target flow's `tool_schema` |
 
 Sub-execution is **always synchronous** in v1 (`wait_for_completion` not exposed — parent dispatch blocks until sub-flow completes or times out).
@@ -1305,7 +1305,7 @@ Dedicated trigger for flows invoked via `flows.flow_tool`. Not used for Tool Cod
 
 Uses **`FLOW_SUBFLOW_MAX_DEPTH`** and **`FLOW_SUBFLOW_TIMEOUT_SECONDS`** from §7.6.10.
 
-- Engine spawns nested execution with `parent_execution_id`, `mode: sub_flow_tool`, same `organization_id`.
+- Engine spawns nested execution with `parent_execution_id`, `mode: sub_flow_tool`, same `team_id`.
 - Sub-flow timeout: `FLOW_SUBFLOW_TIMEOUT_SECONDS` (not inherited from parent item).
 - Recursion: if `len(flow_id_stack) >= FLOW_SUBFLOW_MAX_DEPTH` before spawn, fail dispatch with `"Sub-flow depth limit exceeded"`.
 - Cycle detection: same `flow_id` twice on stack → fail with `"Sub-flow cycle detected"`.
@@ -1436,14 +1436,14 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 | Agent rectangular layout | `FlowCanvasNode.tsx` (`renderShape: configurable`) | **Done** |
 | Tool Executor layout + tool name field | `FlowCanvasNode.tsx`, `flowNodeConfigFields.tsx` | **Partial** — `tool_name_input` freetext; dropdown picker deferred |
 | **`ai` palette section** | `flowPaletteGroups.ts`, `FlowNodePalette.tsx`; `palette_groups.py` | **Done** |
-| **`llm_model_picker` widget** | `flowNodeConfigFields.tsx` + SDK `DocRouterOrg.listLLMModels({ excludeEmbeddings })` | **Done** |
+| **`llm_model_picker` widget** | `flowNodeConfigFields.tsx` + SDK `DocRouterTeam.listLLMModels({ excludeEmbeddings })` | **Done** |
 | Agent config fields | `flowNodeConfigFields.tsx` | **Done** — generic schema renderer for agent manifest |
 | **`prompt_source: chat_trigger`** + `enable_streaming` | `flowNodeConfigFields.tsx` | **Partial** — fields render via manifest; no Chat-Trigger-specific UX |
 | Chat Trigger config + test panel | `FlowEditorChatPanel.tsx`, `trigger_chat.manifest.json` | **Done** — toolbar **Test chat**; `POST …/chat/test` with editor snapshot; NDJSON streaming |
 | Tool Code JSON schema editor | extend `flowNodeConfigFields` or reuse schema editor | **Done** — via existing code/schema widgets |
 | **`knowledge_base_picker` widget** | `flowNodeConfigFields.tsx` | **Done** |
 | KB Tool config fields | `flowNodeConfigFields.tsx` | **Done** |
-| Flow picker widget | `flow_picker` for Flow Tool + callable flows | **Not started** — flat org-scoped search; no folder tree |
+| Flow picker widget | `flow_picker` for Flow Tool + callable flows | **Not started** — flat team-scoped search; no folder tree |
 | Execution log tool trace | `FlowLogsPanel.tsx`, `flowNodeTracePanel.tsx` | **Done** — `agent_tool_calls` on Trace tab |
 | Execute-step rewire + test-args modal (Path B) | `ToolTestArgsModal.tsx`, `toolTestUtils.ts`, `FlowEditor.tsx`, `flow_run.py` | **Done** — inline result, pin load, `tool_test_request` API |
 
@@ -1455,10 +1455,10 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 |------|------------|
 | Tool Code arbitrary code | Same sandbox as `flows.code` (AST, import denylist, subprocess, timeout) |
 | Flow Tool recursion / bombs | `FLOW_SUBFLOW_MAX_DEPTH` (4), `FLOW_SUBFLOW_TIMEOUT_SECONDS` (120) — §7.6.10 |
-| Chat endpoint abuse | Same auth modes as webhook; rate limit per org (reuse existing gateway limits) |
-| Streaming connection exhaustion | Socket keepalive + proxy-friendly headers (n8n parity); org-level concurrent stream cap (configurable) |
-| Cross-tenant flow invoke | `target_flow_id` must belong to `organization_id` |
-| Cross-tenant KB search | `knowledge_base_id` must belong to `organization_id` |
+| Chat endpoint abuse | Same auth modes as webhook; rate limit per team (reuse existing gateway limits) |
+| Streaming connection exhaustion | Socket keepalive + proxy-friendly headers (n8n parity); team-level concurrent stream cap (configurable) |
+| Cross-tenant flow invoke | `target_flow_id` must belong to `team_id` |
+| Cross-tenant KB search | `knowledge_base_id` must belong to `team_id` |
 | Prompt injection via tools | Truncate to `LLM_TOOL_RESULT_MAX_CHARS` (4000) before LLM tool messages |
 | Writable tools | v1: Tool Code only; no document-agent write tools in flows |
 
@@ -1474,7 +1474,7 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 | `test_flows_tool_executor.py` | Path A: manual → executor → tool_code; args sources; schema validation | Not started |
 | `test_tool_execute_step_rewire.py` | Path B: execute-step on tool; rewire; unwired tool error; tool run_data | **Done** |
 | `test_flows_tool_code.py` | Sandbox timeout; bad `run()` signature at dispatch (subprocess) | Not started |
-| `test_flows_kb_tool.py` | KB dispatch: mock search; inactive KB; empty results; SPU on embedding; org scoping; **default tool_name slug + `_2` suffix when same KB wired twice** | Not started |
+| `test_flows_kb_tool.py` | KB dispatch: mock search; inactive KB; empty results; SPU on embedding; team scoping; **default tool_name slug + `_2` suffix when same KB wired twice** | Not started |
 | `test_flow_tool.py` | Sub-execution, recursion guard | Not started |
 | `test_trigger_chat.py` | `resolve_chat_input` + manual `initial_messages` fallback; node execute | **Partial** |
 | `test_flow_chat_trigger.py` | HTTP: `/chat`, `/chat/test`; auth; item shape; streaming headers; stream close / execution finalize | Not started |
@@ -1516,7 +1516,7 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 - [x] `callable_as_tool` flow metadata
 - [x] `flows.trigger.tool` (§11.4) + `flows.respond_to_tool` (§11.5)
 - [x] `flows.flow_tool` + sub-execution (§11.6)
-- [ ] Flat org-scoped **`flow_picker`** widget (search; `callable_as_tool` filter)
+- [ ] Flat team-scoped **`flow_picker`** widget (search; `callable_as_tool` filter)
 - [ ] Callable-flow validation on activate
 
 ### Phase E — Polish — **partial**
@@ -1544,7 +1544,7 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 
 | Topic | Decision |
 |-------|----------|
-| Flow subfolders | **Out of scope for v1** — org is the namespace; flat flow list + flat `flow_picker` |
+| Flow subfolders | **Out of scope for v1** — team is the namespace; flat flow list + flat `flow_picker` |
 | Tool bus handle | Single `in-tool`; multiple edges |
 | `tool_provider` fan-out | One output port; multiple consumer wires OK |
 | `max_rounds_reached` | On `FlowAgentResult` + output `json` |
@@ -1560,7 +1560,7 @@ Register route alongside existing webhook trigger infrastructure in `app/routes/
 | KB Tool default `tool_name` | `search_{kb_name_slug}`; numeric suffix on collision; no static `search_knowledge_base` |
 | Sub-flow limits | §7.6.10 constants |
 | Path B arguments | **Shipped** — `ToolTestArgsModal`; schema defaults; pin load; inline result |
-| `llm_model_picker` | **Shipped** — `flowNodeConfigFields.tsx` + SDK `DocRouterOrg.listLLMModels({ excludeEmbeddings: true })`; backend `exclude_embeddings` query on org models route |
+| `llm_model_picker` | **Shipped** — `flowNodeConfigFields.tsx` + SDK `DocRouterTeam.listLLMModels({ excludeEmbeddings: true })`; backend `exclude_embeddings` query on team models route |
 | `wait_for_completion` | Not in v1; always sync |
 | Run data trace | `node_logs` only |
 | Integration tests | Mock `FlowAgentLoop.run` at adapter |

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { toast } from 'sonner';
 import type { HighlightInfo } from '@/types/index';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { useDocRouterPdfDocument } from '@/hooks/useDocRouterPdfDocument';
 import { useDocRouterHighlightNavigation } from '@/hooks/useDocRouterHighlightNavigation';
 import { useDocRouterOcrBbox } from '@/hooks/useDocRouterOcrBbox';
@@ -16,7 +16,7 @@ import { toastActionError } from '@/utils/toastActionError';
 import { cn } from 'cn';
 
 export type DocRouterPdfViewerProps = {
-  organizationId: string;
+  teamId: string;
   id: string;
   highlightInfo?: HighlightInfo;
   initialShowBoundingBoxes?: boolean;
@@ -26,7 +26,7 @@ export type DocRouterPdfViewerProps = {
 };
 
 export default function DocRouterPdfViewer({
-  organizationId,
+  teamId,
   id,
   highlightInfo,
   initialShowBoundingBoxes = false,
@@ -34,9 +34,9 @@ export default function DocRouterPdfViewer({
   onViewerPageChange,
   onViewerFileNameChange,
 }: DocRouterPdfViewerProps) {
-  const api = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const api = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const { loading, fetchError, fileUrl, documentState, setDocumentState, fileName } = useDocRouterPdfDocument(
-    organizationId,
+    teamId,
     id,
   );
 
@@ -50,9 +50,9 @@ export default function DocRouterPdfViewer({
   );
 
   const { showBoundingBoxes, toggleBoundingBoxes, ocrBlocksForBoxes, resetOcrBlocksForBoxes } =
-    useDocRouterOcrBbox(organizationId, id, fileName, documentState, initialShowBoundingBoxes);
+    useDocRouterOcrBbox(teamId, id, fileName, documentState, initialShowBoundingBoxes);
 
-  const ocrOutput = useDocRouterOcrOutput(organizationId, id, fileName);
+  const ocrOutput = useDocRouterOcrOutput(teamId, id, fileName);
 
   const boxes = useDocRouterOverlays(highlightInfo, showBoundingBoxes, ocrBlocksForBoxes);
   const pageNavigation = useDocRouterHighlightNavigation(highlightInfo, currentPage);

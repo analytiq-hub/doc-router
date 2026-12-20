@@ -14,7 +14,7 @@ from analytiq_data.docrouter_flows.nodes.llm_node import DocRouterLlmRunNode
 
 def _ctx(*, analytiq_client: object | None = None) -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
@@ -63,7 +63,7 @@ async def test_execute_without_ocr_port() -> None:
 
     mock_run.assert_awaited_once_with(
         None,
-        "org1",
+        "team1",
         prompt_id="prompt1",
         item_json={"document_id": "doc1", "foo": "bar"},
         ocr_pages=None,
@@ -121,7 +121,7 @@ async def test_execute_pairs_ocr_by_meta_item_index_when_lane_is_compacted() -> 
     ]
     seen: dict[int, list[str] | None] = {}
 
-    async def _record(_client, _org, *, prompt_id, item_json, ocr_pages):
+    async def _record(_client, _team, *, prompt_id, item_json, ocr_pages):
         seen[int(item_json["i"])] = ocr_pages
         return {"ok": True}
 
@@ -231,13 +231,13 @@ async def test_run_flow_llm_run_builds_messages_and_records_spu(monkeypatch) -> 
         assert revid == prompt_revid
         return "Extract the answer."
 
-    async def fake_get_model(_client, revid: str, _org_id=None) -> str:
+    async def fake_get_model(_client, revid: str, _team_id=None) -> str:
         return "gpt-4o-mini"
 
     async def fake_get_key(_client, provider: str) -> str:
         return "test-key"
 
-    async def fake_check_spu(_org_id: str, _spus: int) -> None:
+    async def fake_check_spu(_team_id: str, _spus: int) -> None:
         return None
 
     async def fake_record_spu(*_args, **_kwargs) -> None:
@@ -265,7 +265,7 @@ async def test_run_flow_llm_run_builds_messages_and_records_spu(monkeypatch) -> 
     ) as mock_llm:
         result = await flow_services.run_flow_llm_run(
             mock_client,
-            "org1",
+            "team1",
             prompt_id="logical-prompt",
             item_json={"foo": "bar"},
             ocr_pages=["line 1", "line 2"],
@@ -308,7 +308,7 @@ async def test_run_flow_llm_run_retries_once_on_default_model(monkeypatch) -> No
     async def fake_model(*_args, **_kwargs):
         return "gpt-4o-mini"
 
-    async def fake_default(_org_id=None):
+    async def fake_default(_team_id=None):
         return "gpt-4o"
 
     monkeypatch.setattr(flow_services, "_resolve_latest_prompt_revision", fake_resolve)
@@ -327,7 +327,7 @@ async def test_run_flow_llm_run_retries_once_on_default_model(monkeypatch) -> No
         "analytiq_data.docrouter_flows.services.ad.llm.agent_completion",
         new=AsyncMock(side_effect=[gone, _FakeResponse()]),
     ) as mock_llm:
-        result = await flow_services.run_flow_llm_run(object(), "org1", prompt_id="p", item_json={})
+        result = await flow_services.run_flow_llm_run(object(), "team1", prompt_id="p", item_json={})
 
     assert result == {"answer": "ok"}
     assert [c.kwargs["model"] for c in mock_llm.await_args_list] == ["gpt-4o-mini", "gpt-4o"]

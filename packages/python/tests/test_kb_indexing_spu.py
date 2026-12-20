@@ -13,11 +13,11 @@ from bson import ObjectId
 
 from analytiq_data.kb.indexing import spus_for_kb_indexing_embedding_misses
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from .kb_test_helpers import (
     create_mock_embedding_response,
     insert_minimal_kb,
-    insert_org_tag,
+    insert_team_tag,
 )
 import analytiq_data as ad
 
@@ -52,7 +52,7 @@ async def test_kb_indexing_spu_recording(
     mock_check_spu_limits.return_value = True
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Tag")
     kb_id = await insert_minimal_kb(
         test_db, [tag_id], name="SPU KB", chunk_size=50, chunk_overlap=10
     )
@@ -62,7 +62,7 @@ async def test_kb_indexing_spu_recording(
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "spu_test.pdf",
             "tag_ids": [tag_id],
             "upload_date": datetime.now(UTC),
@@ -84,11 +84,11 @@ async def test_kb_indexing_spu_recording(
     assert mock_check_spu_limits.called
     assert mock_record_spu_usage.called
     check_call = mock_check_spu_limits.call_args
-    assert check_call[0][0] == TEST_ORG_ID
+    assert check_call[0][0] == TEST_TEAM_ID
     assert check_call[0][1] > 0
 
     record_call = mock_record_spu_usage.call_args
-    assert record_call[1]["org_id"] == TEST_ORG_ID
+    assert record_call[1]["team_id"] == TEST_TEAM_ID
     assert record_call[1]["spus"] > 0
     assert record_call[1]["llm_model"] == "text-embedding-3-small"
     assert record_call[1]["llm_provider"] == "openai"
@@ -118,17 +118,17 @@ async def test_kb_indexing_spu_insufficient_credits(
     from app.routes.payments import SPUCreditException
 
     mock_embedding.return_value = create_mock_embedding_response()
-    mock_check_spu_limits.side_effect = SPUCreditException(TEST_ORG_ID, 10, 5)
+    mock_check_spu_limits.side_effect = SPUCreditException(TEST_TEAM_ID, 10, 5)
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Credit Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Credit Tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="SPU Credit KB")
 
     document_id = str(ObjectId())
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "spu_credit_test.pdf",
             "tag_ids": [tag_id],
             "upload_date": datetime.now(UTC),
@@ -167,14 +167,14 @@ async def test_kb_indexing_spu_cache_hits_free(
     mock_check_spu_limits.return_value = True
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Cache Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Cache Tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="SPU Cache KB", chunk_size=100, chunk_overlap=20)
 
     document_id = str(ObjectId())
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "spu_cache_test.pdf",
             "tag_ids": [tag_id],
             "upload_date": datetime.now(UTC),
@@ -231,7 +231,7 @@ async def test_kb_search_spu_recording(
     mock_check_spu_limits.return_value = True
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Search Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Search Tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="SPU Search KB")
 
     analytiq_client = ad.common.get_analytiq_client()
@@ -242,18 +242,18 @@ async def test_kb_search_spu_recording(
         analytiq_client=analytiq_client,
         kb_id=kb_id,
         query="test query for SPU recording",
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
     )
 
     assert mock_check_spu_limits.called
     check_call = mock_check_spu_limits.call_args
-    assert check_call[0][0] == TEST_ORG_ID
+    assert check_call[0][0] == TEST_TEAM_ID
     assert check_call[0][1] == 1
 
     assert mock_record_spu_usage.called
     record_call = mock_record_spu_usage.call_args
-    assert record_call[1]["org_id"] == TEST_ORG_ID
+    assert record_call[1]["team_id"] == TEST_TEAM_ID
     assert record_call[1]["spus"] == 1
     assert record_call[1]["llm_model"] == "text-embedding-3-small"
     assert record_call[1]["llm_provider"] == "openai"
@@ -279,10 +279,10 @@ async def test_kb_search_spu_insufficient_credits(
 
     _mock_vec_exec.return_value = []
     mock_embedding.return_value = create_mock_embedding_response()
-    mock_check_spu_limits.side_effect = SPUCreditException(TEST_ORG_ID, 1, 0)
+    mock_check_spu_limits.side_effect = SPUCreditException(TEST_TEAM_ID, 1, 0)
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Search Credit Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Search Credit Tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="SPU Search Credit KB")
 
     analytiq_client = ad.common.get_analytiq_client()
@@ -291,7 +291,7 @@ async def test_kb_search_spu_insufficient_credits(
             analytiq_client=analytiq_client,
             kb_id=kb_id,
             query="test query",
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             top_k=5,
         )
 
@@ -317,7 +317,7 @@ async def test_kb_search_spu_cache_hit_free(
     mock_check_spu_limits.return_value = True
     mock_record_spu_usage.return_value = True
 
-    tag_id = await insert_org_tag(test_db, "SPU Search Cache Tag")
+    tag_id = await insert_team_tag(test_db, "SPU Search Cache Tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="SPU Search Cache KB")
 
     analytiq_client = ad.common.get_analytiq_client()
@@ -329,7 +329,7 @@ async def test_kb_search_spu_cache_hit_free(
         analytiq_client=analytiq_client,
         kb_id=kb_id,
         query=q,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
     )
     assert mock_check_spu_limits.call_count == 1
@@ -341,7 +341,7 @@ async def test_kb_search_spu_cache_hit_free(
         analytiq_client=analytiq_client,
         kb_id=kb_id,
         query=q,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
     )
     assert mock_check_spu_limits.call_count == 0

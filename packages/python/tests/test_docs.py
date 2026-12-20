@@ -19,7 +19,7 @@ import logging
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -269,7 +269,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
     try:
         # Step 1: Upload the document
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=upload_data,
             headers=get_auth_headers()
         )
@@ -287,7 +287,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
         
         # Step 2: List documents to verify it appears in the list
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers()
         )
         
@@ -304,7 +304,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
         
         # Step 3: Get document metadata only (include_content=false) for lightweight polling
         metadata_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             params={"include_content": False},
             headers=get_auth_headers()
         )
@@ -318,7 +318,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
 
         # Step 4: Get the specific document (default include_content=true) to verify content
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -338,7 +338,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
 
         # Step 5: For completeness, test document deletion
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -346,7 +346,7 @@ async def test_upload_document(test_db, pdf_fixture, request, mock_auth):
         
         # Verify document is gone
         get_deleted_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -369,7 +369,7 @@ async def test_upload_document_multipart_single_pdf(test_db, mock_auth, small_pd
     raw = base64.b64decode(small_pdf["content"].split(",", 1)[1])
     meta = {"source": "multipart_unit"}
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/multipart",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/multipart",
         files=[("file", ("multipart_unit.pdf", raw, "application/pdf"))],
         data={
             "name": "multipart_unit.pdf",
@@ -385,7 +385,7 @@ async def test_upload_document_multipart_single_pdf(test_db, mock_auth, small_pd
     document_id = body["document"]["document_id"]
 
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         params={"file_type": "pdf"},
         headers=get_auth_headers(),
     )
@@ -394,7 +394,7 @@ async def test_upload_document_multipart_single_pdf(test_db, mock_auth, small_pd
     assert got == raw
 
     del_resp = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers(),
     )
     assert del_resp.status_code == 200
@@ -405,7 +405,7 @@ async def test_upload_document_multipart_uses_part_filename(test_db, mock_auth, 
     """When 'name' form field is omitted, the part's filename is used."""
     raw = base64.b64decode(small_pdf["content"].split(",", 1)[1])
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/multipart",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/multipart",
         files=[("file", ("from_part.pdf", raw, "application/pdf"))],
         headers=_auth_headers_multipart(),
     )
@@ -413,7 +413,7 @@ async def test_upload_document_multipart_uses_part_filename(test_db, mock_auth, 
     doc = resp.json()["document"]
     assert doc["document_name"] == "from_part.pdf"
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc['document_id']}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc['document_id']}",
         headers=get_auth_headers(),
     )
 
@@ -423,7 +423,7 @@ async def test_get_document_file(test_db, mock_auth, small_pdf):
     """GET /documents/{id}/file returns raw binary matching the uploaded bytes."""
     raw = base64.b64decode(small_pdf["content"].split(",", 1)[1])
     upload_resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/multipart",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/multipart",
         files=[("file", ("binary_test.pdf", raw, "application/pdf"))],
         headers=_auth_headers_multipart(),
     )
@@ -432,7 +432,7 @@ async def test_get_document_file(test_db, mock_auth, small_pdf):
 
     try:
         file_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}/file",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}/file",
             params={"file_type": "pdf"},
             headers=get_auth_headers(),
         )
@@ -441,7 +441,7 @@ async def test_get_document_file(test_db, mock_auth, small_pdf):
         assert "application/pdf" in file_resp.headers.get("content-type", "")
     finally:
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers(),
         )
 
@@ -458,7 +458,7 @@ async def test_get_document_metadata_only(test_db, small_pdf, mock_auth):
         }]
     }
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data,
         headers=get_auth_headers(),
     )
@@ -466,7 +466,7 @@ async def test_get_document_metadata_only(test_db, small_pdf, mock_auth):
     document_id = upload_response.json()["documents"][0]["document_id"]
 
     meta_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         params={"include_content": False},
         headers=get_auth_headers(),
     )
@@ -483,7 +483,7 @@ async def test_get_document_metadata_only(test_db, small_pdf, mock_auth):
     # 404 for missing document
     missing_id = str(ObjectId())
     not_found = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{missing_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{missing_id}",
         params={"include_content": False},
         headers=get_auth_headers(),
     )
@@ -491,7 +491,7 @@ async def test_get_document_metadata_only(test_db, small_pdf, mock_auth):
 
     # Cleanup
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers(),
     )
 
@@ -508,7 +508,7 @@ async def test_get_document_backward_compatible_default_includes_content(test_db
         }]
     }
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data,
         headers=get_auth_headers(),
     )
@@ -517,7 +517,7 @@ async def test_get_document_backward_compatible_default_includes_content(test_db
 
     # No query params: must return content (backward compatible)
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers(),
     )
     assert get_response.status_code == 200
@@ -526,7 +526,7 @@ async def test_get_document_backward_compatible_default_includes_content(test_db
     assert "content" in data and data["content"] is not None and len(data["content"]) > 0
 
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers(),
     )
 
@@ -547,7 +547,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         }
         
         tag_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/tags",
+            f"/v0/teams/{TEST_TEAM_ID}/tags",
             json=tag_data,
             headers=get_auth_headers()
         )
@@ -570,7 +570,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         }
 
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=upload_data,
             headers=get_auth_headers()
         )
@@ -581,7 +581,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 3: List documents and verify tag
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers()
         )
         
@@ -600,7 +600,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         }
         
         second_tag_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/tags",
+            f"/v0/teams/{TEST_TEAM_ID}/tags",
             json=second_tag_data,
             headers=get_auth_headers()
         )
@@ -617,7 +617,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             json=update_data,
             headers=get_auth_headers()
         )
@@ -626,7 +626,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 6: List documents again and verify updated tag
         list_response_after_update = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers()
         )
         
@@ -645,7 +645,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         }
         
         update_name_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             json=update_name_data,
             headers=get_auth_headers()
         )
@@ -654,7 +654,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 8: List documents again and verify updated name
         list_response_after_name_update = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers()
         )
         
@@ -666,7 +666,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 9: Get the specific document to verify its name, content and tags
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -678,7 +678,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 10: Filter documents by tag
         filtered_list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={second_tag_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={second_tag_id}",
             headers=get_auth_headers()
         )
         
@@ -691,7 +691,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Step 11: Clean up - delete document
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -699,7 +699,7 @@ async def test_document_lifecycle(test_db, small_pdf, mock_auth):
         
         # Verify document is gone
         get_deleted_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         
@@ -726,7 +726,7 @@ async def test_upload_supported_file_types(test_db, minimal_file, mock_auth):
     }
     # Upload
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data,
         headers=get_auth_headers()
     )
@@ -739,7 +739,7 @@ async def test_upload_supported_file_types(test_db, minimal_file, mock_auth):
 
     # List and verify
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         headers=get_auth_headers()
     )
     assert list_response.status_code == 200
@@ -750,7 +750,7 @@ async def test_upload_supported_file_types(test_db, minimal_file, mock_auth):
 
     # Get and verify content
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers()
     )
     assert get_response.status_code == 200
@@ -793,7 +793,7 @@ async def test_upload_supported_file_types(test_db, minimal_file, mock_auth):
 
     # --- NEW: Download and verify the PDF version of the document ---
     get_pdf_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}?file_type=pdf",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}?file_type=pdf",
         headers=get_auth_headers()
     )
     assert get_pdf_response.status_code == 200
@@ -804,21 +804,21 @@ async def test_upload_supported_file_types(test_db, minimal_file, mock_auth):
 
     # Clean up
     delete_response = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers()
     )
     assert delete_response.status_code == 200
 
     # Verify document is gone
     get_deleted_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers()
     )
     assert get_deleted_response.status_code == 404
 
     # Verify PDF is gone
     get_pdf_deleted_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}?file_type=pdf",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}?file_type=pdf",
         headers=get_auth_headers()
     )
     assert get_pdf_deleted_response.status_code == 404
@@ -843,7 +843,7 @@ async def test_upload_document_base64_formats(test_db, small_pdf, mock_auth):
     }
     
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data_data_url,
         headers=get_auth_headers()
     )
@@ -861,7 +861,7 @@ async def test_upload_document_base64_formats(test_db, small_pdf, mock_auth):
     }
     
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data_plain,
         headers=get_auth_headers()
     )
@@ -882,7 +882,7 @@ async def test_upload_document_base64_formats(test_db, small_pdf, mock_auth):
     }
     
     upload_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json=upload_data_invalid,
         headers=get_auth_headers()
     )
@@ -931,7 +931,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         for doc in test_documents:
             upload_data = {"documents": [doc]}
             upload_response = client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/documents",
+                f"/v0/teams/{TEST_TEAM_ID}/documents",
                 json=upload_data,
                 headers=get_auth_headers()
             )
@@ -942,7 +942,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 1: Basic metadata search - single key=value
         logger.info("Testing basic metadata search: author=John Smith")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=author%3DJohn%20Smith",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=author%3DJohn%20Smith",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -955,7 +955,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 2: Multiple metadata criteria - AND logic
         logger.info("Testing multiple metadata criteria: author=John Smith,department=finance")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=author%3DJohn%20Smith%2Cdepartment%3Dfinance",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=author%3DJohn%20Smith%2Cdepartment%3Dfinance",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -966,7 +966,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 3: Search by type
         logger.info("Testing search by type: type=invoice")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=type%3Dinvoice",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=type%3Dinvoice",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -979,7 +979,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 4: URL-encoded comma in value
         logger.info("Testing URL-encoded comma in value: special=comma,value")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=special%3Dcomma%252Cvalue",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=special%3Dcomma%252Cvalue",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -990,7 +990,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 5: URL-encoded equals in value
         logger.info("Testing URL-encoded equals in value: title=Project=Alpha")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=title%3DProject%253DAlpha",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=title%3DProject%253DAlpha",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1001,7 +1001,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 6: Complex value with both comma and equals
         logger.info("Testing complex value with comma and equals: notes=Has = and , chars")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=notes%3DHas%20%253D%20and%20%252C%20chars",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=notes%3DHas%20%253D%20and%20%252C%20chars",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1012,7 +1012,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 7: Non-existent metadata key
         logger.info("Testing non-existent metadata key")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=nonexistent%3Dvalue",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=nonexistent%3Dvalue",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1022,7 +1022,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 8: Metadata search combined with name search
         logger.info("Testing metadata search combined with name search")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=doc1&metadata_search=author%3DJohn%20Smith",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=doc1&metadata_search=author%3DJohn%20Smith",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1033,7 +1033,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 9: Pagination with metadata search
         logger.info("Testing pagination with metadata search")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=department%3Dfinance&limit=1",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=department%3Dfinance&limit=1",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1044,7 +1044,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         # Test 10: Empty metadata search should return all documents
         logger.info("Testing empty metadata search")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1056,7 +1056,7 @@ async def test_document_metadata_search(test_db, small_pdf, mock_auth):
         for doc_id in document_ids:
             try:
                 delete_response = client.delete(
-                    f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
                     headers=get_auth_headers()
                 )
                 # Don't assert delete success as test might have failed earlier
@@ -1095,7 +1095,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
     try:
         # Upload document
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=upload_data,
             headers=get_auth_headers()
         )
@@ -1106,7 +1106,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 1: Search by empty value
         logger.info("Testing search by empty value")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=empty_value%3D",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=empty_value%3D",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1117,7 +1117,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 2: Search by spaces only value (URL encoded)
         logger.info("Testing search by spaces-only value")  
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=spaces_only%3D%20%20%20",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=spaces_only%3D%20%20%20",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1128,7 +1128,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 3: Search by unicode value
         logger.info("Testing search by unicode value")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=unicode%3Dcaf%C3%A9%20r%C3%A9sum%C3%A9",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=unicode%3Dcaf%C3%A9%20r%C3%A9sum%C3%A9",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1139,7 +1139,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 4: Search by numeric value
         logger.info("Testing search by numeric value")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=numbers%3D12345",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=numbers%3D12345",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1150,7 +1150,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 5: Invalid metadata search format (missing value)
         logger.info("Testing invalid metadata search format")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=invalid_key",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=invalid_key",
             headers=get_auth_headers()
         )
         assert response.status_code == 200  # Should not error, just return no results
@@ -1160,7 +1160,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         # Test 6: Malformed URL encoding
         logger.info("Testing malformed URL encoding")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=key%3Dvalue%ZZ",  # %ZZ is invalid
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=key%3Dvalue%ZZ",  # %ZZ is invalid
             headers=get_auth_headers()
         )
         assert response.status_code == 200  # Should handle gracefully
@@ -1170,7 +1170,7 @@ async def test_document_metadata_search_edge_cases(test_db, small_pdf, mock_auth
         if document_id:
             try:
                 delete_response = client.delete(
-                    f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
                     headers=get_auth_headers()
                 )
             except Exception as e:
@@ -1201,7 +1201,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
         }
 
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=upload_data,
             headers=get_auth_headers()
         )
@@ -1212,7 +1212,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
 
         # Step 2: Verify initial metadata is present
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1223,7 +1223,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
         update_data = {"metadata": {}}
 
         response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             json=update_data,
             headers=get_auth_headers()
         )
@@ -1231,7 +1231,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
 
         # Step 4: Verify metadata has been removed using GET
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1240,7 +1240,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
 
         # Step 5: Verify metadata removal using LIST
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1252,7 +1252,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
 
         # Step 6: Verify old metadata searches no longer find the document
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?metadata_search=author%3DJohn%20Doe",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?metadata_search=author%3DJohn%20Doe",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1266,7 +1266,7 @@ async def test_document_metadata_removal(test_db, small_pdf, mock_auth):
         # Cleanup
         try:
             client.delete(
-                f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+                f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
                 headers=get_auth_headers()
             )
         except Exception as e:
@@ -1296,7 +1296,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         for doc in test_documents:
             upload_data = {"documents": [doc]}
             upload_response = client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/documents",
+                f"/v0/teams/{TEST_TEAM_ID}/documents",
                 json=upload_data,
                 headers=get_auth_headers()
             )
@@ -1307,7 +1307,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 1: Case-insensitive search for "invoice"
         logger.info("Testing case-insensitive name search: invoice")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=invoice",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=invoice",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1321,7 +1321,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 2: Partial name search
         logger.info("Testing partial name search: contract")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=contract",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=contract",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1332,7 +1332,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 3: Search with spaces
         logger.info("Testing name search with spaces: My Invoice")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=My%20Invoice",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=My%20Invoice",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1343,7 +1343,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 4: Search for year/number
         logger.info("Testing name search with numbers: 2023")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=2023",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=2023",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1354,7 +1354,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 5: Search with underscores
         logger.info("Testing name search with underscores: store_A")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=store_A",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=store_A",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1365,7 +1365,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 6: No matches
         logger.info("Testing name search with no matches")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=nonexistent",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=nonexistent",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1375,7 +1375,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 7: Empty search should return all documents
         logger.info("Testing empty name search")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1385,7 +1385,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         # Test 8: Name search combined with pagination
         logger.info("Testing name search with pagination")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?name_search=pdf&limit=2",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?name_search=pdf&limit=2",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1398,7 +1398,7 @@ async def test_document_name_search(test_db, small_pdf, mock_auth):
         for doc_id in document_ids:
             try:
                 delete_response = client.delete(
-                    f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
                     headers=get_auth_headers()
                 )
             except Exception as e:
@@ -1427,7 +1427,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Create all tags
         for tag_data in tag_data_list:
             tag_response = client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/tags",
+                f"/v0/teams/{TEST_TEAM_ID}/tags",
                 json=tag_data,
                 headers=get_auth_headers()
             )
@@ -1475,7 +1475,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         for doc in test_documents:
             upload_data = {"documents": [doc]}
             upload_response = client.post(
-                f"/v0/orgs/{TEST_ORG_ID}/documents",
+                f"/v0/teams/{TEST_TEAM_ID}/documents",
                 json=upload_data,
                 headers=get_auth_headers()
             )
@@ -1486,7 +1486,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 1: Filter by single tag (Finance)
         logger.info("Testing single tag filter: Finance")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={finance_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={finance_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1500,7 +1500,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 2: Filter by single tag (Legal)
         logger.info("Testing single tag filter: Legal")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={legal_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={legal_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1514,7 +1514,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 3: Filter by multiple tags (AND logic - documents must have ALL tags)
         logger.info("Testing multiple tag filter: Finance AND Urgent")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={finance_tag},{urgent_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={finance_tag},{urgent_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1527,7 +1527,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 4: Filter by multiple tags (Legal AND HR)
         logger.info("Testing multiple tag filter: Legal AND HR")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={legal_tag},{hr_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={legal_tag},{hr_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1540,7 +1540,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 5: Filter by three tags
         logger.info("Testing three tag filter: Finance AND Legal AND HR")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={finance_tag},{legal_tag},{hr_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={finance_tag},{legal_tag},{hr_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1551,7 +1551,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 6: Filter by tag that has no documents
         logger.info("Testing tag filter with no matches: Archive")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={archive_tag}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={archive_tag}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1562,7 +1562,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         logger.info("Testing filter with non-existent tag ID")
         fake_tag_id = str(ObjectId())  # Generate a fake ObjectId
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={fake_tag_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={fake_tag_id}",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1572,7 +1572,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 8: Combine tag filter with name search
         logger.info("Testing tag filter combined with name search")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={finance_tag}&name_search=urgent",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={finance_tag}&name_search=urgent",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1583,7 +1583,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 9: Tag filtering with pagination
         logger.info("Testing tag filter with pagination")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids={finance_tag}&limit=1",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids={finance_tag}&limit=1",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1594,7 +1594,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         # Test 10: Empty tag filter should return all documents
         logger.info("Testing empty tag filter")
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents?tag_ids=",
+            f"/v0/teams/{TEST_TEAM_ID}/documents?tag_ids=",
             headers=get_auth_headers()
         )
         assert response.status_code == 200
@@ -1606,7 +1606,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         for doc_id in document_ids:
             try:
                 delete_response = client.delete(
-                    f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
                     headers=get_auth_headers()
                 )
             except Exception as e:
@@ -1616,7 +1616,7 @@ async def test_document_tag_search(test_db, small_pdf, mock_auth):
         for tag_id in tag_ids:
             try:
                 delete_response = client.delete(
-                    f"/v0/orgs/{TEST_ORG_ID}/tags/{tag_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/tags/{tag_id}",
                     headers=get_auth_headers()
                 )
             except Exception as e:

@@ -7,7 +7,7 @@ from typing import Any
 
 import analytiq_data as ad
 
-from .api import outlook_request, outlook_request_all_items, resolve_outlook_auth_for_org
+from .api import outlook_request, outlook_request_all_items, resolve_outlook_auth_for_team
 from .attachments import (
     attachments_prefix,
     download_message_attachments,
@@ -85,8 +85,8 @@ async def poll_microsoft_outlook_trigger(
     testing = bool(context.tick_meta.get("testing"))
     output = str(params.get("output") or "simple")
 
-    token, _fields, mailbox_base = await resolve_outlook_auth_for_org(
-        context.organization_id, node
+    token, _fields, mailbox_base = await resolve_outlook_auth_for_team(
+        context.team_id, node
     )
     trace_id = context.node_id
 
@@ -124,7 +124,7 @@ async def poll_microsoft_outlook_trigger(
             execution_id="poll",
             flow_id=context.flow_id,
             flow_revid=context.flow_revid,
-            organization_id=context.organization_id,
+            team_id=context.team_id,
             mode=context.mode,  # type: ignore[arg-type]
             trigger_data={},
             run_data={},

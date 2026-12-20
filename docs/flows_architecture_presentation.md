@@ -61,7 +61,7 @@ Customers needed more than a fixed pipeline:
 | Document-native | First-class OCR / LLM / split nodes |
 | Safe custom code | Sandboxed Python code node |
 | Operable | Executions list, logs, I/O viewers, resume |
-| Multi-tenant | Org-scoped flows, credentials, triggers |
+| Multi-tenant | Team-scoped flows, credentials, triggers |
 | Light ops | Same MongoDB + workers — no Temporal cluster |
 
 ---
@@ -69,7 +69,7 @@ Customers needed more than a fixed pipeline:
 # End-to-end architecture
 
 ```text
-┌──────────────────────┐   /v0/orgs/{org}/flows/*   ┌─────────────────┐
+┌──────────────────────┐   /v0/teams/{team}/flows/*   ┌─────────────────┐
 │  Next.js Flows UI    │ ─────────────────────────► │  FastAPI        │
 │  React Flow canvas   │                            │  flows API      │
 │  Executions / logs   │ ◄───────────────────────── │  credentials    │
@@ -129,7 +129,7 @@ Editor can also run an unsaved **`revision_snapshot`** for test runs without pol
 
 | Collection | Holds |
 |------------|--------|
-| `flows` | Header: name, active revision, org, tool flags |
+| `flows` | Header: name, active revision, team, tool flags |
 | `flow_revisions` | Immutable graph: nodes, connections, settings, pin data, `graph_hash` |
 | `flow_executions` | Runtime: status, `run_data`, `completed_nodes`, heartbeats, errors |
 | `flow_triggers` | Active schedule / poll / event registrations |
@@ -284,7 +284,7 @@ How we actually built it — in order of leverage.
 
 - Generic engine (`engine.py`, registry, connections, items)
 - Mongo revisions + executions
-- Org-scoped FastAPI CRUD / run / executions
+- Team-scoped FastAPI CRUD / run / executions
 - React Flow editor + palette + node config
 - `flow_run` worker consumer
 
@@ -352,7 +352,7 @@ Outcome: agents are nodes — not a separate product surface.
 **Connect to the systems customers already use**
 
 - Gmail / Google Drive / OneDrive / Outlook (actions + poll triggers)
-- Org-scoped credential store + OAuth callback
+- Team-scoped credential store + OAuth callback
 - Credential injection into node execute
 - Schedule / poll leader via `FlowTriggerService`
 
@@ -381,7 +381,7 @@ Outcome: partial failure is visible and recoverable, not all-or-nothing.
 - `LazyBuiltinNode` deferred imports
 - Palette grouping (docrouter / app / flow / ai / core / trigger)
 - Feature license gate: `require_feature("flows")`
-- Typed TypeScript SDK (`DocRouterOrgApi` + flow RF helpers)
+- Typed TypeScript SDK (`DocRouterTeamApi` + flow RF helpers)
 
 ---
 
@@ -433,6 +433,6 @@ Plans live under `docs/flow_*_plan.md` and related files.
 
 **Editor → API → Mongo → Queue → Checkpoint engine**
 
-Extended with document nodes, sandboxed code, agents, and integrations — all org-scoped and operable.
+Extended with document nodes, sandboxed code, agents, and integrations — all team-scoped and operable.
 
 Workflows turned DocRouter from a fixed pipeline into a **composable automation platform**.

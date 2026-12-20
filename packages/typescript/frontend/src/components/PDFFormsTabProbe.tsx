@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { documentHasMatchingForms, loadDocumentMatchingForms } from '@/utils/documentForms';
 
 interface Props {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   onHasForms: (hasForms: boolean) => void;
 }
 
 /** Lightweight probe so the document sidebar can hide the Forms tab when there are no matches. */
-export function PDFFormsTabProbe({ organizationId, documentId, onHasForms }: Props) {
-  const api = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+export function PDFFormsTabProbe({ teamId, documentId, onHasForms }: Props) {
+  const api = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
 
   useEffect(() => {
     let cancelled = false;

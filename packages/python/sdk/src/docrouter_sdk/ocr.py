@@ -12,12 +12,12 @@ class OCRAPI:
         """
         self.client = client
     
-    def get_blocks(self, organization_id: str, document_id: str) -> Dict[str, Any]:
+    def get_blocks(self, team_id: str, document_id: str) -> Dict[str, Any]:
         """
         Get OCR blocks for a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             
         Returns:
@@ -25,15 +25,15 @@ class OCRAPI:
         """
         return self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/ocr/download/json/{document_id}"
+            f"/v0/teams/{team_id}/ocr/download/json/{document_id}"
         )
 
-    def get_text(self, organization_id: str, document_id: str, page_num: Optional[int] = None) -> str:
+    def get_text(self, team_id: str, document_id: str, page_num: Optional[int] = None) -> str:
         """
         Get OCR text for a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             page_num: Optional page number (1-based). If not provided, returns text for all pages.
             
@@ -46,16 +46,16 @@ class OCRAPI:
             
         return self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/ocr/download/text/{document_id}",
+            f"/v0/teams/{team_id}/ocr/download/text/{document_id}",
             params=params
         )
     
-    def get_metadata(self, organization_id: str, document_id: str) -> Dict[str, Any]:
+    def get_metadata(self, team_id: str, document_id: str) -> Dict[str, Any]:
         """
         Get OCR metadata for a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             
         Returns:
@@ -63,5 +63,5 @@ class OCRAPI:
         """
         return self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/ocr/download/metadata/{document_id}"
+            f"/v0/teams/{team_id}/ocr/download/metadata/{document_id}"
         )

@@ -65,7 +65,7 @@ def _google_error_reasons(exc: GoogleDriveApiError) -> list[str]:
     return reasons
 
 
-async def resolve_oauth_access_token_for_org(organization_id: str, node: dict[str, Any]) -> str:
+async def resolve_oauth_access_token_for_team(team_id: str, node: dict[str, Any]) -> str:
     """Resolve OAuth access token from a node credential binding (poll triggers, etc.)."""
 
     bindings = node.get("credentials") if isinstance(node.get("credentials"), dict) else {}
@@ -75,7 +75,7 @@ async def resolve_oauth_access_token_for_org(organization_id: str, node: dict[st
             "Google Drive requires a googleDriveOAuth2Api credential on the node."
         )
     _kind, fields = await ad.flows.fetch_credential_kind_and_fields(
-        organization_id, str(cred_id)
+        team_id, str(cred_id)
     )
     token = str(fields.get("oauthAccessToken") or "").strip()
     if not token:
@@ -89,7 +89,7 @@ async def resolve_oauth_access_token(
     context: "ad.flows.ExecutionContext",
     node: dict[str, Any],
 ) -> str:
-    return await resolve_oauth_access_token_for_org(context.organization_id, node)
+    return await resolve_oauth_access_token_for_team(context.team_id, node)
 
 
 async def google_api_request(

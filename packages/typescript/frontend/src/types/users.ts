@@ -26,7 +26,7 @@ export interface UserResponse {
 export interface ListUsersParams {
   skip?: number;
   limit?: number;
-  organization_id?: string;
+  team_id?: string;
   user_id?: string;
   search_name?: string;
 }

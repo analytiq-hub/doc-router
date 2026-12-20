@@ -2,12 +2,12 @@ import json
 
 import pytest
 
-from .conftest_utils import client, TEST_ORG_ID, get_auth_headers
+from .conftest_utils import client, TEST_TEAM_ID, get_auth_headers
 
 
 def _list_prompts(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         params=params,
         headers=get_auth_headers(),
     )
@@ -22,7 +22,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     """
 
     cv_tag = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": "CV", "color": "#FF0000"},
         headers=get_auth_headers(),
     )
@@ -30,7 +30,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     cv_tag_id = cv_tag.json()["id"]
 
     finance_tag = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": "Finance", "color": "#00FF00"},
         headers=get_auth_headers(),
     )
@@ -38,7 +38,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     finance_tag_id = finance_tag.json()["id"]
 
     p1 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Alpha Prompt",
             "content": "c1",
@@ -51,7 +51,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     rev1 = p1.json()["prompt_revid"]
 
     p2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Beta Prompt",
             "content": "c2",
@@ -64,7 +64,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     rev2 = p2.json()["prompt_revid"]
 
     p3 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Gamma Prompt",
             "content": "c3",
@@ -179,7 +179,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
     assert len(r["prompts"]) == 3
 
     bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         params={"sort": "not-json"},
         headers=get_auth_headers(),
     )
@@ -188,7 +188,7 @@ async def test_prompts_grid_sort_filters_focused(test_db, mock_auth, setup_test_
 
 def _create_prompt(name: str) -> None:
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={"name": name, "content": "test content", "model": "gpt-4o-mini", "tag_ids": []},
         headers=get_auth_headers(),
     )
@@ -255,7 +255,7 @@ async def test_prompts_schema_column_filter_resolves_display_name(mock_auth, set
         },
     }
     sch = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         json=schema_data,
         headers=get_auth_headers(),
     )
@@ -263,7 +263,7 @@ async def test_prompts_schema_column_filter_resolves_display_name(mock_auth, set
     schema_id = sch.json()["schema_id"]
 
     p_schema = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Prompt With Zebra Schema",
             "content": "x",
@@ -277,7 +277,7 @@ async def test_prompts_schema_column_filter_resolves_display_name(mock_auth, set
     assert p_schema.status_code == 200, p_schema.text
 
     p_plain = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Prompt No Schema",
             "content": "y",

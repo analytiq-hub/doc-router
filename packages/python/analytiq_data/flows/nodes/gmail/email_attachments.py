@@ -79,7 +79,7 @@ async def resolve_outbound_attachments(
             )
         ref = ad.flows.coerce_binary_ref(raw)
         data = await ad.flows.get_binary_stream(
-            ref, context.analytiq_client, organization_id=context.organization_id
+            ref, context.analytiq_client, team_id=context.team_id
         )
         if not data:
             raise ValueError(f"Gmail attachment {prop!r} is empty")

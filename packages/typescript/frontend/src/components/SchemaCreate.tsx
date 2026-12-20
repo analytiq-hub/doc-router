@@ -1,6 +1,6 @@
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Schema, SchemaResponseFormat, SchemaProperty } from '@docrouter/sdk';
 import { SchemaField } from '@/types/ui';
 
@@ -216,9 +216,9 @@ const NestedFieldsEditor: React.FC<NestedFieldsEditorProps> = ({ fields, onChang
   );
 };
 
-const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> = ({ organizationId, schemaRevId }) => {
+const SchemaCreate: React.FC<{ teamId: string, schemaRevId?: string }> = ({ teamId, schemaRevId }) => {
   const router = useRouter();
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [currentSchemaId, setCurrentSchemaId] = useState<string | null>(null);
   const [currentSchemaFull, setCurrentSchemaFull] = useState<Schema | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
@@ -338,12 +338,12 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
       if (schemaRevId) {
         setIsLoading(true);
         try {
-          const schema = await docRouterOrgApi.getSchema({ schemaRevId });
+          const schema = await docRouterTeamApi.getSchema({ schemaRevId });
           setCurrentSchemaId(schema.schema_id);
           setCurrentSchemaFull(schema);
           setViewingVersion(schema.schema_version);
           // Check if this is the latest version
-          const versionsResponse = await docRouterOrgApi.listSchemaVersions({ schemaId: schema.schema_id });
+          const versionsResponse = await docRouterTeamApi.listSchemaVersions({ schemaId: schema.schema_id });
           const latestVersion = versionsResponse.schemas.sort((a, b) => b.schema_version - a.schema_version)[0];
           setIsReadOnly(schema.schema_version !== latestVersion.schema_version);
           setCurrentSchema({
@@ -381,8 +381,8 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
       }
     }
     loadSchema();
-    // Only run when schemaId or organizationId changes
-  }, [schemaRevId, docRouterOrgApi, jsonSchemaToFields]);
+    // Only run when schemaId or teamId changes
+  }, [schemaRevId, docRouterTeamApi, jsonSchemaToFields]);
 
   // Update jsonSchema when currentSchema changes
   useEffect(() => {
@@ -905,12 +905,12 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
       setIsLoading(true);
       
       if (currentSchemaId) {
-        await docRouterOrgApi.updateSchema({ schemaId: currentSchemaId, schema });
+        await docRouterTeamApi.updateSchema({ schemaId: currentSchemaId, schema });
       } else {
-        await docRouterOrgApi.createSchema(schema);
+        await docRouterTeamApi.createSchema(schema);
       }      
 
-      router.push(`/orgs/${organizationId}/schemas`);
+      router.push(`/teams/${teamId}/schemas`);
     } catch (error) {
       toastActionError('Failed to save schema', error);
     } finally {
@@ -1240,17 +1240,17 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
           {currentSchemaFull && currentSchemaId && (
             <>
               <SchemaVersionSelector
-                organizationId={organizationId}
+                teamId={teamId}
                 schemaId={currentSchemaId}
                 currentVersion={currentSchemaFull.schema_version}
                 onVersionSelect={async (schemaRevId, version) => {
                   try {
                     setIsLoading(true);
-                    const schema = await docRouterOrgApi.getSchema({ schemaRevId });
+                    const schema = await docRouterTeamApi.getSchema({ schemaRevId });
                     setCurrentSchemaFull(schema);
                     setViewingVersion(version);
                     // Check if this is the latest version
-                    const versionsResponse = await docRouterOrgApi.listSchemaVersions({ schemaId: currentSchemaId });
+                    const versionsResponse = await docRouterTeamApi.listSchemaVersions({ schemaId: currentSchemaId });
                     const latestVersion = versionsResponse.schemas.sort((a, b) => b.schema_version - a.schema_version)[0];
                     setIsReadOnly(version !== latestVersion.schema_version);
                     setCurrentSchema({
@@ -1259,7 +1259,7 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
                     });
                     setFields(jsonSchemaToFields(schema.response_format));
                     // Update URL to reflect the selected version
-                    router.push(`/orgs/${organizationId}/schemas/${schemaRevId}`);
+                    router.push(`/teams/${teamId}/schemas/${schemaRevId}`);
                   } catch (error) {
                     toastActionError('Failed to load schema version', error);
                   } finally {
@@ -1305,9 +1305,9 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
                   if (!currentSchemaId) return;
                   try {
                     setIsLoading(true);
-                    const versionsResponse = await docRouterOrgApi.listSchemaVersions({ schemaId: currentSchemaId });
+                    const versionsResponse = await docRouterTeamApi.listSchemaVersions({ schemaId: currentSchemaId });
                     const latestVersion = versionsResponse.schemas.sort((a, b) => b.schema_version - a.schema_version)[0];
-                    const schema = await docRouterOrgApi.getSchema({ schemaRevId: latestVersion.schema_revid });
+                    const schema = await docRouterTeamApi.getSchema({ schemaRevId: latestVersion.schema_revid });
                     setCurrentSchemaFull(schema);
                     setViewingVersion(schema.schema_version);
                     setIsReadOnly(false);
@@ -1316,7 +1316,7 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
                       response_format: schema.response_format
                     });
                     setFields(jsonSchemaToFields(schema.response_format));
-                    router.push(`/orgs/${organizationId}/schemas/${latestVersion.schema_revid}`);
+                    router.push(`/teams/${teamId}/schemas/${latestVersion.schema_revid}`);
                   } catch (error) {
                     toastActionError('Failed to load latest version', error);
                   } finally {
@@ -1628,7 +1628,7 @@ const SchemaCreate: React.FC<{ organizationId: string, schemaRevId?: string }> =
           <SchemaVersionCompareModal
             isOpen={isCompareModalOpen}
             onClose={() => setIsCompareModalOpen(false)}
-            organizationId={organizationId}
+            teamId={teamId}
             schemaId={currentSchemaId!}
             currentSchema={currentSchemaFull}
             onCompare={(leftSchema, rightSchema) => {

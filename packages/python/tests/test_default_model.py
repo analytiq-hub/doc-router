@@ -6,7 +6,7 @@ import pytest
 
 import analytiq_data as ad
 from analytiq_data.llm import llm as llm_module
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 
@@ -191,7 +191,7 @@ async def test_prompt_without_model_gets_default(test_db, mock_auth):
     await _providers(test_db, ("openai", True, ["gpt-4o", "gpt-4o-mini"]))
     await ad.system.settings.update_system_settings(default_llm_model="gpt-4o")
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={"name": "No model given", "content": "Extract the fields."},
         headers=get_auth_headers(),
     )
@@ -200,7 +200,7 @@ async def test_prompt_without_model_gets_default(test_db, mock_auth):
 
     await _providers(test_db, ("openai", False, ["gpt-4o"]))
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={"name": "Nothing enabled", "content": "Extract the fields."},
         headers=get_auth_headers(),
     )
@@ -208,14 +208,14 @@ async def test_prompt_without_model_gets_default(test_db, mock_auth):
 
 
 @pytest.mark.asyncio
-async def test_org_models_endpoint_returns_default_model(test_db, mock_auth):
+async def test_team_models_endpoint_returns_default_model(test_db, mock_auth):
     await _providers(test_db, ("openai", True, ["gpt-4o", "gpt-4o-mini"]))
     await ad.system.settings.update_system_settings(default_llm_model="gpt-4o-mini")
-    r = client.get(f"/v0/orgs/{TEST_ORG_ID}/llm/models", headers=get_auth_headers())
+    r = client.get(f"/v0/teams/{TEST_TEAM_ID}/llm/models", headers=get_auth_headers())
     assert r.status_code == 200, r.text
     assert r.json()["default_model"] == "gpt-4o-mini"
     assert set(r.json()["models"]) == {"gpt-4o", "gpt-4o-mini"}
 
     await _providers(test_db, ("openai", False, ["gpt-4o"]))
-    r = client.get(f"/v0/orgs/{TEST_ORG_ID}/llm/models", headers=get_auth_headers())
+    r = client.get(f"/v0/teams/{TEST_TEAM_ID}/llm/models", headers=get_auth_headers())
     assert r.status_code == 200 and r.json()["default_model"] is None

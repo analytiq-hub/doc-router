@@ -8,7 +8,7 @@ import logging
 from typing import Any, Literal
 
 from analytiq_data.common.doc import list_all_matching_docs
-from analytiq_data.common.prompt_list import list_prompts_for_org
+from analytiq_data.common.prompt_list import list_prompts_for_team
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ _PROMPT_PAGE_SIZE = 100
 
 async def _list_latest_prompts_for_tag(
     db: Any,
-    organization_id: str,
+    team_id: str,
     tag_id: str,
 ) -> list[dict[str, Any]]:
     """Return latest revision per prompt_id for prompts tagged with tag_id."""
@@ -27,9 +27,9 @@ async def _list_latest_prompts_for_tag(
     skip = 0
 
     while True:
-        prompts, _total = await list_prompts_for_org(
+        prompts, _total = await list_prompts_for_team(
             db,
-            organization_id,
+            team_id,
             skip=skip,
             limit=_PROMPT_PAGE_SIZE,
             name_search=None,
@@ -96,7 +96,7 @@ def _needs_execution(
 
 async def bulk_analyze_executions(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     tag_id: str,
     mode: ExecutionMode,
     *,
@@ -127,7 +127,7 @@ async def bulk_analyze_executions(
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
 
-    latest_prompts = await _list_latest_prompts_for_tag(db, organization_id, tag_id)
+    latest_prompts = await _list_latest_prompts_for_tag(db, team_id, tag_id)
     if not latest_prompts:
         return {"total_executions": 0, "groups": []}
 
@@ -137,7 +137,7 @@ async def bulk_analyze_executions(
 
     documents = await list_all_matching_docs(
         analytiq_client,
-        organization_id,
+        team_id,
         tag_ids=doc_tag_ids or None,
         name_search=name_search,
         metadata_search=metadata_search,
@@ -184,7 +184,7 @@ async def bulk_analyze_executions(
             total_executions += len(executions)
 
     logger.info(
-        f"bulk_analyze_executions(): org={organization_id} tag={tag_id} mode={mode} "
+        f"bulk_analyze_executions(): team={team_id} tag={tag_id} mode={mode} "
         f"docs={len(documents)} prompts={len(latest_prompts)} executions={total_executions}"
     )
 

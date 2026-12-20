@@ -139,7 +139,7 @@ if status == "stopped" and _flow_has_resume_on_restart(revision):
    - `resumed_from: str(original_exec_oid)`
    - `run_data: <copy from interrupted execution>`
    - `completed_nodes: <copy from interrupted execution>`
-   - All other fields (flow_id, org, trigger, mode, revision_snapshot) cloned from original.
+   - All other fields (flow_id, team, trigger, mode, revision_snapshot) cloned from original.
 2. Pushes the new execution id onto the appropriate worker queue (same path as a
    normal `run_flow` message).
 
@@ -157,7 +157,7 @@ Even when `resume_on_restart` is `false`, users can trigger a resume from the UI
 ### Endpoint
 
 ```
-POST /v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}/resume
+POST /v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}/resume
 ```
 
 - Requires the source execution to be in a terminal state (`stopped`, `error`).

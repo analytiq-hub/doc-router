@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _minimal_schema_body(name: str) -> dict:
@@ -26,7 +26,7 @@ def _minimal_schema_body(name: str) -> dict:
 
 def _list_schemas(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         params=params,
         headers=get_auth_headers(),
     )
@@ -38,7 +38,7 @@ def _list_schemas(params: dict) -> dict:
 async def test_schemas_grid_sort_filters_focused(test_db, mock_auth):
     for name in ("Gamma Schema", "Alpha Schema", "Beta Schema"):
         r = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=_minimal_schema_body(name),
             headers=get_auth_headers(),
         )
@@ -71,14 +71,14 @@ async def test_schemas_grid_sort_filters_focused(test_db, mock_auth):
     assert r["schemas"][0]["name"] == "Beta Schema"
 
     bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         params={"sort": "not-json"},
         headers=get_auth_headers(),
     )
     assert bad.status_code == 400
 
     bad_f = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         params={"filters": "not-json"},
         headers=get_auth_headers(),
     )
@@ -87,7 +87,7 @@ async def test_schemas_grid_sort_filters_focused(test_db, mock_auth):
 
 def _create_schema(name: str) -> None:
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         json=_minimal_schema_body(name),
         headers=get_auth_headers(),
     )

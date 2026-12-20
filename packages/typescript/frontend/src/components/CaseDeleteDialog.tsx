@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { toastActionError } from '@/utils/toastActionError'
 import { toast } from 'sonner'
 import { caseDisplayName } from '@/utils/caseDisplayName'
@@ -23,7 +23,7 @@ import { deleteCaseAndWait, type CaseDeleteMode } from '@/utils/caseDelete'
 
 type CaseDeleteDialogProps = {
   open: boolean
-  organizationId: string
+  teamId: string
   caseRow: Case | null
   /** Same as documents.write — required for cascade delete per API. */
   canCascadeDelete: boolean
@@ -33,7 +33,7 @@ type CaseDeleteDialogProps = {
 
 export default function CaseDeleteDialog({
   open,
-  organizationId,
+  teamId,
   caseRow,
   canCascadeDelete,
   onClose,
@@ -73,7 +73,7 @@ export default function CaseDeleteDialog({
 
   const handleSubmit = async () => {
     if (!caseRow || !canSubmit) return
-    const api = new DocRouterOrgApi(organizationId)
+    const api = new DocRouterTeamApi(teamId)
     setBusy(true)
     try {
       if (mode === 'cascade') {
@@ -141,7 +141,7 @@ export default function CaseDeleteDialog({
               }}
             />
             <span className="text-sm">
-              Remove case only — documents stay in the org and are unassigned from this case.
+              Remove case only — documents stay in the team and are unassigned from this case.
             </span>
           </label>
           {canCascadeDelete ? (

@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { GetDocumentResponse } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 
 type PDFInfoPanelProps = {
-  organizationId: string;
+  teamId: string;
   documentId: string;
 };
 
@@ -19,7 +19,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default function PDFInfoPanel({ organizationId, documentId }: PDFInfoPanelProps) {
+export default function PDFInfoPanel({ teamId, documentId }: PDFInfoPanelProps) {
   const [doc, setDoc] = useState<GetDocumentResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export default function PDFInfoPanel({ organizationId, documentId }: PDFInfoPane
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const api = new DocRouterOrgApi(organizationId);
+    const api = new DocRouterTeamApi(teamId);
     api
       .getDocument({ documentId, fileType: 'pdf', includeContent: false })
       .then((res) => {
@@ -44,7 +44,7 @@ export default function PDFInfoPanel({ organizationId, documentId }: PDFInfoPane
     return () => {
       cancelled = true;
     };
-  }, [organizationId, documentId]);
+  }, [teamId, documentId]);
 
   const metadataEntries = useMemo(
     () => Object.entries(doc?.metadata ?? {}),

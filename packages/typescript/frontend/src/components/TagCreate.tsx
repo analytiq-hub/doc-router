@@ -2,7 +2,7 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { Tag } from '@docrouter/sdk';
 
 // Type alias for tag creation/update (without id and timestamps)
@@ -18,8 +18,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-const TagCreate: React.FC<{ organizationId: string, tagId?: string }> = ({ organizationId, tagId }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const TagCreate: React.FC<{ teamId: string, tagId?: string }> = ({ teamId, tagId }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [currentTag, setCurrentTag] = useState<{id?: string; name: string; color: string; description?: string}>({
     name: '',
     color: designTokens.brand, // default blue color
@@ -37,7 +37,7 @@ const TagCreate: React.FC<{ organizationId: string, tagId?: string }> = ({ organ
       if (tagId) {
         setIsLoading(true);
         try {
-          const tag = await docRouterOrgApi.getTag({ tagId });
+          const tag = await docRouterTeamApi.getTag({ tagId });
           setCurrentTagFull(tag);
           setCurrentTag({
             id: tag.id,
@@ -57,7 +57,7 @@ const TagCreate: React.FC<{ organizationId: string, tagId?: string }> = ({ organ
       }
     }
     loadTag();
-  }, [tagId, docRouterOrgApi]);
+  }, [tagId, docRouterTeamApi]);
 
   const saveTag = async (tag: TagConfig) => {
     try {
@@ -65,13 +65,13 @@ const TagCreate: React.FC<{ organizationId: string, tagId?: string }> = ({ organ
       
       if (currentTag.id) {
         // Update existing tag
-        await docRouterOrgApi.updateTag({
+        await docRouterTeamApi.updateTag({
           tagId: currentTag.id,
           tag: tag
         });
       } else {
         // Create new tag
-        await docRouterOrgApi.createTag({ 
+        await docRouterTeamApi.createTag({ 
           tag: tag
         });
       }
@@ -80,7 +80,7 @@ const TagCreate: React.FC<{ organizationId: string, tagId?: string }> = ({ organ
       setCurrentTag({ name: '', color: designTokens.brand, description: '' });
 
       // Redirect to tags list page
-      router.push(`/orgs/${organizationId}/tags`);
+      router.push(`/teams/${teamId}/tags`);
     } catch (error) {
       toastActionError('Failed to save tag', error);
     } finally {

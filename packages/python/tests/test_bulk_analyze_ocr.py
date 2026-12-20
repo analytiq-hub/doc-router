@@ -6,16 +6,16 @@ from datetime import datetime, UTC
 
 import analytiq_data as ad
 from analytiq_data.ocr.bulk_analyze import _needs_ocr_run, bulk_analyze_ocr_executions
-from analytiq_data.ocr.ocr_config import OrgOcrConfig, current_ocr_config_fingerprint, ocr_blob_metadata
+from analytiq_data.ocr.ocr_config import TeamOcrConfig, current_ocr_config_fingerprint, ocr_blob_metadata
 from analytiq_data.ocr.upload_policy import resolve_upload_pipeline_policy
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 async def _insert_pdf_doc(test_db, *, name: str, tag_ids: list[str] | None = None, state: str = "uploaded"):
     doc_id = ObjectId()
     await test_db.docs.insert_one({
         "_id": doc_id,
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "user_file_name": name,
         "mongo_file_name": f"{doc_id}.pdf",
         "pdf_file_name": f"{doc_id}.pdf",
@@ -41,7 +41,7 @@ async def _insert_ocr_text_blob(test_db, document_id: str, metadata: dict):
 
 @pytest.mark.asyncio
 async def test_current_ocr_config_fingerprint_stable():
-    cfg = OrgOcrConfig(mode="textract", textract={"feature_types": ["TABLES"]})
+    cfg = TeamOcrConfig(mode="textract", textract={"feature_types": ["TABLES"]})
     assert current_ocr_config_fingerprint(cfg) == current_ocr_config_fingerprint(cfg)
 
 
@@ -51,12 +51,12 @@ async def test_bulk_analyze_ocr_missing(test_db, mock_auth, setup_test_models):
     tag_id = str(ObjectId())
     doc_with = await _insert_pdf_doc(test_db, name="has.pdf", tag_ids=[tag_id])
     doc_without = await _insert_pdf_doc(test_db, name="missing.pdf", tag_ids=[tag_id])
-    cfg = OrgOcrConfig()
+    cfg = TeamOcrConfig()
     await _insert_ocr_text_blob(test_db, doc_with, ocr_blob_metadata(cfg))
 
     result = await bulk_analyze_ocr_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         tag_ids=[tag_id],
     )
@@ -72,19 +72,19 @@ async def test_bulk_analyze_ocr_outdated(test_db, mock_auth, setup_test_models):
     doc_old = await _insert_pdf_doc(test_db, name="old.pdf", tag_ids=[tag_id])
     doc_current = await _insert_pdf_doc(test_db, name="current.pdf", tag_ids=[tag_id])
 
-    old_cfg = OrgOcrConfig(mode="textract", textract={"feature_types": ["TABLES"]})
-    current_cfg = OrgOcrConfig(mode="textract", textract={"feature_types": ["TABLES", "FORMS"]})
+    old_cfg = TeamOcrConfig(mode="textract", textract={"feature_types": ["TABLES"]})
+    current_cfg = TeamOcrConfig(mode="textract", textract={"feature_types": ["TABLES", "FORMS"]})
     await _insert_ocr_text_blob(test_db, doc_old, ocr_blob_metadata(old_cfg))
     await _insert_ocr_text_blob(test_db, doc_current, ocr_blob_metadata(current_cfg))
 
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(TEST_TEAM_ID)},
         {"$set": {"ocr_config": current_cfg.model_dump()}},
     )
 
     result = await bulk_analyze_ocr_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "outdated",
         tag_ids=[tag_id],
     )
@@ -99,12 +99,12 @@ async def test_bulk_analyze_ocr_all(test_db, mock_auth, setup_test_models):
     tag_id = str(ObjectId())
     doc_a = await _insert_pdf_doc(test_db, name="a.pdf", tag_ids=[tag_id])
     doc_b = await _insert_pdf_doc(test_db, name="b.pdf", tag_ids=[tag_id])
-    cfg = OrgOcrConfig()
+    cfg = TeamOcrConfig()
     await _insert_ocr_text_blob(test_db, doc_a, ocr_blob_metadata(cfg))
 
     result = await bulk_analyze_ocr_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "all",
         tag_ids=[tag_id],
     )
@@ -120,7 +120,7 @@ async def test_bulk_analyze_ocr_excludes_non_ocr_types(test_db, mock_auth, setup
 
     result = await bulk_analyze_ocr_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "all",
         tag_ids=[tag_id],
     )
@@ -133,7 +133,7 @@ async def test_bulk_analyze_ocr_api(test_db, mock_auth, setup_test_models):
     await _insert_pdf_doc(test_db, name="api.pdf", tag_ids=[tag_id])
 
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/ocr/bulk-analyze",
+        f"/v0/teams/{TEST_TEAM_ID}/ocr/bulk-analyze",
         headers=get_auth_headers(),
         json={"mode": "missing", "document_filters": {"tag_ids": [tag_id]}},
     )
@@ -147,7 +147,7 @@ async def test_upload_policy_skips_ocr_for_flow_only(test_db, mock_auth, setup_t
     analytiq_client = ad.common.get_analytiq_client()
     policy = await resolve_upload_pipeline_policy(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         [],
         "large.pdf",
         cache={},
@@ -163,7 +163,7 @@ async def test_upload_policy_needs_ocr_for_kb_tags(test_db, mock_auth, setup_tes
     tag_id = str(ObjectId())
     await test_db.knowledge_bases.insert_one({
         "_id": ObjectId(),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "name": "KB",
         "status": "active",
         "tag_ids": [tag_id],
@@ -173,7 +173,7 @@ async def test_upload_policy_needs_ocr_for_kb_tags(test_db, mock_auth, setup_tes
     })
     policy = await resolve_upload_pipeline_policy(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         [tag_id],
         "doc.pdf",
         cache={},
@@ -183,7 +183,7 @@ async def test_upload_policy_needs_ocr_for_kb_tags(test_db, mock_auth, setup_tes
 
 
 def test_needs_ocr_run_modes():
-    cfg = OrgOcrConfig()
+    cfg = TeamOcrConfig()
     assert _needs_ocr_run("all", has_ocr=True, ocr_failed=False, stored_metadata={}, current_cfg=cfg)[0]
     assert _needs_ocr_run("missing", has_ocr=False, ocr_failed=False, stored_metadata=None, current_cfg=cfg)[0]
     assert not _needs_ocr_run(

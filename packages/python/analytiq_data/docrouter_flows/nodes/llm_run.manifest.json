@@ -35,7 +35,7 @@
         "type": "string",
         "title": "Prompt",
         "description": "Prompt to run.",
-        "x-ui-widget": "org_prompt_picker"
+        "x-ui-widget": "team_prompt_picker"
       }
     },
     "required": [

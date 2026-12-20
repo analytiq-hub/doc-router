@@ -10,7 +10,7 @@ from bson import ObjectId
 import analytiq_data as ad
 from analytiq_data.flows import recovery as recovery_mod
 
-from tests.conftest_utils import TEST_ORG_ID
+from tests.conftest_utils import TEST_TEAM_ID
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ async def test_recover_stale_flow_execution_stop_requested(test_db):
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": stale_hb,
@@ -64,7 +64,7 @@ async def test_recover_stale_flow_execution_without_stop_is_interrupted(test_db)
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": stale_hb,
@@ -97,7 +97,7 @@ async def test_recover_skips_fresh_running_execution(test_db):
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": fresh_hb,
@@ -130,7 +130,7 @@ async def test_startup_orphan_scratch_retry_when_resume_enabled(test_db) -> None
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": fresh_hb,
@@ -172,7 +172,7 @@ async def test_startup_orphan_finalizes_when_resume_disabled(test_db) -> None:
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": fresh_hb,
@@ -207,7 +207,7 @@ async def test_startup_orphan_checkpoint_auto_resume_when_resume_enabled(test_db
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": fresh_hb,
@@ -264,7 +264,7 @@ async def test_recover_interrupted_normalizes_running_batch_node_to_partial(test
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": stale_hb,
@@ -306,7 +306,7 @@ async def test_recover_stopped_normalizes_running_batch_node_to_partial(test_db)
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": stale_hb,

@@ -40,7 +40,7 @@ Orchestrator documents the intended look in **`../doc-orchestrator/docs/design/u
 ### Phase 0 — Baseline — **complete** (`frontend-shadcn`)
 
 - Branch **`frontend-shadcn`** from `main`.
-- Inventory (grep, 2026-03): **~42** files import `@mui/material`; **~18** use `@headlessui`; heaviest MUI in **PDFViewer** and org list grids.
+- Inventory (grep, 2026-03): **~42** files import `@mui/material`; **~18** use `@headlessui`; heaviest MUI in **PDFViewer** and team list grids.
 - Smoke checklist: [`vite_smoke_test_5173.md`](../vite_smoke_test_5173.md) (re-run after UI phases).
 
 ---
@@ -75,7 +75,7 @@ Orchestrator documents the intended look in **`../doc-orchestrator/docs/design/u
 | Area | Action |
 |------|--------|
 | `Layout.tsx` | Orchestrator-style shell: `bg-brand`, sidebar `primary-soft` active state, lucide nav, shadcn `Button` / `Tooltip` |
-| `OrganizationSwitcher`, `UserMenu` | Headless `Menu` → `DropdownMenu` |
+| `TeamSwitcher`, `UserMenu` | Headless `Menu` → `DropdownMenu` |
 | `pages/auth/signin.tsx` | shadcn `Field` + `Input` + `Button` |
 | `Home.tsx` | `Card` + token typography |
 
@@ -93,9 +93,9 @@ Orchestrator documents the intended look in **`../doc-orchestrator/docs/design/u
 
 **Forms (`frontend-shadcn`):** ✅ `DataTable` + `TagCell`; rename/clone with name uniqueness; create stays `?tab=form-create` (Form.io builder).
 
-**Cases (`frontend-shadcn`):** ✅ `DataTable` + `FilterBuilder` + React Query (`useOrgCases`); `TagCell`; metadata search field; `PageHeader`; create stays `?tab=case-create`. ✅ shadcn `CaseDeleteDialog`; `CaseAssignmentFields` on shadcn `Field`/`Input`.
+**Cases (`frontend-shadcn`):** ✅ `DataTable` + `FilterBuilder` + React Query (`useTeamCases`); `TagCell`; metadata search field; `PageHeader`; create stays `?tab=case-create`. ✅ shadcn `CaseDeleteDialog`; `CaseAssignmentFields` on shadcn `Field`/`Input`.
 
-**Knowledge bases (`frontend-shadcn`):** ✅ `DataTable` + filters + `useOrgKnowledgeBases` (polling while indexing); `TagCell`; `ConfirmDialog` delete; ✅ KB properties via `PropertiesDialog`; ✅ KB indexed-documents tab on `DataTable` + `useOrgKBDocuments`.
+**Knowledge bases (`frontend-shadcn`):** ✅ `DataTable` + filters + `useTeamKnowledgeBases` (polling while indexing); `TagCell`; `ConfirmDialog` delete; ✅ KB properties via `PropertiesDialog`; ✅ KB indexed-documents tab on `DataTable` + `useTeamKBDocuments`.
 
 Per entity (start with **Tags** or **Prompts**):
 
@@ -105,11 +105,11 @@ Per entity (start with **Tags** or **Prompts**):
 
 Roll through: cases, schemas, forms, prompts, knowledge bases.
 
-**Exit:** at least one org hub area with zero MUI on list + create/edit modals.
+**Exit:** at least one team hub area with zero MUI on list + create/edit modals.
 
 #### Phase 4+ hub polish — **complete** (`frontend-shadcn`)
 
-- **Create tabs:** `CaseCreate`, `KnowledgeBaseCreate`, `PromptCreate`, `FormCreate`, `TagCreate` — `TagCheckboxList` + `useOrgAllTags`; shadcn form chrome where touched; `MetadataKeysInput` on prompt create (replaces MUI Autocomplete).
+- **Create tabs:** `CaseCreate`, `KnowledgeBaseCreate`, `PromptCreate`, `FormCreate`, `TagCreate` — `TagCheckboxList` + `useTeamAllTags`; shadcn form chrome where touched; `MetadataKeysInput` on prompt create (replaces MUI Autocomplete).
 - **Properties:** `TagInfoModal`, `SchemaInfoModal`, `FormInfoModal`, `PromptInfoModal` → shared `PropertiesDialog` + `useAccountUserName`.
 - **KB detail:** `KnowledgeBaseSearch` / `KnowledgeBaseChat` — shadcn `Card`/`Badge`/`Button`, Lucide, `Loader2`; search tag filter via `TagCheckboxList`.
 - **Case detail:** `CaseResultsSidebar` kebab menu → shadcn `DropdownMenu` + Lucide.
@@ -119,18 +119,18 @@ Roll through: cases, schemas, forms, prompts, knowledge bases.
 
 ### Phase 5 — Settings + admin (1–2 weeks) — **done** (`frontend-shadcn`)
 
-Settings layout, users, orgs, license, development/LLM screens — shadcn form controls (`Field`, `Select`, `Switch`, `Tabs`); density per ui.md (`text-sm`, `h-9`).
+Settings layout, users, teams, license, development/LLM screens — shadcn form controls (`Field`, `Select`, `Switch`, `Tabs`); density per ui.md (`text-sm`, `h-9`).
 
 **Progress on `frontend-shadcn`:**
 
-- ✅ `SettingsLayout` — Lucide nav + semantic tokens (matches org shell)
-- ✅ `OrganizationManager`, `UserManager` — `DataTable`, `RowActionsMenu`, `FormDialog` / `ConfirmDialog`, `SearchInput`
-- ✅ User modals: `UserAddModal`, `UserInviteModal`, `UserAddToOrgModal`
-- ✅ Tokens: `AccountTokenManager`, `OrganizationTokenManager`, `AccessTokenManager`
+- ✅ `SettingsLayout` — Lucide nav + semantic tokens (matches team shell)
+- ✅ `TeamManager`, `UserManager` — `DataTable`, `RowActionsMenu`, `FormDialog` / `ConfirmDialog`, `SearchInput`
+- ✅ User modals: `UserAddModal`, `UserInviteModal`, `UserAddToTeamModal`
+- ✅ Tokens: `AccountTokenManager`, `TeamTokenManager`, `AccessTokenManager`
 - ✅ Developer hub pages: `account-development`, `user-developer`, LLM route chrome (Lucide)
 - ✅ LLM admin: `LLMManager`, `LLMProviderConfig`, `LLMModelsConfig`, `useLlmMaxConcurrentSettings` + shadcn `Switch`
-- ✅ `OrganizationEdit` — members `DataTable`, permission `DropdownMenu` + checkboxes, shadcn `Alert` / `Checkbox` / `SearchInput`
-- ✅ `OrganizationWebhooks`, `SubscriptionManager` — Lucide icons; billing header `Button` + Link
+- ✅ `TeamEdit` — members `DataTable`, permission `DropdownMenu` + checkboxes, shadcn `Alert` / `Checkbox` / `SearchInput`
+- ✅ `TeamWebhooks`, `SubscriptionManager` — Lucide icons; billing header `Button` + Link
 - ✅ `UserEdit` (profile + admin user detail) — `Card`, `Switch`, `FormDialog`, `ConfirmDialog`
 - ✅ `account-license` — shadcn `Card`, `Alert`, `Textarea`, `Button`
 - ✅ Cloud/on-prem config: `AWSConfigManager`, `GCPConfigManager`, `AzureConfigManager` — `FormDialog` / `ConfirmDialog`
@@ -146,12 +146,12 @@ Dashboard, document list, upload (keep react-dropzone), bulk-run dialogs — sha
 
 **Progress (documents):**
 
-- ✅ Org + case document lists → `OrgDocumentList` + `DataTable` + `FilterBuilder` + React Query (`useOrgDocuments`, `useOrgAllTags`)
+- ✅ Team + case document lists → `TeamDocumentList` + `DataTable` + `FilterBuilder` + React Query (`useTeamDocuments`, `useTeamAllTags`)
 - ✅ Row actions: `PropertiesDialog`, shadcn `DocumentUpdate` / `DocumentRename` slide-over & modal; tags via `TagCheckboxList` (no autocomplete)
 - ✅ Bulk actions sheet (`DocumentBulkUpdate`): inset panel, confirm dialogs, bulk tag add/remove checklists
 - ✅ Bulk LLM/OCR/Flows: single tag via shadcn `TagSelect` / `SingleTagSelector` wrapper
 - ✅ Upload wizard: shadcn controls + `TagCheckboxList`; removed legacy MUI `DocumentList.tsx`
-- ✅ Org dashboard: `PageHeader`, shadcn `Card`/`Button`, Lucide, React Query counts + `TagBadge`
+- ✅ Team dashboard: `PageHeader`, shadcn `Card`/`Button`, Lucide, React Query counts + `TagBadge`
 - ✅ Tour guide: popover-style panel with arrow pointing at `data-tour` targets (auto-flips/clamps to viewport)
 - ✅ Bulk progress: shadcn `Progress` (`components/ui/progress.tsx`) + `DocumentBulkProgress`; bulk sheet loading dialog uses same primitive
 - ✅ Document viewer **page chrome** (`DocumentViewerPage`): MUI `Box` → Tailwind layout (PDF viewer internals remain Phase 8)

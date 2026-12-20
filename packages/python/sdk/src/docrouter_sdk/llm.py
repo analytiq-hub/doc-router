@@ -25,12 +25,12 @@ class LLMAPI:
         )
         return ListLLMModelsResponse(**data)
     
-    def run(self, organization_id: str, document_id: str, prompt_revid: str, force: bool = False) -> LLMRunResponse:
+    def run(self, team_id: str, document_id: str, prompt_revid: str, force: bool = False) -> LLMRunResponse:
         """
         Run LLM analysis on a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             prompt_revid: The prompt revision ID to use
             force: Whether to force a new run even if results exist
@@ -42,14 +42,14 @@ class LLMAPI:
         
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/llm/run/{document_id}",
+            f"/v0/teams/{team_id}/llm/run/{document_id}",
             params=params
         )
         return LLMRunResponse(**data)
     
     def get_result(
         self,
-        organization_id: str,
+        team_id: str,
         document_id: str,
         prompt_id: Optional[str] = None,
         prompt_revid: Optional[str] = None,
@@ -62,7 +62,7 @@ class LLMAPI:
         Provide ``prompt_id`` or ``prompt_revid``.
 
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             prompt_id: Stable prompt ID. When provided, returns the latest available
                 result for this prompt regardless of version (prompt_revid/
@@ -92,17 +92,17 @@ class LLMAPI:
 
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params=params
         )
         return LLMResult(**data)
     
-    def update_result(self, organization_id: str, document_id: str, updated_llm_result: Dict[str, Any], prompt_revid: str, is_verified: bool = False) -> LLMResult:
+    def update_result(self, team_id: str, document_id: str, updated_llm_result: Dict[str, Any], prompt_revid: str, is_verified: bool = False) -> LLMResult:
         """
         Update LLM results for a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             updated_llm_result: The updated LLM result
             prompt_revid: The prompt revision ID to update
@@ -119,18 +119,18 @@ class LLMAPI:
         
         data = self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params=params,
             json=update_data
         )
         return LLMResult(**data)
     
-    def delete_result(self, organization_id: str, document_id: str, prompt_revid: str) -> Dict[str, str]:
+    def delete_result(self, team_id: str, document_id: str, prompt_revid: str) -> Dict[str, str]:
         """
         Delete LLM results for a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             prompt_revid: The prompt revision ID to delete
             
@@ -141,6 +141,6 @@ class LLMAPI:
         
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params=params
         )

@@ -33,7 +33,7 @@ SCHEDULE_ANCHORS_KEY = "schedule_anchors"
 
 @dataclass
 class _RegisteredTrigger:
-    organization_id: str
+    team_id: str
     flow_id: str
     flow_revid: str
     node: dict[str, Any]
@@ -62,7 +62,7 @@ class ActiveFlowRegistry:
 
     async def register_flow(
         self,
-        organization_id: str,
+        team_id: str,
         flow_id: str,
         flow_revid: str,
         revision: dict[str, Any],
@@ -115,7 +115,7 @@ class ActiveFlowRegistry:
             )
 
             reg = _RegisteredTrigger(
-                organization_id=organization_id,
+                team_id=team_id,
                 flow_id=flow_id,
                 flow_revid=flow_revid,
                 node=node,
@@ -148,7 +148,7 @@ class ActiveFlowRegistry:
 
             await upsert_trigger_registrations(
                 self._db,
-                organization_id=organization_id,
+                team_id=team_id,
                 flow_id=flow_id,
                 flow_revid=flow_revid,
                 node_id=node["id"],
@@ -247,7 +247,7 @@ class ActiveFlowRegistry:
         node_id = reg.node["id"]
         static_data = await load_node_static_data(self._db, reg.flow_id, node_id)
         ctx = PollContext(
-            organization_id=reg.organization_id,
+            team_id=reg.team_id,
             flow_id=reg.flow_id,
             flow_revid=reg.flow_revid,
             node_id=node_id,
@@ -283,7 +283,7 @@ class ActiveFlowRegistry:
 
         await enqueue_scheduled_flow_run(
             self._client,
-            organization_id=reg.organization_id,
+            team_id=reg.team_id,
             flow_id=reg.flow_id,
             flow_revid=reg.flow_revid,
             trigger_node_id=node_id,

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import type { KnowledgeBase, KBStatus } from '@docrouter/sdk'
 
-import { useInvalidateOrgLists, useOrgAllTags, useOrgKnowledgeBases } from '@/api/orgQueries'
+import { useInvalidateTeamLists, useTeamAllTags, useTeamKnowledgeBases } from '@/api/teamQueries'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DataTable, type DataTableColumn, type PaginationModel, type SortModel } from '@/components/data-table'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -23,11 +23,11 @@ import { RowActionsMenu } from '@/components/RowActionsMenu'
 import { SearchInput } from '@/components/SearchInput'
 import { TagCell } from '@/components/TagCell'
 import { Badge } from '@/components/ui/badge'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
 import { reconcileSummary } from '@/utils/kbReconcile'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 import { useRouter } from '@/utils/appRouter'
 import { shortName } from '@/lib/shortName'
 
@@ -52,11 +52,11 @@ function statusVariant(status: KBStatus): 'success' | 'warning' | 'danger' | 'ou
   }
 }
 
-const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+const KnowledgeBaseList: React.FC<{ teamId: string }> = ({ teamId }) => {
   const router = useRouter()
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
+  const invalidate = useInvalidateTeamLists(teamId)
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'created_at', sort: 'desc' }])
@@ -75,7 +75,7 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   }
 
-  const kbQuery = useOrgKnowledgeBases(organizationId, listParams, {
+  const kbQuery = useTeamKnowledgeBases(teamId, listParams, {
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
       const kbs = query.state.data?.knowledge_bases ?? []
@@ -84,7 +84,7 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
     },
   })
 
-  const tagsQuery = useOrgAllTags(organizationId)
+  const tagsQuery = useTeamAllTags(teamId)
   const tagsById = useMemo(
     () => new Map((tagsQuery.data ?? []).map((tag) => [tag.id, tag])),
     [tagsQuery.data],
@@ -96,11 +96,11 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
   const [deleteError, setDeleteError] = useState<unknown>(null)
 
   const tabUrl = (tab: string, kbId: string) =>
-    `/orgs/${organizationId}/knowledge-bases?tab=${tab}&kbId=${encodeURIComponent(kbId)}`
+    `/teams/${teamId}/knowledge-bases?tab=${tab}&kbId=${encodeURIComponent(kbId)}`
 
   const handleReconcile = async (kb: KnowledgeBase) => {
     try {
-      const result = await docRouterOrgApi.reconcileKnowledgeBase({ kbId: kb.kb_id, dry_run: false })
+      const result = await docRouterTeamApi.reconcileKnowledgeBase({ kbId: kb.kb_id, dry_run: false })
       toast.success(reconcileSummary(result))
       void invalidate.knowledgeBases()
     } catch (error) {
@@ -114,7 +114,7 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await docRouterOrgApi.deleteKnowledgeBase({ kbId: deleting.kb_id })
+      await docRouterTeamApi.deleteKnowledgeBase({ kbId: deleting.kb_id })
       toast.success('Knowledge base deleted')
       setDeleting(null)
       void invalidate.knowledgeBases()
@@ -322,11 +322,11 @@ const KnowledgeBaseList: React.FC<{ organizationId: string }> = ({ organizationI
           isOpen
           onClose={() => setInfoKb(null)}
           kb={infoKb}
-          organizationId={organizationId}
+          teamId={teamId}
           onReconcile={async () => {
             void invalidate.knowledgeBases()
             try {
-              const updated = await docRouterOrgApi.getKnowledgeBase({ kbId: infoKb.kb_id })
+              const updated = await docRouterTeamApi.getKnowledgeBase({ kbId: infoKb.kb_id })
               setInfoKb(updated)
             } catch {
               void invalidate.knowledgeBases()

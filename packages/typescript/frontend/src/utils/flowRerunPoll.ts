@@ -1,4 +1,4 @@
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 import type { FlowExecutionStatus } from '@docrouter/sdk';
 
 export const FLOW_RERUN_POLL_MS = 600;
@@ -38,7 +38,7 @@ function executionFailureMessage(status: FlowExecutionStatus): string {
 
 /** Poll execution status until the run reaches a terminal state. */
 export async function pollFlowRerunUntilDone(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   params: {
     flowId: string;
     documentId: string;

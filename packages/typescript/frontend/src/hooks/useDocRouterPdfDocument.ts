@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import {
   fetchDocumentPdfFile,
   isAbortedDocumentPdfFileError,
@@ -22,10 +22,10 @@ export type UseDocRouterPdfDocumentResult = {
  * Blob URL lifecycle + metadata poll for document PDF viewing (extracted from legacy PDFViewer).
  */
 export function useDocRouterPdfDocument(
-  organizationId: string,
+  teamId: string,
   documentId: string,
 ): UseDocRouterPdfDocumentResult {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
 
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -93,7 +93,7 @@ export function useDocRouterPdfDocument(
 
     const load = async () => {
       try {
-        const meta = await docRouterOrgApi.getDocument({
+        const meta = await docRouterTeamApi.getDocument({
           documentId: loadDocumentId,
           fileType: 'pdf',
           includeContent: false,
@@ -104,7 +104,7 @@ export function useDocRouterPdfDocument(
         setDocumentState(state);
         const stillProcessing = PROCESSING_STATES.has(state ?? '');
         try {
-          const buffer = await fetchDocumentPdfFile(docRouterOrgApi, organizationId, loadDocumentId);
+          const buffer = await fetchDocumentPdfFile(docRouterTeamApi, teamId, loadDocumentId);
           if (cancelled) return;
           applyPdfBuffer(buffer, name, state);
         } catch (fileErr) {
@@ -136,7 +136,7 @@ export function useDocRouterPdfDocument(
         setFileUrl(null);
       }
     };
-  }, [documentId, organizationId, docRouterOrgApi, revokeCurrentUrl, setUrlFromBlob]);
+  }, [documentId, teamId, docRouterTeamApi, revokeCurrentUrl, setUrlFromBlob]);
 
   useEffect(() => {
     if (documentState !== 'ocr_processing' && documentState !== 'llm_processing') {
@@ -151,7 +151,7 @@ export function useDocRouterPdfDocument(
     pollRef.current = setInterval(() => {
       void (async () => {
         try {
-          const meta = await docRouterOrgApi.getDocument({
+          const meta = await docRouterTeamApi.getDocument({
             documentId,
             fileType: 'pdf',
             includeContent: false,
@@ -166,7 +166,7 @@ export function useDocRouterPdfDocument(
             }
             setDocumentState(meta.state ?? null);
             if (fileUrlRef.current == null) {
-              const buffer = await fetchDocumentPdfFile(docRouterOrgApi, organizationId, documentId);
+              const buffer = await fetchDocumentPdfFile(docRouterTeamApi, teamId, documentId);
               const blob = new Blob([buffer], { type: 'application/pdf' });
               setUrlFromBlob(blob, meta.document_name ?? null, meta.state ?? null);
               setFileName(meta.document_name ?? '');
@@ -186,7 +186,7 @@ export function useDocRouterPdfDocument(
       }
       completionFetchStartedRef.current = false;
     };
-  }, [documentState, documentId, organizationId, docRouterOrgApi, setUrlFromBlob]);
+  }, [documentState, documentId, teamId, docRouterTeamApi, setUrlFromBlob]);
 
   return {
     loading,

@@ -16,7 +16,7 @@ class PollContext:
     ``static_data`` is loaded from ``flow_static_data`` and persisted when ``data_changed`` is set.
     """
 
-    organization_id: str
+    team_id: str
     flow_id: str
     flow_revid: str
     node_id: str

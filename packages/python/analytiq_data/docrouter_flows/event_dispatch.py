@@ -94,8 +94,8 @@ async def ensure_docrouter_flow_trigger_indexes(db) -> None:
         name="flow_triggers_flow_node_unique",
     )
     await db[FLOW_TRIGGERS_COLLECTION].create_index(
-        [("org_id", 1), ("trigger_type", 1)],
-        name="flow_triggers_org_trigger_type",
+        [("team_id", 1), ("trigger_type", 1)],
+        name="flow_triggers_team_trigger_type",
     )
     await db.flow_executions.create_index(
         [("flow_id", 1), ("trigger.document_id", 1)],
@@ -152,7 +152,7 @@ def validate_docrouter_trigger_params(revision: dict[str, Any]) -> None:
 async def sync_docrouter_flow_triggers(
     db,
     *,
-    org_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     revision: dict[str, Any],
@@ -174,7 +174,7 @@ async def sync_docrouter_flow_triggers(
         if report_result is None:
             report_result = True
         doc: dict[str, Any] = {
-            "org_id": org_id,
+            "team_id": team_id,
             "flow_id": flow_id,
             "flow_revid": flow_revid,
             "trigger_node_id": node["id"],
@@ -279,7 +279,7 @@ def build_docrouter_event_flow_item(
 async def enqueue_docrouter_event_flow_run(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     trigger_node_id: str,
@@ -310,7 +310,7 @@ async def enqueue_docrouter_event_flow_run(
         "_id": exec_oid,
         "flow_id": flow_id,
         "flow_revid": flow_revid,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "mode": "event",
         "status": "queued",
         "started_at": datetime.now(UTC),
@@ -356,7 +356,7 @@ async def enqueue_docrouter_event_flow_run(
             "flow_id": flow_id,
             "flow_revid": flow_revid,
             "execution_id": exec_id,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "trigger": trigger,
         },
     )
@@ -366,7 +366,7 @@ async def enqueue_docrouter_event_flow_run(
 async def dispatch_docrouter_event(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     event_type: str,
     document_id: str,
     prompt_id: str | None = None,
@@ -390,20 +390,20 @@ async def dispatch_docrouter_event(
     if not doc:
         logger.warning(f"dispatch_docrouter_event: document {document_id!r} not found")
         return []
-    if doc.get("organization_id") != organization_id:
+    if doc.get("team_id") != team_id:
         logger.warning(
-            f"dispatch_docrouter_event: document {document_id!r} org mismatch "
-            f"(expected {organization_id!r}, got {doc.get('organization_id')!r})"
+            f"dispatch_docrouter_event: document {document_id!r} team mismatch "
+            f"(expected {team_id!r}, got {doc.get('team_id')!r})"
         )
         return []
 
     db = ad.common.get_async_db(analytiq_client)
     rows = await db[FLOW_TRIGGERS_COLLECTION].find(
-        {"org_id": organization_id, "trigger_type": event_type}
+        {"team_id": team_id, "trigger_type": event_type}
     ).to_list(length=None)
     if not rows:
         logger.info(
-            f"dispatch_docrouter_event: no flow_triggers rows for org_id={organization_id!r} "
+            f"dispatch_docrouter_event: no flow_triggers rows for team_id={team_id!r} "
             f"event_type={event_type!r} document_id={document_id!r}"
         )
 
@@ -416,7 +416,7 @@ async def dispatch_docrouter_event(
             continue
 
         hdr = await db.flows.find_one(
-            {"_id": ObjectId(flow_id), "organization_id": organization_id, "active": True}
+            {"_id": ObjectId(flow_id), "team_id": team_id, "active": True}
         )
         if not hdr or str(hdr.get("active_flow_revid") or "") != flow_revid:
             logger.debug(
@@ -452,7 +452,7 @@ async def dispatch_docrouter_event(
         )
         exec_id = await enqueue_docrouter_event_flow_run(
             analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid=flow_revid,
             trigger_node_id=trigger_node_id,
@@ -468,7 +468,7 @@ async def dispatch_docrouter_event(
 async def send_docrouter_event(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     event_type: str,
     document_id: str,
     **kwargs: Any,
@@ -478,7 +478,7 @@ async def send_docrouter_event(
     try:
         return await dispatch_docrouter_event(
             analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             event_type=event_type,
             document_id=document_id,
             **kwargs,
@@ -493,7 +493,7 @@ async def send_docrouter_event(
 async def send_docrouter_error_event(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     event_type: str,
     document_id: str,
     error: dict | None = None,
@@ -505,7 +505,7 @@ async def send_docrouter_error_event(
     message = err.get("message")
     return await send_docrouter_event(
         analytiq_client,
-        organization_id=organization_id,
+        team_id=team_id,
         event_type=event_type,
         document_id=document_id,
         prompt_id=prompt_id,

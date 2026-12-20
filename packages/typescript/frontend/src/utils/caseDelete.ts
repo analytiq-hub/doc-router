@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 import { getApiErrorMsg } from '@/utils/api';
 
 const POLL_INTERVAL_MS = 1500;
@@ -17,7 +17,7 @@ export function isCaseNotFoundError(error: unknown): boolean {
 
 /** Poll GET case until 404 (cascade delete in progress on server). */
 export async function pollUntilCaseDeleted(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   caseId: string,
   options?: { intervalMs?: number; maxWaitMs?: number },
 ): Promise<void> {
@@ -48,7 +48,7 @@ export type CaseDeleteResult = {
 
 /** Delete a case; poll when the API returns 202 (cascade). */
 export async function deleteCaseAndWait(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   caseId: string,
   mode: CaseDeleteMode,
 ): Promise<CaseDeleteResult> {

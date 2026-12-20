@@ -63,7 +63,7 @@ def ocr_pages_plain_text_list(ocr_json: dict) -> list[str]:
         page_map = _page_text_map_from_pages_markdown(ocr_json)
     else:
         doc = ad.aws.textract.open_textract_document_from_ocr_json(
-            ocr_json, document_id="", org_id=None
+            ocr_json, document_id="", team_id=None
         )
         page_map = ad.aws.textract.page_text_map_from_ocr_document(doc)
     if not page_map:
@@ -206,9 +206,9 @@ async def save_ocr_text_from_json(
     ocr_json,
     metadata: dict = None,
     force: bool = False,
-    org_id: str = None,
+    team_id: str = None,
     ocr_type: Optional[Literal["textract", "mistral", "llm", "pymupdf"]] = None,
-    ocr_cfg: "ad.ocr.OrgOcrConfig | None" = None,
+    ocr_cfg: "ad.ocr.TeamOcrConfig | None" = None,
 ):
     """
     Build and save per-page and full-document plain text from stored OCR JSON.
@@ -220,13 +220,13 @@ async def save_ocr_text_from_json(
     if ot in ("mistral", "mistral_vertex", "llm", "pymupdf"):
         if not isinstance(ocr_json, dict) or not is_pages_markdown_ocr(ocr_json):
             raise ValueError(
-                f"{org_id}/{document_id}: expected pages[].markdown OCR payload for ocr_type={ot}"
+                f"{team_id}/{document_id}: expected pages[].markdown OCR payload for ocr_type={ot}"
             )
         page_text_map = _page_text_map_from_pages_markdown(ocr_json)
     else:
         def _parse_textract():
             doc = ad.aws.textract.open_textract_document_from_ocr_json(
-                ocr_json, document_id=document_id, org_id=org_id
+                ocr_json, document_id=document_id, team_id=team_id
             )
             return ad.aws.textract.page_text_map_from_ocr_document(doc)
 
@@ -235,7 +235,7 @@ async def save_ocr_text_from_json(
     if not force:
         ocr_text = await get_ocr_text(analytiq_client, document_id)
         if ocr_text is not None:
-            logger.info(f"{org_id}/{document_id} OCR text already exists, returning")
+            logger.info(f"{team_id}/{document_id} OCR text already exists, returning")
             return
     else:
         old_n = await get_ocr_n_pages(analytiq_client, document_id)
@@ -255,14 +255,14 @@ async def save_ocr_text_from_json(
 
     for page_idx, page_text in sorted(page_text_map.items()):
         await save_ocr_text(analytiq_client, document_id, page_text, page_idx, metadata)
-        logger.info(f"{org_id}/{document_id}: OCR text saved for page page_idx={page_idx}")
+        logger.info(f"{team_id}/{document_id}: OCR text saved for page page_idx={page_idx}")
 
     text = "\n".join(page_text_map[k] for k in sorted(page_text_map))
     logger.info(
-        f"{org_id}/{document_id}: Saving full OCR text metadata={metadata} length={len(text)}"
+        f"{team_id}/{document_id}: Saving full OCR text metadata={metadata} length={len(text)}"
     )
     await save_ocr_text(analytiq_client, document_id, text, metadata=metadata)
-    logger.info(f"{org_id}/{document_id}: OCR text save complete")
+    logger.info(f"{team_id}/{document_id}: OCR text save complete")
 
 
 async def get_ocr_metadata(analytiq_client, document_id: str) -> dict:
@@ -295,16 +295,16 @@ def export_pages_markdown_full_text(ocr_json: dict) -> str:
     return "\n\n".join(parts)
 
 
-def _export_ocr_markdown_sync(ocr_json, *, document_id: str, org_id: Optional[str]) -> str:
+def _export_ocr_markdown_sync(ocr_json, *, document_id: str, team_id: Optional[str]) -> str:
     if is_pages_markdown_ocr(ocr_json):
         return export_pages_markdown_full_text(ocr_json)
     doc = ad.aws.textract.open_textract_document_from_ocr_json(
-        ocr_json, document_id=document_id, org_id=org_id
+        ocr_json, document_id=document_id, team_id=team_id
     )
     return doc.to_markdown()
 
 
-def _export_ocr_html_sync(ocr_json, *, document_id: str, org_id: Optional[str]) -> str:
+def _export_ocr_html_sync(ocr_json, *, document_id: str, team_id: Optional[str]) -> str:
     if is_pages_markdown_ocr(ocr_json):
         from markdown_it import MarkdownIt
 
@@ -314,7 +314,7 @@ def _export_ocr_html_sync(ocr_json, *, document_id: str, org_id: Optional[str]) 
             parts.append(md.render(p.get("markdown") or ""))
         return "\n".join(parts)
     doc = ad.aws.textract.open_textract_document_from_ocr_json(
-        ocr_json, document_id=document_id, org_id=org_id
+        ocr_json, document_id=document_id, team_id=team_id
     )
     return doc.to_html()
 
@@ -323,25 +323,25 @@ def _export_ocr_tables_excel_sync(
     ocr_json,
     *,
     document_id: str,
-    org_id: Optional[str],
+    team_id: Optional[str],
     table_index: Optional[int],
 ) -> bytes:
     if is_pages_markdown_ocr(ocr_json):
         raise ValueError(
-            f"{org_id}/{document_id}: Excel table export requires Textract OCR, not pages-markdown"
+            f"{team_id}/{document_id}: Excel table export requires Textract OCR, not pages-markdown"
         )
     doc = ad.aws.textract.open_textract_document_from_ocr_json(
-        ocr_json, document_id=document_id, org_id=org_id
+        ocr_json, document_id=document_id, team_id=team_id
     )
     if not doc.tables:
-        raise ValueError(f"{org_id}/{document_id}: no tables in OCR for Excel export")
+        raise ValueError(f"{team_id}/{document_id}: no tables in OCR for Excel export")
     fd, path = tempfile.mkstemp(suffix=".xlsx")
     os.close(fd)
     try:
         if table_index is not None:
             if table_index < 0 or table_index >= len(doc.tables):
                 raise ValueError(
-                    f"{org_id}/{document_id}: table_index out of range "
+                    f"{team_id}/{document_id}: table_index out of range "
                     f"(have {len(doc.tables)} tables)"
                 )
             doc.tables[table_index].to_excel(filepath=path)
@@ -360,17 +360,17 @@ async def export_ocr_markdown(
     analytiq_client,
     document_id: str,
     *,
-    org_id: Optional[str] = None,
+    team_id: Optional[str] = None,
 ) -> str:
     """Linearize OCR to Markdown from stored OCR JSON."""
     ocr_json = await get_ocr_json(analytiq_client, document_id)
     if ocr_json is None:
-        raise ValueError(f"{org_id}/{document_id}: OCR data not found")
+        raise ValueError(f"{team_id}/{document_id}: OCR data not found")
     return await asyncio.to_thread(
         _export_ocr_markdown_sync,
         ocr_json,
         document_id=document_id,
-        org_id=org_id,
+        team_id=team_id,
     )
 
 
@@ -378,17 +378,17 @@ async def export_ocr_html(
     analytiq_client,
     document_id: str,
     *,
-    org_id: Optional[str] = None,
+    team_id: Optional[str] = None,
 ) -> str:
     """Linearize OCR to HTML from stored OCR JSON."""
     ocr_json = await get_ocr_json(analytiq_client, document_id)
     if ocr_json is None:
-        raise ValueError(f"{org_id}/{document_id}: OCR data not found")
+        raise ValueError(f"{team_id}/{document_id}: OCR data not found")
     return await asyncio.to_thread(
         _export_ocr_html_sync,
         ocr_json,
         document_id=document_id,
-        org_id=org_id,
+        team_id=team_id,
     )
 
 
@@ -396,16 +396,16 @@ async def export_ocr_tables_excel(
     analytiq_client,
     document_id: str,
     *,
-    org_id: Optional[str] = None,
+    team_id: Optional[str] = None,
     table_index: Optional[int] = None,
 ) -> bytes:
     ocr_json = await get_ocr_json(analytiq_client, document_id)
     if ocr_json is None:
-        raise ValueError(f"{org_id}/{document_id}: OCR data not found")
+        raise ValueError(f"{team_id}/{document_id}: OCR data not found")
     return await asyncio.to_thread(
         _export_ocr_tables_excel_sync,
         ocr_json,
         document_id=document_id,
-        org_id=org_id,
+        team_id=team_id,
         table_index=table_index,
     )

@@ -22,9 +22,9 @@ _FIELD_MAP: dict[str, str | None] = {
 _DATETIME_FIELDS = {"created_at"}
 
 
-async def list_tags_for_org(
+async def list_tags_for_team(
     db: Any,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int,
     limit: int,
@@ -32,13 +32,13 @@ async def list_tags_for_org(
     sort_model: list | None,
     filter_model: dict | None,
 ) -> tuple[list[dict[str, Any]], int]:
-    query: dict[str, Any] = {"organization_id": organization_id}
+    query: dict[str, Any] = {"team_id": team_id}
     if name_search:
         query["name"] = {"$regex": name_search, "$options": "i"}
 
     grid_match = await build_filter_match(
         filter_model, _FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields=_DATETIME_FIELDS,
     )
     if grid_match:

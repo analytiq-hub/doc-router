@@ -26,7 +26,7 @@
       "slot": "googleDriveOAuth2Api",
       "label": "Credential to connect with",
       "required": true,
-      "docrouter_binding": "organization_credential_kind:googleDriveOAuth2Api"
+      "docrouter_binding": "team_credential_kind:googleDriveOAuth2Api"
     }
   ],
   "parameter_schema_ref": "parameter.schema.json"

@@ -1,9 +1,9 @@
 import { start, dump, sleep, OUT, base, clickText } from './probe-lib.ts';
 
-const ORG = '6afe2e5ec0d7f78066bd49dd';
+const TEAM = '6afe2e5ec0d7f78066bd49dd';
 const { browser, page } = await start();
 
-await page.goto(`${base}/orgs/${ORG}/docs?tab=upload`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/${TEAM}/docs?tab=upload`, { waitUntil: 'networkidle0' });
 await sleep(1000);
 const input = await page.$('input[type=file]');
 await (input as any).uploadFile(new URL('.cache/FNOL_CLAIM-AUTO-0001.pdf', import.meta.url).pathname);

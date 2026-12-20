@@ -3,7 +3,7 @@ import json
 import pytest
 from bson import ObjectId
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _tag_body(name: str, description: str) -> dict:
@@ -12,7 +12,7 @@ def _tag_body(name: str, description: str) -> dict:
 
 def _list_tags(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         params=params,
         headers=get_auth_headers(),
     )
@@ -28,7 +28,7 @@ async def test_tags_grid_sort_filters_focused(test_db, mock_auth):
         ("Beta Tag", "second"),
     ):
         r = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/tags",
+            f"/v0/teams/{TEST_TEAM_ID}/tags",
             json=_tag_body(name, desc),
             headers=get_auth_headers(),
         )
@@ -65,14 +65,14 @@ async def test_tags_grid_sort_filters_focused(test_db, mock_auth):
     assert r["tags"][0]["name"] == "Gamma Tag"
 
     bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         params={"sort": "not-json"},
         headers=get_auth_headers(),
     )
     assert bad.status_code == 400
 
     bad_f = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         params={"filters": "not-json"},
         headers=get_auth_headers(),
     )
@@ -81,7 +81,7 @@ async def test_tags_grid_sort_filters_focused(test_db, mock_auth):
 
 def _create_tag(name: str) -> str:
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": name, "color": "#000000"},
         headers=get_auth_headers(),
     )

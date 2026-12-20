@@ -5,7 +5,7 @@ import type { FlowExecution, FlowPinData } from '@docrouter/sdk';
 import type { Edge, Node } from 'reactflow';
 import { CheckCircleIcon } from '@heroicons/react/24/solid';
 import { ExclamationCircleIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { formatLocalDate } from '@/utils/date';
 import { ChevronDownIcon, ChevronUpIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { FlowRfNodeData } from './flowRf';
@@ -95,7 +95,7 @@ function nodeLabel(nodes: Node<FlowRfNodeData>[] | undefined, nodeId: string): s
 }
 
 const FlowLogsPanel: React.FC<{
-  orgApi: DocRouterOrgApi;
+  teamApi: DocRouterTeamApi;
   flowId: string;
   focusExecutionId: string | null;
   onClearFocus: () => void;
@@ -115,7 +115,7 @@ const FlowLogsPanel: React.FC<{
   /** When true, disable the log-details column split (e.g. node config modal is open). */
   disableDetailSplitResize?: boolean;
 }> = ({
-  orgApi,
+  teamApi,
   flowId,
   focusExecutionId,
   onClearFocus,
@@ -187,7 +187,7 @@ const FlowLogsPanel: React.FC<{
       try {
         setErr('');
         setLoading(true);
-        const ex = await orgApi.getExecution(flowId, id);
+        const ex = await teamApi.getExecution(flowId, id);
         setExecution(ex);
       } catch (e: unknown) {
         setErr(e instanceof Error ? e.message : 'Failed to load execution');
@@ -196,7 +196,7 @@ const FlowLogsPanel: React.FC<{
         setLoading(false);
       }
     },
-    [orgApi, flowId],
+    [teamApi, flowId],
   );
 
   useEffect(() => {
@@ -234,7 +234,7 @@ const FlowLogsPanel: React.FC<{
     try {
       setDeleteLoading(true);
       setErr('');
-      await orgApi.deleteExecution(flowId, id);
+      await teamApi.deleteExecution(flowId, id);
       onExecutionDeleted?.(id);
       onClear();
     } catch (e: unknown) {
@@ -249,7 +249,7 @@ const FlowLogsPanel: React.FC<{
     try {
       setResumeLoading(true);
       setErr('');
-      const res = await orgApi.resumeExecution(flowId, execution.execution_id);
+      const res = await teamApi.resumeExecution(flowId, execution.execution_id);
       onExecutionResumed?.(execution.execution_id, res.execution_id);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Failed to resume execution');
@@ -425,8 +425,8 @@ const FlowLogsPanel: React.FC<{
   const flowBlobDownloadContext = useMemo((): FlowExecutionBlobContext | null => {
     const eid = execution?.execution_id?.trim();
     if (!eid) return null;
-    return { organizationId: orgApi.organizationId, flowId, executionId: eid };
-  }, [execution?.execution_id, orgApi.organizationId, flowId]);
+    return { teamId: teamApi.teamId, flowId, executionId: eid };
+  }, [execution?.execution_id, teamApi.teamId, flowId]);
 
   const selectedParametersValue = useMemo(() => {
     const flowNode = selectedNode?.data?.flowNode;

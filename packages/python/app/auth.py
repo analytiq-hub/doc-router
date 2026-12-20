@@ -47,14 +47,14 @@ security = HTTPBearer(auto_error=False)
 
 def get_api_context(path: str) -> tuple[str, Optional[str]]:
     """
-    Parse the API path to determine context (account vs org) and org_id if present.
-    Returns (context_type, organization_id)
+    Parse the API path to determine context (account vs team) and team_id if present.
+    Returns (context_type, team_id)
     """
     parts = path.split('/')
     if len(parts) > 2 and parts[2] == "account":
         return "account", None
-    elif len(parts) > 2 and parts[2] == "orgs":
-        return "organization", parts[3]
+    elif len(parts) > 2 and parts[2] == "teams":
+        return "team", parts[3]
     return "unknown", None
 
 def is_access_token_expired(stored_token: dict) -> bool:
@@ -77,12 +77,12 @@ def is_access_token_expired(stored_token: dict) -> bool:
     return datetime.now(UTC) >= expires_at
 
 
-def extract_org_id_from_path(path: str) -> Optional[str]:
+def extract_team_id_from_path(path: str) -> Optional[str]:
     """
-    Extract organization ID from the path.
+    Extract team ID from the path.
     """
     parts = path.split('/')
-    if len(parts) > 2 and parts[2] == "orgs":
+    if len(parts) > 2 and parts[2] == "teams":
         return parts[3]
     return None
 
@@ -204,7 +204,7 @@ async def get_current_user(
     """
     Validate user based on JWT or API token, considering the API context.
     Account APIs only accept account-level tokens.
-    Organization APIs only accept org-specific tokens for that organization.
+    Team APIs only accept team-specific tokens for that team.
     Accepts the API token via Authorization: Bearer or X-Api-Key header.
     Browser clients may send the session JWT in the httpOnly cookie (no Bearer).
     """
@@ -222,7 +222,7 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="No authentication credentials provided")
 
     # Get API context
-    context_type, org_id = get_api_context(request.url.path)
+    context_type, team_id = get_api_context(request.url.path)
 
     try:
         # Try JWT first — only possible when Bearer credentials are present
@@ -238,10 +238,10 @@ async def get_current_user(
 
     if context_type == "account":
         # For account APIs, only accept account-level tokens
-        token_query["organization_id"] = None
-    elif context_type == "organization" and org_id:
-        # For org APIs, only accept tokens for that specific org
-        token_query["organization_id"] = org_id
+        token_query["team_id"] = None
+    elif context_type == "team" and team_id:
+        # For team APIs, only accept tokens for that specific team
+        token_query["team_id"] = team_id
     else:
         raise HTTPException(status_code=401, detail=f"Invalid API context: '{context_type}'")
 
@@ -255,19 +255,19 @@ async def get_current_user(
         user = await db.users.find_one({"_id": ObjectId(stored_token["user_id"])})
         if not user:
             raise HTTPException(status_code=401, detail="User not found in database")
-        if stored_token.get("organization_id") is None and not user_document_is_sysadmin(user):
+        if stored_token.get("team_id") is None and not user_document_is_sysadmin(user):
             # Account-level tokens are for sysadmins only (also covers a sysadmin demoted later).
             raise HTTPException(status_code=401, detail="Account-level API tokens are for sysadmins only")
 
-        # Extract organization from URL path
+        # Extract team from URL path
         path = request.url.path if request else ""
-        org_id = extract_org_id_from_path(path)
+        team_id = extract_team_id_from_path(path)
 
-        # Check if token's organization matches URL organization
-        if org_id and stored_token.get("organization_id") != org_id:
+        # Check if token's team matches URL team
+        if team_id and stored_token.get("team_id") != team_id:
             raise HTTPException(
                 status_code=403,
-                detail="Token is not valid for this organization"
+                detail="Token is not valid for this team"
             )
 
         return User(
@@ -304,69 +304,69 @@ def user_document_is_sysadmin(user: Optional[dict]) -> bool:
 
 
 async def is_system_admin(user_id: str) -> bool:
-    """True when the user has platform sysadmin (not org Admin permission group)."""
+    """True when the user has platform sysadmin (not team Admin permission group)."""
     db = ad.common.get_async_db()
     db_user = await db.users.find_one({"_id": ObjectId(user_id)}, projection={"system_role": 1})
     return user_document_is_sysadmin(db_user)
 
-async def is_organization_admin(org_id: str, user_id: str) -> bool:
-    from analytiq_data.org_permissions import CAPABILITY_ORG_ADMIN, user_has_org_capability
+async def is_team_admin(team_id: str, user_id: str) -> bool:
+    from analytiq_data.team_permissions import CAPABILITY_TEAM_ADMIN, user_has_team_capability
 
     db = ad.common.get_async_db()
-    if await user_has_org_capability(db, org_id, user_id, CAPABILITY_ORG_ADMIN):
+    if await user_has_team_capability(db, team_id, user_id, CAPABILITY_TEAM_ADMIN):
         return True
-    logger.info(f"User is not an org admin (or org missing): org_id={org_id} user_id={user_id}")
+    logger.info(f"User is not a team admin (or team missing): team_id={team_id} user_id={user_id}")
     return False
 
-async def is_organization_member(org_id: str, user_id: str):
+async def is_team_member(team_id: str, user_id: str):
     """
-    Check if a user is a member of an organization
+    Check if a user is a member of a team
     """
     db = ad.common.get_async_db()
-    org = await db.organizations.find_one(
-        {"_id": ObjectId(org_id), "members.user_id": user_id},
+    team = await db.teams.find_one(
+        {"_id": ObjectId(team_id), "members.user_id": user_id},
         projection={"_id": 1},
     )
-    if not org:
-        logger.info(f"User is not an org member (or org missing): org_id={org_id} user_id={user_id}")
+    if not team:
+        logger.info(f"User is not a team member (or team missing): team_id={team_id} user_id={user_id}")
         return False
 
     return True
 
 
-async def users_share_organization(user_id_a: str, user_id_b: str) -> bool:
-    """True when both users belong to at least one organization."""
+async def users_share_team(user_id_a: str, user_id_b: str) -> bool:
+    """True when both users belong to at least one team."""
     if user_id_a == user_id_b:
         return True
     db = ad.common.get_async_db()
-    shared = await db.organizations.find_one(
+    shared = await db.teams.find_one(
         {"members.user_id": {"$all": [user_id_a, user_id_b]}},
         projection={"_id": 1},
     )
     return shared is not None
 
-async def get_admin_or_org_user(
-    organization_id: str,
+async def get_admin_or_team_user(
+    team_id: str,
     current_user: User = Depends(get_current_user)
 ):
     is_admin = await is_system_admin(current_user.user_id)
     if is_admin:
         return current_user
-    is_member = await is_organization_member(organization_id, current_user.user_id)
+    is_member = await is_team_member(team_id, current_user.user_id)
     if not is_member:
-        raise HTTPException(status_code=403, detail="You are not a member of this organization")
+        raise HTTPException(status_code=403, detail="You are not a member of this team")
 
     return current_user
 
-async def get_org_id_from_token(token: str) -> Optional[str]:
+async def get_team_id_from_token(token: str) -> Optional[str]:
     """
-    Resolve an API token to its organization ID.
+    Resolve an API token to its team ID.
     
     Args:
         token: The API token to resolve
         
     Returns:
-        The organization ID if the token is valid and org-specific, 
+        The team ID if the token is valid and team-specific, 
         None if account-level token, or raises HTTPException if invalid
         
     Raises:
@@ -380,16 +380,16 @@ async def get_org_id_from_token(token: str) -> Optional[str]:
         raise HTTPException(status_code=401, detail="Invalid token")
     if is_access_token_expired(stored_token):
         raise HTTPException(status_code=401, detail="API token expired")
-    if stored_token.get("organization_id") is None:
+    if stored_token.get("team_id") is None:
         owner = await db.users.find_one({"_id": ObjectId(stored_token["user_id"])}, projection={"system_role": 1})
         if not user_document_is_sysadmin(owner):
             raise HTTPException(status_code=401, detail="Account-level API tokens are for sysadmins only")
 
-    return stored_token.get("organization_id")
+    return stored_token.get("team_id")
 
 
-from app.org_auth import (
-    get_org_user,
-    require_org_admin_capability as get_org_admin_user,
-    require_org_billing_read as get_org_billing_read_user,
+from app.team_auth import (
+    get_team_user,
+    require_team_admin_capability as get_team_admin_user,
+    require_team_billing_read as get_team_billing_read_user,
 )

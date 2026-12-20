@@ -1,7 +1,7 @@
 import { start, dump, sleep, OUT, base, clickText } from './probe-lib.ts';
 
 const { browser, page } = await start();
-await page.goto(`${base}/orgs/6795345439604beca2b2808d/flows/6a386e942647557e5dab4082`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/6795345439604beca2b2808d/flows/6a386e942647557e5dab4082`, { waitUntil: 'networkidle0' });
 await sleep(1500);
 const t0 = Date.now();
 await page.click('xpath///button[not(@aria-label)][normalize-space(.)="Execute flow"]');

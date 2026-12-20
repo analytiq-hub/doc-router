@@ -11,7 +11,7 @@ One request in, one result out: the nodes do not know which runner they use.
 - ``disabled``: Code nodes fail with a clear error.
 
 The code never gets access to stored files by key: input files are fetched by the node (scoped to
-the run's organization) and passed in; files the code creates come back in the result and the node
+the run's team) and passed in; files the code creates come back in the result and the node
 stores them for the run.
 """
 

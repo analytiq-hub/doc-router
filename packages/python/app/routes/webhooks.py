@@ -10,8 +10,8 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 import analytiq_data as ad
-from app.auth import get_org_admin_user
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute, require_org_admin_capability
+from app.auth import get_team_admin_user
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute, require_team_admin_capability
 from app.models import User
 
 logger = logging.getLogger(__name__)
@@ -174,7 +174,7 @@ class WebhookDeliveryDetailResponse(BaseModel):
     id: str
     event_id: str
     event_type: str
-    organization_id: str
+    team_id: str
     webhook_id: Optional[str] = None
     document_id: Optional[str] = None
     prompt_revid: Optional[str] = None
@@ -234,7 +234,7 @@ def _delivery_row_to_detail(row: dict) -> WebhookDeliveryDetailResponse:
         id=str(row["_id"]),
         event_id=row.get("event_id", ""),
         event_type=row.get("event_type", ""),
-        organization_id=str(row.get("organization_id", "")),
+        team_id=str(row.get("team_id", "")),
         webhook_id=row.get("webhook_id"),
         document_id=row.get("document_id"),
         prompt_revid=row.get("prompt_revid"),
@@ -259,18 +259,18 @@ def _delivery_row_to_detail(row: dict) -> WebhookDeliveryDetailResponse:
     )
 
 
-@webhooks_router.get("/v0/orgs/{organization_id}/webhooks/deliveries", response_model=ListWebhookDeliveriesResponse)
+@webhooks_router.get("/v0/teams/{team_id}/webhooks/deliveries", response_model=ListWebhookDeliveriesResponse)
 async def list_webhook_deliveries(
-    organization_id: str,
+    team_id: str,
     status: Optional[str] = Query(None, description="Filter by status (pending|processing|delivered|failed)"),
     event_type: Optional[str] = Query(None, description="Filter by event_type"),
     webhook_id: Optional[str] = Query(None, description="Filter by webhook endpoint id"),
     skip: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     db = ad.common.get_async_db()
-    query: dict = {"organization_id": organization_id}
+    query: dict = {"team_id": team_id}
     if status:
         query["status"] = status
     if event_type:
@@ -315,18 +315,18 @@ async def list_webhook_deliveries(
 
 
 @webhooks_router.get(
-    "/v0/orgs/{organization_id}/webhooks/deliveries/{delivery_id}",
+    "/v0/teams/{team_id}/webhooks/deliveries/{delivery_id}",
     response_model=WebhookDeliveryDetailResponse,
 )
 async def get_webhook_delivery(
-    organization_id: str,
+    team_id: str,
     delivery_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     db = ad.common.get_async_db()
     did = _object_id_or_404(delivery_id, "delivery")
     row = await db[ad.webhooks.DELIVERIES_COLLECTION].find_one(
-        {"_id": did, "organization_id": organization_id}
+        {"_id": did, "team_id": team_id}
     )
     if not row:
         raise HTTPException(status_code=404, detail="Delivery not found")
@@ -335,11 +335,11 @@ async def get_webhook_delivery(
     return _delivery_row_to_detail(row)
 
 
-@webhooks_router.post("/v0/orgs/{organization_id}/webhooks/deliveries/{delivery_id}/retry", response_model=WebhookRetryResponse)
+@webhooks_router.post("/v0/teams/{team_id}/webhooks/deliveries/{delivery_id}/retry", response_model=WebhookRetryResponse)
 async def retry_webhook_delivery(
-    organization_id: str,
+    team_id: str,
     delivery_id: str,
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ):
     """
     Manually retry a delivery by setting it back to pending and enqueueing a webhook queue message.
@@ -348,13 +348,13 @@ async def retry_webhook_delivery(
     now = datetime.now(UTC)
     did = _object_id_or_404(delivery_id, "delivery")
     row = await db[ad.webhooks.DELIVERIES_COLLECTION].find_one(
-        {"_id": did, "organization_id": organization_id}
+        {"_id": did, "team_id": team_id}
     )
     if not row:
         raise HTTPException(status_code=404, detail="Delivery not found")
 
     await db[ad.webhooks.DELIVERIES_COLLECTION].update_one(
-        {"_id": did, "organization_id": organization_id},
+        {"_id": did, "team_id": team_id},
         {"$set": {"status": "pending", "next_attempt_at": now, "updated_at": now}},
     )
 
@@ -364,35 +364,35 @@ async def retry_webhook_delivery(
 
 
 @webhooks_router.get(
-    "/v0/orgs/{organization_id}/webhooks",
+    "/v0/teams/{team_id}/webhooks",
     response_model=List[WebhookEndpointResponse],
 )
-async def list_org_webhooks(
-    organization_id: str,
-    current_user: User = Depends(require_org_config_read),
+async def list_team_webhooks(
+    team_id: str,
+    current_user: User = Depends(require_team_config_read),
 ):
     db = ad.common.get_async_db()
-    cursor = db[ad.webhooks.ENDPOINTS_COLLECTION].find({"organization_id": organization_id}).sort("created_at", 1)
+    cursor = db[ad.webhooks.ENDPOINTS_COLLECTION].find({"team_id": team_id}).sort("created_at", 1)
     docs = await cursor.to_list(length=None)
     return [_endpoint_doc_to_response(doc) for doc in docs]
 
 
 @webhooks_router.post(
-    "/v0/orgs/{organization_id}/webhooks",
+    "/v0/teams/{team_id}/webhooks",
     response_model=WebhookEndpointResponse,
     status_code=201,
 )
-async def create_org_webhook(
-    organization_id: str,
+async def create_team_webhook(
+    team_id: str,
     request: WebhookEndpointCreateRequest = Body(...),
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
     response: Response = None,
 ):
     db = ad.common.get_async_db()
-    org_oid = _object_id_or_404(organization_id, "organization")
-    org = await db.organizations.find_one({"_id": org_oid})
-    if not org:
-        raise HTTPException(status_code=404, detail="Organization not found")
+    team_oid = _object_id_or_404(team_id, "team")
+    team = await db.teams.find_one({"_id": team_oid})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
 
     now = datetime.now(UTC)
 
@@ -401,7 +401,7 @@ async def create_org_webhook(
     await _validate_webhook_target(url_str)
 
     doc: dict = {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "name": request.name,
         "enabled": request.enabled,
         "url": url_str,
@@ -440,24 +440,24 @@ async def create_org_webhook(
 
     webhook_id = str(result.inserted_id)
     if response is not None:
-        response.headers["Location"] = f"/fastapi/v0/orgs/{organization_id}/webhooks/{webhook_id}"
+        response.headers["Location"] = f"/fastapi/v0/teams/{team_id}/webhooks/{webhook_id}"
 
     return _endpoint_doc_to_response(created, generated_secret=generated_secret)
 
 
 @webhooks_router.get(
-    "/v0/orgs/{organization_id}/webhooks/{webhook_id}",
+    "/v0/teams/{team_id}/webhooks/{webhook_id}",
     response_model=WebhookEndpointResponse,
 )
-async def get_org_webhook(
-    organization_id: str,
+async def get_team_webhook(
+    team_id: str,
     webhook_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     db = ad.common.get_async_db()
     wid = _object_id_or_404(webhook_id, "webhook")
     doc = await db[ad.webhooks.ENDPOINTS_COLLECTION].find_one(
-        {"_id": wid, "organization_id": organization_id}
+        {"_id": wid, "team_id": team_id}
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -465,19 +465,19 @@ async def get_org_webhook(
 
 
 @webhooks_router.put(
-    "/v0/orgs/{organization_id}/webhooks/{webhook_id}",
+    "/v0/teams/{team_id}/webhooks/{webhook_id}",
     response_model=WebhookEndpointResponse,
 )
-async def update_org_webhook(
-    organization_id: str,
+async def update_team_webhook(
+    team_id: str,
     webhook_id: str,
     request: WebhookEndpointUpdateRequest = Body(...),
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ):
     db = ad.common.get_async_db()
     wid = _object_id_or_404(webhook_id, "webhook")
     existing = await db[ad.webhooks.ENDPOINTS_COLLECTION].find_one(
-        {"_id": wid, "organization_id": organization_id}
+        {"_id": wid, "team_id": team_id}
     )
     if not existing:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -531,12 +531,12 @@ async def update_org_webhook(
 
     if update:
         await db[ad.webhooks.ENDPOINTS_COLLECTION].update_one(
-            {"_id": wid, "organization_id": organization_id},
+            {"_id": wid, "team_id": team_id},
             {"$set": update},
         )
 
     doc = await db[ad.webhooks.ENDPOINTS_COLLECTION].find_one(
-        {"_id": wid, "organization_id": organization_id}
+        {"_id": wid, "team_id": team_id}
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Webhook not found after update")
@@ -544,18 +544,18 @@ async def update_org_webhook(
 
 
 @webhooks_router.delete(
-    "/v0/orgs/{organization_id}/webhooks/{webhook_id}",
+    "/v0/teams/{team_id}/webhooks/{webhook_id}",
     status_code=204,
 )
-async def delete_org_webhook(
-    organization_id: str,
+async def delete_team_webhook(
+    team_id: str,
     webhook_id: str,
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ):
     db = ad.common.get_async_db()
     wid = _object_id_or_404(webhook_id, "webhook")
     res = await db[ad.webhooks.ENDPOINTS_COLLECTION].delete_one(
-        {"_id": wid, "organization_id": organization_id}
+        {"_id": wid, "team_id": team_id}
     )
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -563,18 +563,18 @@ async def delete_org_webhook(
 
 
 @webhooks_router.post(
-    "/v0/orgs/{organization_id}/webhooks/{webhook_id}/test",
+    "/v0/teams/{team_id}/webhooks/{webhook_id}/test",
     response_model=WebhookTestResponse,
 )
-async def test_org_webhook_endpoint(
-    organization_id: str,
+async def test_team_webhook_endpoint(
+    team_id: str,
     webhook_id: str,
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     delivery_id = await ad.webhooks.enqueue_event(
         analytiq_client,
-        organization_id=organization_id,
+        team_id=team_id,
         event_type="webhook.test",
         document_id=None,
         error=None,

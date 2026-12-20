@@ -110,15 +110,15 @@ class FlowTriggerService:
             if not revision:
                 logger.warning(f"Active flow {flow_id!r} missing revision {rev_id!r}")
                 continue
-            org_id = header.get("organization_id") or ""
+            team_id = header.get("team_id") or ""
             try:
-                await self._registry.register_flow(org_id, flow_id, str(rev_id), revision)
+                await self._registry.register_flow(team_id, flow_id, str(rev_id), revision)
             except ad.flows.FlowValidationError as e:
                 logger.error(f"Failed to register triggers for flow {flow_id!r}: {e}")
 
     async def register_flow(
         self,
-        organization_id: str,
+        team_id: str,
         flow_id: str,
         flow_revid: str,
         revision: dict[str, Any],
@@ -126,7 +126,7 @@ class FlowTriggerService:
         run_immediately: bool = False,
     ) -> None:
         await self._registry.register_flow(
-            organization_id,
+            team_id,
             flow_id,
             flow_revid,
             revision,

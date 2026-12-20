@@ -1,8 +1,8 @@
 import type { Form } from '@docrouter/sdk';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 
 export async function loadDocumentMatchingForms(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   documentId: string,
   options?: { limit?: number },
 ): Promise<{ tagIds: string[]; forms: Form[]; totalCount: number; documentName: string | null }> {

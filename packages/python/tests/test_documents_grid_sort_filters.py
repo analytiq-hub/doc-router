@@ -5,7 +5,7 @@ from datetime import datetime, UTC
 import pytest
 from bson import ObjectId
 
-from .conftest_utils import client, TEST_ORG_ID, get_auth_headers
+from .conftest_utils import client, TEST_TEAM_ID, get_auth_headers
 
 
 def _minimal_pdf_data_url(name: str) -> dict:
@@ -18,7 +18,7 @@ def _minimal_pdf_data_url(name: str) -> dict:
 
 def _list_docs(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         params=params,
         headers=get_auth_headers(),
     )
@@ -35,7 +35,7 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
 
     # Create tags
     cv_tag = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": "CV", "color": "#FF0000"},
         headers=get_auth_headers(),
     )
@@ -43,7 +43,7 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
     cv_tag_id = cv_tag.json()["id"]
 
     finance_tag = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": "Finance", "color": "#00FF00"},
         headers=get_auth_headers(),
     )
@@ -52,7 +52,7 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
 
     # Upload three documents (upload_date/uploaded_by/state are overridden below for determinism)
     up1 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{**_minimal_pdf_data_url("Alpha CV.pdf"), "tag_ids": [cv_tag_id], "metadata": {"type": "cv"}}]},
         headers=get_auth_headers(),
     )
@@ -60,7 +60,7 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
     doc1_id = up1.json()["documents"][0]["document_id"]
 
     up2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{**_minimal_pdf_data_url("Beta Invoice.pdf"), "tag_ids": [finance_tag_id], "metadata": {"type": "invoice"}}]},
         headers=get_auth_headers(),
     )
@@ -68,7 +68,7 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
     doc2_id = up2.json()["documents"][0]["document_id"]
 
     up3 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{**_minimal_pdf_data_url("Gamma Notes.pdf"), "tag_ids": [], "metadata": {"type": "notes"}}]},
         headers=get_auth_headers(),
     )
@@ -78,15 +78,15 @@ async def test_documents_grid_sort_and_filters_focused(test_db, mock_auth):
     # Make docs deterministic for sorting/filtering semantics
     docs = test_db["docs"]
     await docs.update_one(
-        {"_id": ObjectId(doc1_id), "organization_id": TEST_ORG_ID},
+        {"_id": ObjectId(doc1_id), "team_id": TEST_TEAM_ID},
         {"$set": {"uploaded_by": "alice@example.com", "state": "uploaded", "upload_date": datetime(2026, 1, 1, tzinfo=UTC)}},
     )
     await docs.update_one(
-        {"_id": ObjectId(doc2_id), "organization_id": TEST_ORG_ID},
+        {"_id": ObjectId(doc2_id), "team_id": TEST_TEAM_ID},
         {"$set": {"uploaded_by": "bob@example.com", "state": "ocr_failed", "upload_date": datetime(2026, 2, 1, tzinfo=UTC)}},
     )
     await docs.update_one(
-        {"_id": ObjectId(doc3_id), "organization_id": TEST_ORG_ID},
+        {"_id": ObjectId(doc3_id), "team_id": TEST_TEAM_ID},
         {"$set": {"uploaded_by": "charlie@example.com", "state": "uploaded", "upload_date": datetime(2026, 3, 1, tzinfo=UTC)}},
     )
 
@@ -167,7 +167,7 @@ async def test_name_search_match_rank_exact_prefix_substring(test_db, mock_auth)
     docs_coll = test_db["docs"]
 
     up_exact = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("a.txt")]},
         headers=get_auth_headers(),
     )
@@ -175,7 +175,7 @@ async def test_name_search_match_rank_exact_prefix_substring(test_db, mock_auth)
     id_exact = up_exact.json()["documents"][0]["document_id"]
 
     up_prefix = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("a.txt_v2.txt")]},
         headers=get_auth_headers(),
     )
@@ -183,7 +183,7 @@ async def test_name_search_match_rank_exact_prefix_substring(test_db, mock_auth)
     id_prefix = up_prefix.json()["documents"][0]["document_id"]
 
     up_substr = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("my_a.txt")]},
         headers=get_auth_headers(),
     )
@@ -212,7 +212,7 @@ async def test_name_search_exact_beats_substring_older_doc(test_db, mock_auth):
     docs_coll = test_db["docs"]
 
     up_exact = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("1.txt")]},
         headers=get_auth_headers(),
     )
@@ -220,7 +220,7 @@ async def test_name_search_exact_beats_substring_older_doc(test_db, mock_auth):
     id_exact = up_exact.json()["documents"][0]["document_id"]
 
     up_substr = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("11.txt")]},
         headers=get_auth_headers(),
     )
@@ -246,7 +246,7 @@ async def test_name_search_same_rank_date_tiebreaker(test_db, mock_auth):
     docs_coll = test_db["docs"]
 
     up_old = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("my_invoice_jan.pdf")]},
         headers=get_auth_headers(),
     )
@@ -254,7 +254,7 @@ async def test_name_search_same_rank_date_tiebreaker(test_db, mock_auth):
     id_old = up_old.json()["documents"][0]["document_id"]
 
     up_new = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("my_invoice_jun.pdf")]},
         headers=get_auth_headers(),
     )
@@ -280,7 +280,7 @@ async def test_name_search_case_insensitive_exact(test_db, mock_auth):
     docs_coll = test_db["docs"]
 
     up_exact = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("a.txt")]},
         headers=get_auth_headers(),
     )
@@ -288,7 +288,7 @@ async def test_name_search_case_insensitive_exact(test_db, mock_auth):
     id_exact = up_exact.json()["documents"][0]["document_id"]
 
     up_prefix = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [_minimal_pdf_data_url("a.txt_v2.txt")]},
         headers=get_auth_headers(),
     )

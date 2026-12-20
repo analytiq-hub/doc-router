@@ -8,7 +8,7 @@ import pytest
 from bson import ObjectId
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, TEST_USER_ID
+from tests.conftest_utils import TEST_TEAM_ID, TEST_USER_ID
 
 
 def _std_node(id_: str, ntype: str, x: int = 0, parameters: dict | None = None) -> dict:
@@ -55,7 +55,7 @@ async def _seed_subflow(db, *, output_key: str = "result") -> str:
     await db.flows.insert_one(
         {
             "_id": flow_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": "Child sub-flow",
             "active": True,
             "active_flow_revid": str(rev_id),
@@ -124,7 +124,7 @@ async def test_execute_flow_node_returns_last_node_output(test_db) -> None:
     }
 
     ctx = ad.flows.ExecutionContext(
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         execution_id=str(ObjectId()),
         flow_id=str(ObjectId()),
         flow_revid=str(ObjectId()),

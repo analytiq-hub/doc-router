@@ -1,4 +1,4 @@
-"""Case tools for the agent (org-scoped case collation)."""
+"""Case tools for the agent (team-scoped case collation)."""
 
 from __future__ import annotations
 
@@ -57,9 +57,9 @@ def _parse_grid_json(params: dict, key: str) -> tuple[Any | None, dict[str, Any]
 
 
 async def list_cases(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     skip = int(params.get("skip", 0))
     limit = min(max(int(params.get("limit", 10)), 1), 200)
     case_search = params.get("case_id_search") or params.get("search")
@@ -95,7 +95,7 @@ async def list_cases(context: dict, params: dict) -> dict[str, Any]:
     aq = context["analytiq_client"]
     cases, total = await ad.common.list_cases(
         aq,
-        org_id,
+        team_id,
         skip=skip,
         limit=limit,
         case_id_search=case_search,
@@ -107,7 +107,7 @@ async def list_cases(context: dict, params: dict) -> dict[str, Any]:
         filter_model=filter_model,
     )
     counts = await ad.common.count_documents_in_cases(
-        aq, org_id, [c["case_id"] for c in cases]
+        aq, team_id, [c["case_id"] for c in cases]
     )
     return {
         "cases": [_case_to_dict(c, counts.get(c["case_id"], 0)) for c in cases],
@@ -117,9 +117,9 @@ async def list_cases(context: dict, params: dict) -> dict[str, Any]:
 
 
 async def get_case(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     case_id = params.get("case_id")
     if not case_id:
         return {"error": "case_id is required"}
@@ -128,17 +128,17 @@ async def get_case(context: dict, params: dict) -> dict[str, Any]:
     except ValueError as e:
         return {"error": str(e)}
     aq = context["analytiq_client"]
-    row = await ad.common.get_case(aq, org_id, str(case_id))
+    row = await ad.common.get_case(aq, team_id, str(case_id))
     if not row:
         return {"error": "Case not found"}
-    count = await ad.common.count_documents_in_case(aq, org_id, str(case_id))
+    count = await ad.common.count_documents_in_case(aq, team_id, str(case_id))
     return _case_to_dict(row, count)
 
 
 async def create_case(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     user_id = context.get("user_id") or context.get("created_by") or "agent"
     name = params.get("name") or params.get("display_name")
     tag_ids = params.get("tag_ids")
@@ -152,7 +152,7 @@ async def create_case(context: dict, params: dict) -> dict[str, Any]:
     try:
         row = await ad.common.create_case(
             context["analytiq_client"],
-            org_id,
+            team_id,
             name=str(name),
             tag_ids=tag_ids,
             metadata=metadata,
@@ -164,9 +164,9 @@ async def create_case(context: dict, params: dict) -> dict[str, Any]:
 
 
 async def update_case(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     case_id = params.get("case_id")
     if not case_id:
         return {"error": "case_id is required"}
@@ -180,7 +180,7 @@ async def update_case(context: dict, params: dict) -> dict[str, Any]:
     try:
         updated = await ad.common.update_case(
             context["analytiq_client"],
-            org_id,
+            team_id,
             str(case_id),
             name=name,
             tag_ids=tag_ids,
@@ -191,15 +191,15 @@ async def update_case(context: dict, params: dict) -> dict[str, Any]:
     if not updated:
         return {"error": "Case not found"}
     count = await ad.common.count_documents_in_case(
-        context["analytiq_client"], org_id, str(case_id)
+        context["analytiq_client"], team_id, str(case_id)
     )
     return _case_to_dict(updated, count)
 
 
 async def delete_case(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     case_id = params.get("case_id")
     if not case_id:
         return {"error": "case_id is required"}
@@ -211,7 +211,7 @@ async def delete_case(context: dict, params: dict) -> dict[str, Any]:
     try:
         deleted = await ad.common.delete_case(
             context["analytiq_client"],
-            org_id,
+            team_id,
             str(case_id),
             cascade_documents=cascade,
         )
@@ -227,9 +227,9 @@ async def delete_case(context: dict, params: dict) -> dict[str, Any]:
 
 
 async def assign_documents_to_case(context: dict, params: dict) -> dict[str, Any]:
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     case_id = params.get("case_id")
     document_ids = params.get("document_ids")
     if not case_id:
@@ -239,11 +239,11 @@ async def assign_documents_to_case(context: dict, params: dict) -> dict[str, Any
     user_id = context.get("user_id") or ""
     try:
         resolved = await ad.common.check_case_assignable(
-            context["analytiq_client"], org_id, str(case_id)
+            context["analytiq_client"], team_id, str(case_id)
         )
         await ad.common.assign_documents_to_case(
             context["analytiq_client"],
-            org_id,
+            team_id,
             [str(d) for d in document_ids],
             resolved,
             created_by=user_id,

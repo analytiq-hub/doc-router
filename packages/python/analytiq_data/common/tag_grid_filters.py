@@ -13,7 +13,7 @@ from bson import ObjectId
 
 async def resolve_tag_filter_values_to_ids(
     db: Any,
-    organization_id: str,
+    team_id: str,
     values: list[str],
 ) -> list[str]:
     """Each entry is either a valid ``ObjectId`` string or a tag ``name`` (exact, case-insensitive)."""
@@ -31,7 +31,7 @@ async def resolve_tag_filter_values_to_ids(
             continue
         doc = await db["tags"].find_one(
             {
-                "organization_id": organization_id,
+                "team_id": team_id,
                 "name": {"$regex": f"^{re.escape(s)}$", "$options": "i"},
             },
             {"_id": 1},

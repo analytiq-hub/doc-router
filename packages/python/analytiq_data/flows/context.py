@@ -33,7 +33,7 @@ class ExecutionContext:
     process-wide `analytiq_client`, and cooperative stop state.
     """
 
-    organization_id: str
+    team_id: str
     execution_id: str
     flow_id: str
     flow_revid: str
@@ -55,7 +55,7 @@ class ExecutionContext:
     node_traces: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: Node currently executing; used by integration helpers when ``node_id`` is omitted.
     active_trace_node_id: str | None = None
-    #: Org setting ``organizations.flow_log_level`` (``ERROR`` | ``INFO`` | ``TRACE``).
+    #: Team setting ``teams.flow_log_level`` (``ERROR`` | ``INFO`` | ``TRACE``).
     flow_log_level: str = "ERROR"
     #: Node ids with confirmed persisted checkpoints (resume skips these).
     completed_nodes: frozenset[str] = field(default_factory=frozenset)

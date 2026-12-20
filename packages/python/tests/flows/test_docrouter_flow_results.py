@@ -13,7 +13,7 @@ import analytiq_data.queue.queue as queue_mod
 from analytiq_data.docrouter_flows.event_dispatch import dispatch_docrouter_event
 from analytiq_data.docrouter_flows.flow_results import FLOW_RESULTS_COLLECTION
 from analytiq_data.msg_handlers import process_flow_run_msg
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 TRIGGER_NODE_ID = "dt1"
 CODE_NODE_ID = "c1"
@@ -107,7 +107,7 @@ async def _insert_document(test_db, *, tag_ids: list[str] | None = None) -> tupl
     await db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": document_id,
             "user_file_name": "invoice.pdf",
             "mongo_file_name": file_key,
@@ -122,14 +122,14 @@ async def _insert_document(test_db, *, tag_ids: list[str] | None = None) -> tupl
     return document_id, file_key
 
 
-async def _insert_org_tag(test_db, name: str) -> str:
+async def _insert_team_tag(test_db, name: str) -> str:
     tag_id = ObjectId()
     await test_db.tags.insert_one(
         {
             "_id": tag_id,
             "name": name,
             "color": "#3B82F6",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC),
         }
@@ -145,9 +145,9 @@ async def _create_and_activate_event_flow(
     auto_tag: bool = True,
 ) -> tuple[str, str, list[str]]:
     if tag_ids is None:
-        tag_ids = [await _insert_org_tag(test_db, f"trigger-{ObjectId()}")] if auto_tag else []
+        tag_ids = [await _insert_team_tag(test_db, f"trigger-{ObjectId()}")] if auto_tag else []
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "doc event flow"},
         headers=get_auth_headers(),
     )
@@ -163,7 +163,7 @@ async def _create_and_activate_event_flow(
         },
     }
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "doc event flow",
@@ -177,7 +177,7 @@ async def _create_and_activate_event_flow(
     assert r1.status_code == 200, r1.text
     rev_id = r1.json()["revision"]["flow_revid"]
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -210,7 +210,7 @@ async def test_flow_run_captures_last_node_result_when_report_result_enabled(tes
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -233,7 +233,7 @@ async def test_flow_run_skips_capture_when_report_result_disabled(test_db, mock_
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -252,7 +252,7 @@ async def test_flow_result_upsert_overwrites_previous_run(test_db, mock_auth):
 
     exec_ids_1 = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -260,7 +260,7 @@ async def test_flow_result_upsert_overwrites_previous_run(test_db, mock_auth):
 
     exec_ids_2 = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -280,14 +280,14 @@ async def test_list_flows_for_document_http(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
     await _run_queued_flow(aq_client, exec_ids[0])
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         params={"document_id": document_id},
         headers=get_auth_headers(),
     )
@@ -310,14 +310,14 @@ async def test_get_flow_document_result_http(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
     await _run_queued_flow(aq_client, exec_ids[0])
 
     r_by_flow = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/result/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/result/{document_id}",
         params={"flow_id": flow_id},
         headers=get_auth_headers(),
     )
@@ -331,7 +331,7 @@ async def test_get_flow_document_result_http(test_db, mock_auth):
     assert item["result"]["flow_output"] is True
 
     r_by_revid = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/result/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/result/{document_id}",
         params={"flow_revid": rev_id},
         headers=get_auth_headers(),
     )
@@ -345,7 +345,7 @@ async def test_get_flow_document_result_not_found_without_capture(test_db, mock_
     document_id, _ = await _insert_document(test_db, tag_ids=flow_tags)
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/result/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/result/{document_id}",
         params={"flow_id": flow_id},
         headers=get_auth_headers(),
     )
@@ -360,7 +360,7 @@ async def test_delete_document_removes_flow_results(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -370,7 +370,7 @@ async def test_delete_document_removes_flow_results(test_db, mock_auth):
     assert await db[FLOW_RESULTS_COLLECTION].count_documents({"document_id": document_id}) == 1
 
     r = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text
@@ -383,7 +383,7 @@ async def test_list_flows_for_document_includes_matching_flow_without_result(tes
     document_id, _ = await _insert_document(test_db, tag_ids=flow_tags)
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         params={"document_id": document_id},
         headers=get_auth_headers(),
     )
@@ -403,7 +403,7 @@ async def test_list_flows_for_document_respects_trigger_tag_filter(test_db, mock
     document_id, _ = await _insert_document(test_db, tag_ids=[tag_id])
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         params={"document_id": document_id},
         headers=get_auth_headers(),
     )

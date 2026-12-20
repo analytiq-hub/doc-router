@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Button } from '@/components/ui/button';
 import { isOCRSupported } from '@/utils/ocr-utils';
 
 type PDFTextPanelProps = {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   /** Current PDF page (1-based), synced from the viewer. */
   page: number;
@@ -15,7 +15,7 @@ type PDFTextPanelProps = {
 };
 
 export default function PDFTextPanel({
-  organizationId,
+  teamId,
   documentId,
   page,
   fileName,
@@ -34,7 +34,7 @@ export default function PDFTextPanel({
     }
     setLoading(true);
     setError(null);
-    const api = new DocRouterOrgApi(organizationId);
+    const api = new DocRouterTeamApi(teamId);
     try {
       const meta = await api.getOCRMetadata({ documentId });
       setOcrType(meta.ocr_type ?? null);
@@ -50,7 +50,7 @@ export default function PDFTextPanel({
     } finally {
       setLoading(false);
     }
-  }, [organizationId, documentId, fileName, page]);
+  }, [teamId, documentId, fileName, page]);
 
   useEffect(() => {
     void load();

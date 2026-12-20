@@ -29,7 +29,7 @@ OCR config** and **input PDF bytes** match a prior run.
 | Layer | Behavior |
 |-------|----------|
 | **`docrouter.ocr` node** | Always loads PDF bytes → `run_flow_ocr_on_pdf` → provider run → saves `ocr_json` to `flow_blobs:{execution_id}/…` |
-| **`run_flow_ocr_on_pdf`** | Builds effective `OrgOcrConfig` from org settings + node `ocr_provider` / `textract_feature_types`; **never** reads document OCR store |
+| **`run_flow_ocr_on_pdf`** | Builds effective `TeamOcrConfig` from team settings + node `ocr_provider` / `textract_feature_types`; **never** reads document OCR store |
 | **Document OCR store** | GridFS `ocr` bucket, key `{document_id}_json`, metadata includes `ocr_config_fingerprint` |
 | **Document OCR worker** | Skips provider when `force=False` and JSON exists (`get_ocr_json`) |
 | **Flow rerun** | New `execution_id`, empty `run_data`; OCR runs again |
@@ -46,10 +46,10 @@ Flow OCR and document OCR are intentionally separate today (`docrouter_doc_flow_
 When `docrouter.ocr` runs (or inside `run_flow_ocr_on_pdf`):
 
 1. Compute **input fingerprint** from the PDF bytes about to be OCR’d.
-2. Compute **effective config fingerprint** from org OCR settings **after** node overrides (same merge as today).
+2. Compute **effective config fingerprint** from team OCR settings **after** node overrides (same merge as today).
 3. Search cache tiers (ordered, stop on first hit):
    - **Tier A — document OCR store** (when input is the document’s canonical PDF)
-   - **Tier B — flow OCR cache** (org-scoped, content-addressed)
+   - **Tier B — flow OCR cache** (team-scoped, content-addressed)
 4. On **hit**: deserialize cached `ocr_json`, derive `ocr_pages`, proceed as today (write execution-local `flow_blobs`, emit items). **Do not** call `run_document_ocr`.
 5. On **miss**: run provider, **write Tier B** (and optionally backfill Tier A only when explicitly aligned — see below), write execution blob, emit items.
 
@@ -59,7 +59,7 @@ When `docrouter.ocr` runs (or inside `run_flow_ocr_on_pdf`):
 |-------|--------|
 | PDF bytes change (new upload / replaced file) | New input fingerprint → miss |
 | Node `ocr_provider` or `textract_feature_types` change | New config fingerprint → miss |
-| Org OCR settings change affecting effective config | New config fingerprint → miss |
+| Team OCR settings change affecting effective config | New config fingerprint → miss |
 | User requests force re-run | Bypass cache (see §Force) |
 | Document deleted | Delete Tier B entries indexed by `document_id`; Tier A already tied to document lifecycle |
 
@@ -67,11 +67,11 @@ Reuse the existing helper shape:
 
 ```python
 # packages/python/analytiq_data/ocr/ocr_config.py
-current_ocr_config_fingerprint(cfg: OrgOcrConfig) -> str
+current_ocr_config_fingerprint(cfg: TeamOcrConfig) -> str
 is_ocr_config_outdated(stored_metadata, cfg) -> bool
 ```
 
-Apply it to the **effective** config produced inside `run_flow_ocr_on_pdf`, not merely org defaults.
+Apply it to the **effective** config produced inside `run_flow_ocr_on_pdf`, not merely team defaults.
 
 ---
 
@@ -93,7 +93,7 @@ Properties:
 
 **Optional secondary index** (performance only, not part of uniqueness):
 
-- `(organization_id, document_id)` when `item.json.document_id` is present and PDF ref is `files:{doc.pdf_file_name}`.
+- `(team_id, document_id)` when `item.json.document_id` is present and PDF ref is `files:{doc.pdf_file_name}`.
 - Lets us find candidate rows without hashing multi-hundred-MB files on every lookup once we store `input_sha256` on first run.
 
 We do **not** rely on `document_id` alone — replacing a document’s PDF must miss cache.
@@ -103,7 +103,7 @@ We do **not** rely on `document_id` alone — replacing a document’s PDF must 
 Build effective config exactly as `run_flow_ocr_on_pdf` does today:
 
 ```python
-cfg = await fetch_org_ocr_config(...)
+cfg = await fetch_team_ocr_config(...)
 # override mode from node ocr_provider
 # override textract.feature_types from node textract_feature_types
 config_fp = current_ocr_config_fingerprint(cfg)
@@ -122,10 +122,10 @@ Exclude from fingerprint:
 ### Composite cache key
 
 ```text
-cache_key = f"{organization_id}:{input_sha256}:{config_fp}"
+cache_key = f"{team_id}:{input_sha256}:{config_fp}"
 ```
 
-Org-scoped so tenants never share blobs.
+Team-scoped so tenants never share blobs.
 
 ---
 
@@ -142,7 +142,7 @@ Org-scoped so tenants never share blobs.
 
 **Action on hit:** Use document JSON as `ocr_json` payload; still copy into execution `flow_blobs` for trace UI.
 
-**When not eligible:** Node provider differs from stored document OCR (e.g. document ran org Textract+TABLES, flow node requests `pymupdf`) → fall through to Tier B or miss.
+**When not eligible:** Node provider differs from stored document OCR (e.g. document ran team Textract+TABLES, flow node requests `pymupdf`) → fall through to Tier B or miss.
 
 Do **not** write Tier A from flow OCR by default (keeps document store semantics unchanged). Optional future: “promote flow OCR to document store” admin action.
 
@@ -154,8 +154,8 @@ Persistent cross-execution cache for all flow OCR inputs.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `_id` | string | `{org_id}:{input_sha256}:{config_fp}` |
-| `organization_id` | string | |
+| `_id` | string | `{team_id}:{input_sha256}:{config_fp}` |
+| `team_id` | string | |
 | `input_sha256` | string | indexed |
 | `config_fingerprint` | string | |
 | `ocr_provider` | string | denormalized for UI |
@@ -166,17 +166,17 @@ Persistent cross-execution cache for all flow OCR inputs.
 | `created_at` | datetime | |
 | `last_used_at` | datetime | updated on hit |
 
-**GridFS bucket** `flow_ocr_cache` (or reuse `ocr` bucket with prefix `flow_cache/{org}/…`):
+**GridFS bucket** `flow_ocr_cache` (or reuse `ocr` bucket with prefix `flow_cache/{team}/…`):
 
 - Store UTF-8 JSON blob (same encoding as document OCR).
 - Metadata: `ocr_config_fingerprint`, `input_sha256`, `ocr_type`.
 
 **Indexes:**
 
-- Unique: `(organization_id, input_sha256, config_fingerprint)`
-- Secondary: `(organization_id, document_id, config_fingerprint)` for document-flow fast path
+- Unique: `(team_id, input_sha256, config_fingerprint)`
+- Secondary: `(team_id, document_id, config_fingerprint)` for document-flow fast path
 
-**Retention:** No TTL in v1; optional org-level cap / LRU in v2. Deleting a document removes rows with matching `document_id`.
+**Retention:** No TTL in v1; optional team-level cap / LRU in v2. Deleting a document removes rows with matching `document_id`.
 
 ---
 
@@ -184,7 +184,7 @@ Persistent cross-execution cache for all flow OCR inputs.
 
 | Location | Change |
 |----------|--------|
-| `analytiq_data/ocr/ocr_config.py` | `build_flow_effective_ocr_config(org_cfg, ocr_provider, textract_feature_types)`; optional `flow_ocr_cache_fingerprint(cfg)` alias |
+| `analytiq_data/ocr/ocr_config.py` | `build_flow_effective_ocr_config(team_cfg, ocr_provider, textract_feature_types)`; optional `flow_ocr_cache_fingerprint(cfg)` alias |
 | `analytiq_data/docrouter_flows/services.py` | `run_flow_ocr_on_pdf`: lookup → run → store; accept optional `*, force: bool = False`, `document_id: str \| None`, `source_storage_id: str \| None` |
 | `analytiq_data/docrouter_flows/nodes/ocr_node.py` | Pass `document_id` from item JSON, PDF `storage_id`, `force` from new node param |
 | `analytiq_data/ocr/flow_ocr_cache.py` (new) | `lookup_flow_ocr_cache`, `store_flow_ocr_cache`, `invalidate_for_document` |
@@ -208,7 +208,7 @@ async def run_flow_ocr_on_pdf(..., force=False, document_id=None, source_storage
                 payload = doc_json
                 return payload, ocr_pages_plain_text_list(payload)
 
-        cached = await lookup_flow_ocr_cache(org_id, input_sha256, config_fp)
+        cached = await lookup_flow_ocr_cache(team_id, input_sha256, config_fp)
         if cached:
             return cached.payload, cached.pages
 
@@ -243,7 +243,7 @@ Document sidebar **Re-run flow** does not expose force in v1 — cache saves cos
 |------|----------|
 | **Document split → per-page OCR** | Each page’s bytes hash separately; full-doc cache does not apply; Tier B still helps across reruns |
 | **Same doc, different flow nodes with different providers** | Different `config_fp` → separate cache entries (correct) |
-| **Org OCR settings change** | `config_fp` changes → miss; aligns with bulk OCR “outdated” |
+| **Team OCR settings change** | `config_fp` changes → miss; aligns with bulk OCR “outdated” |
 | **Pin data / manual test PDF** | Content hash only; no `document_id` index |
 | **Empty or corrupt PDF** | No cache write on failure; existing error paths |
 | **Concurrent misses** | Two workers may race; unique index on cache key — second writer catches duplicate key and reads winner (same pattern as embedding cache) |
@@ -259,7 +259,7 @@ Document sidebar **Re-run flow** does not expose force in v1 — cache saves cos
 - Extract `build_flow_effective_ocr_config`.
 - In `run_flow_ocr_on_pdf`, before provider: if canonical document PDF + matching fingerprint → reuse `get_ocr_json`.
 - Tests: rerun simulation calls provider once; second call with same bytes/config skips provider mock.
-- **Delivers value** for the common case: document flow OCR node matches org Textract settings, document already OCR’d at upload.
+- **Delivers value** for the common case: document flow OCR node matches team Textract settings, document already OCR’d at upload.
 
 ### Phase 2 — Tier B `flow_ocr_cache`
 
@@ -292,7 +292,7 @@ Document sidebar **Re-run flow** does not expose force in v1 — cache saves cos
 | `force_ocr=true` | Always calls provider |
 | SPU | Cache hit does not call `record_spu_usage` |
 | `ocr_node` integration | Execution blob still written on hit; `json.ocr_pages` populated |
-| Org isolation | Org A cache not visible to org B |
+| Team isolation | Team A cache not visible to team B |
 
 ---
 
@@ -300,7 +300,7 @@ Document sidebar **Re-run flow** does not expose force in v1 — cache saves cos
 
 1. **Default for `force_ocr`:** `false` (prefer cache) vs `true` (preserve today’s always-fresh behavior until operators opt in). Recommendation: **`false`** for document flows; document sidebar rerun is the main cost saver.
 2. **Backfill document store from flow OCR?** Defer — keeps upload pipeline ownership clear.
-3. **Cache shared across flows in same org?** Yes — same bytes + config should reuse regardless of flow_id (content-addressed design).
+3. **Cache shared across flows in same team?** Yes — same bytes + config should reuse regardless of flow_id (content-addressed design).
 4. **Mistral / LLM OCR in flows:** Not in `OCR_PROVIDER_CHOICES` today; when added, extend effective config fingerprint accordingly.
 
 ---
@@ -310,6 +310,6 @@ Document sidebar **Re-run flow** does not expose force in v1 — cache saves cos
 Document flow OCR should gain a **two-tier lookup** before calling providers:
 
 1. **Document OCR store** when the input is the document’s PDF and effective config matches stored metadata.
-2. **`flow_ocr_cache`** keyed by `(organization_id, sha256(pdf_bytes), effective_config_fingerprint)`.
+2. **`flow_ocr_cache`** keyed by `(team_id, sha256(pdf_bytes), effective_config_fingerprint)`.
 
 Reruns with unchanged node settings and unchanged PDF reuse prior results, while config or content changes naturally miss cache. Each execution still materializes its own `flow_blobs` copy for tracing; billing skips on cache hits.

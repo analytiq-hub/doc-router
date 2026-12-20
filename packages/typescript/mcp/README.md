@@ -9,8 +9,8 @@ A TypeScript-based Model Context Protocol (MCP) server for DocRouter API integra
 npm install @docrouter/mcp
 
 # Configure with your DocRouter credentials
-export DOCROUTER_ORG_ID="your-org-id"
-export DOCROUTER_ORG_API_TOKEN="your-token"
+export DOCROUTER_TEAM_ID="your-team-id"
+export DOCROUTER_TEAM_API_TOKEN="your-token"
 
 # Use in your MCP client configuration
 ```
@@ -76,14 +76,14 @@ The server can be configured using environment variables or command line argumen
 ### Environment Variables
 
 - `DOCROUTER_API_URL` - DocRouter API base URL (default: https://app.docrouter.ai/fastapi)
-- `DOCROUTER_ORG_ID` - Your DocRouter organization ID (required)
-- `DOCROUTER_ORG_API_TOKEN` - Your DocRouter organization API token (required)
+- `DOCROUTER_TEAM_ID` - Your DocRouter team ID (required)
+- `DOCROUTER_TEAM_API_TOKEN` - Your DocRouter team API token (required)
 
 ### Command Line Arguments
 
 - `--url` - DocRouter API base URL
-- `--org-id` - DocRouter organization ID
-- `--org-token` - DocRouter organization API token
+- `--team-id` - DocRouter team ID
+- `--team-token` - DocRouter team API token
 - `--timeout` - Request timeout in milliseconds (default: 30000)
 - `--retries` - Number of retry attempts (default: 3)
 
@@ -96,7 +96,7 @@ The server can be configured using environment variables or command line argumen
 npm start
 
 # Using command line arguments
-npm start -- --org-id your-org-id --org-token your-token
+npm start -- --team-id your-team-id --team-token your-token
 
 # Development mode
 npm run start:dev
@@ -175,8 +175,8 @@ Before configuring MCP integration, ensure you have:
    ```
 
 2. **DocRouter credentials**:
-   - `DOCROUTER_ORG_ID` - Your DocRouter organization ID
-   - `DOCROUTER_ORG_API_TOKEN` - Your DocRouter organization API token
+   - `DOCROUTER_TEAM_ID` - Your DocRouter team ID
+   - `DOCROUTER_TEAM_API_TOKEN` - Your DocRouter team API token
    - `DOCROUTER_API_URL` - DocRouter API URL (optional, defaults to production)
 
 ### Configuration Files
@@ -195,8 +195,8 @@ Create `.mcp.json` in your project root:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_ID": "your-org-id",
-        "DOCROUTER_ORG_API_TOKEN": "your-token"
+        "DOCROUTER_TEAM_ID": "your-team-id",
+        "DOCROUTER_TEAM_API_TOKEN": "your-token"
       }
     }
   }
@@ -215,8 +215,8 @@ Add to your `claude_desktop_config.json`:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_ID": "your-org-id",
-        "DOCROUTER_ORG_API_TOKEN": "your-token"
+        "DOCROUTER_TEAM_ID": "your-team-id",
+        "DOCROUTER_TEAM_API_TOKEN": "your-token"
       }
     }
   }
@@ -235,8 +235,8 @@ Create a `.mcp.conf` file in your project root:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_ID": "your-org-id",
-        "DOCROUTER_ORG_API_TOKEN": "your-token"
+        "DOCROUTER_TEAM_ID": "your-team-id",
+        "DOCROUTER_TEAM_API_TOKEN": "your-token"
       }
     }
   }
@@ -254,8 +254,8 @@ If you installed the package globally, you can use the binary directly:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_ID": "your-org-id",
-        "DOCROUTER_ORG_API_TOKEN": "your-token"
+        "DOCROUTER_TEAM_ID": "your-team-id",
+        "DOCROUTER_TEAM_API_TOKEN": "your-token"
       }
     }
   }
@@ -283,7 +283,7 @@ touch .mcp.json
 #### 3. Add Configuration Content
 
 Copy the appropriate configuration from above and replace:
-- `your-org-id` with your actual DocRouter organization ID
+- `your-team-id` with your actual DocRouter team ID
 - `your-token` with your actual DocRouter API token
 - `https://app.docrouter.ai/fastapi` with your API URL (if different)
 
@@ -305,8 +305,8 @@ You can test the MCP server manually:
 
 ```bash
 # Set environment variables
-export DOCROUTER_ORG_ID="your-org-id"
-export DOCROUTER_ORG_API_TOKEN="your-token"
+export DOCROUTER_TEAM_ID="your-team-id"
+export DOCROUTER_TEAM_API_TOKEN="your-token"
 
 # Run the server directly
 node node_modules/@docrouter/mcp/dist/index.js
@@ -331,7 +331,7 @@ node node_modules/@docrouter/mcp/dist/index.js
 
 **3. "Environment variables not set"**
 
-- ✅ **Check variable names**: Use exact names: `DOCROUTER_ORG_ID`, `DOCROUTER_ORG_API_TOKEN`
+- ✅ **Check variable names**: Use exact names: `DOCROUTER_TEAM_ID`, `DOCROUTER_TEAM_API_TOKEN`
 - ✅ **Verify values**: Ensure credentials are correct and not expired
 - ✅ **Test API access**: Verify your credentials work with DocRouter API
 
@@ -353,8 +353,8 @@ Add debug logging to your configuration:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_ID": "your-org-id",
-        "DOCROUTER_ORG_API_TOKEN": "your-token",
+        "DOCROUTER_TEAM_ID": "your-team-id",
+        "DOCROUTER_TEAM_API_TOKEN": "your-token",
         "DEBUG": "mcp:*"
       }
     }
@@ -374,8 +374,8 @@ Here's a complete example for Cursor IDE:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "http://localhost:8000",
-        "DOCROUTER_ORG_ID": "679c9a914cfaaaa3640811ed",
-        "DOCROUTER_ORG_API_TOKEN": "LK8RyD5OKn8taDQCbozI5payDk2xXqnW2SXXPZgMp88"
+        "DOCROUTER_TEAM_ID": "679c9a914cfaaaa3640811ed",
+        "DOCROUTER_TEAM_API_TOKEN": "LK8RyD5OKn8taDQCbozI5payDk2xXqnW2SXXPZgMp88"
       }
     }
   }
@@ -429,7 +429,7 @@ README.md             # This file
 ### Prerequisites for Publishing
 
 1. **npm Account**: Ensure you have an npm account and are logged in
-2. **Organization Access**: You need publish permissions for the `@docrouter` organization
+2. **Team Access**: You need publish permissions for the `@docrouter` team
 3. **Clean Working Directory**: All changes should be committed
 
 ### SDK Dependency
@@ -553,8 +553,8 @@ If you get an error that the package already exists:
 #### Permission Denied
 If you get permission errors:
 - Ensure you're logged in: `npm whoami`
-- Check you have publish permissions for `@docrouter` organization
-- Contact the organization admin if needed
+- Check you have publish permissions for `@docrouter` team
+- Contact the team admin if needed
 
 #### Build Errors
 If the build fails:

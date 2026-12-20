@@ -26,7 +26,7 @@ async def ensure_index(
     Args:
         collection: The MongoDB collection to create the index on
         index_spec: List of tuples specifying the index fields and direction,
-                   e.g., [("organization_id", 1), ("timestamp", -1)]
+                   e.g., [("team_id", 1), ("timestamp", -1)]
         index_name: Name for the index
         background: Whether to create the index in the background (non-blocking)
         drop_other_indexes: If True, drop all other indexes except _id_ and target index

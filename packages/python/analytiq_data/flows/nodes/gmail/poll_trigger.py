@@ -9,7 +9,7 @@ import analytiq_data as ad
 
 from .api import (
     gmail_api_request,
-    resolve_oauth_access_token_for_org,
+    resolve_oauth_access_token_for_team,
 )
 from .email_parse import parse_gmail_api_message, resolve_download_attachments
 from .helpers import prepare_gmail_list_query, simplify_messages
@@ -87,7 +87,7 @@ async def poll_gmail_trigger(
     testing = bool(context.tick_meta.get("testing"))
     node_id = str(node.get("id") or "")
 
-    token = await resolve_oauth_access_token_for_org(context.organization_id, node)
+    token = await resolve_oauth_access_token_for_team(context.team_id, node)
 
     if testing:
         await _verify_gmail_credential(token)

@@ -7,7 +7,7 @@ import analytiq_data as ad
 
 def test_append_trace_buffers_by_node() -> None:
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -35,7 +35,7 @@ def test_append_trace_buffers_by_node() -> None:
 
 def test_pop_node_trace_returns_and_clears() -> None:
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -54,7 +54,7 @@ def test_pop_node_trace_returns_and_clears() -> None:
 
 def test_trace_event_cap() -> None:
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -136,7 +136,7 @@ async def test_engine_persists_http_trace_on_failure() -> None:
     connections = {"t1": {"main": [[{"dest_node_id": "h1", "connection_type": "main", "index": 0}]]}}
     rev = {"nodes": nodes, "connections": connections, "settings": {}, "pin_data": None}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -172,7 +172,7 @@ async def test_persist_run_data_sets_last_node_executed(monkeypatch) -> None:
     monkeypatch.setattr(ad.common, "get_async_db", lambda _c: _FakeDb())
 
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="64f3a1b2c3d4e5f6a7b8c9d0",
         flow_id="f1",
         flow_revid="r1",

@@ -26,11 +26,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useDebounced } from '@/lib/useDebounced'
 import { shortName } from '@/lib/shortName'
-import { useInvalidateOrgLists, useOrgTags } from '@/api/orgQueries'
-import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api'
+import { useInvalidateTeamLists, useTeamTags } from '@/api/teamQueries'
+import { DocRouterAccountApi, DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 import { designTokens } from '@/lib/designTokens'
 
 const jsonStringifyForQuery = (value: unknown): string =>
@@ -39,18 +39,18 @@ const jsonStringifyForQuery = (value: unknown): string =>
 type TagWithCreator = Tag & { created_by?: string }
 
 function TagSaveDialog({
-  organizationId,
+  teamId,
   tag,
   onClose,
   onSaved,
 }: {
-  organizationId: string
+  teamId: string
   tag: Tag | 'new'
   onClose: () => void
   onSaved: () => void
 }) {
   const existing = tag === 'new' ? null : tag
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [name, setName] = useState(existing?.name ?? '')
   const [color, setColor] = useState(existing?.color ?? designTokens.brand ?? DEFAULT_TAG_COLOR)
   const [description, setDescription] = useState(existing?.description ?? '')
@@ -69,9 +69,9 @@ function TagSaveDialog({
         description: description.trim() || undefined,
       }
       if (existing?.id) {
-        await docRouterOrgApi.updateTag({ tagId: existing.id, tag: payload })
+        await docRouterTeamApi.updateTag({ tagId: existing.id, tag: payload })
       } else {
-        await docRouterOrgApi.createTag({ tag: payload })
+        await docRouterTeamApi.createTag({ tag: payload })
       }
       onSaved()
       onClose()
@@ -164,14 +164,14 @@ function TagPropertiesPanel({ tag, onClose }: { tag: TagWithCreator; onClose: ()
 }
 
 export interface TagListProps {
-  organizationId: string
+  teamId: string
   /** Wire the page header “New tag” button to open the create dialog. */
   registerNewTag?: (open: () => void) => void
 }
 
-const TagList: React.FC<TagListProps> = ({ organizationId, registerNewTag }) => {
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+const TagList: React.FC<TagListProps> = ({ teamId, registerNewTag }) => {
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'created_at', sort: 'desc' }])
@@ -187,14 +187,14 @@ const TagList: React.FC<TagListProps> = ({ organizationId, registerNewTag }) => 
 
   const activeFilters = filters.filter(isActiveFilter)
   const sortForApi = sortModel.filter((s) => s.field !== 'actions')
-  const tagsQuery = useOrgTags(organizationId, {
+  const tagsQuery = useTeamTags(teamId, {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
     nameSearch: nameSearch || undefined,
     sort: sortForApi.length ? jsonStringifyForQuery(sortForApi) : undefined,
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   })
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const invalidate = useInvalidateTeamLists(teamId)
 
   const filterFields: FilterField[] = [
     { field: 'name', label: 'Name', kind: 'text' },
@@ -270,7 +270,7 @@ const TagList: React.FC<TagListProps> = ({ organizationId, registerNewTag }) => 
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await docRouterOrgApi.deleteTag({ tagId: deleting.id })
+      await docRouterTeamApi.deleteTag({ tagId: deleting.id })
       toast.success('Tag deleted')
       setDeleting(null)
       void invalidate.tags()
@@ -325,7 +325,7 @@ const TagList: React.FC<TagListProps> = ({ organizationId, registerNewTag }) => 
       {viewing ? <TagPropertiesPanel tag={viewing} onClose={() => setViewing(null)} /> : null}
       {editing ? (
         <TagSaveDialog
-          organizationId={organizationId}
+          teamId={teamId}
           tag={editing}
           onClose={() => setEditing(null)}
           onSaved={() => void invalidate.tags()}

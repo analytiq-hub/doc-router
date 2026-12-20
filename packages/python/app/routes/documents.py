@@ -19,7 +19,7 @@ from bson import ObjectId
 # Local imports
 import analytiq_data as ad
 from analytiq_data.common.doc import get_mime_type
-from app.org_auth import require_org_documents_read, require_org_documents_write
+from app.team_auth import require_team_documents_read, require_team_documents_write
 from app.licensing_deps import require_feature
 from app.models import User
 from app.case_http import case_error_to_http
@@ -117,8 +117,8 @@ def decode_base64_content(content: str) -> bytes:
         )
 
 
-async def _validate_tag_ids_for_org(
-    organization_id: str,
+async def _validate_tag_ids_for_team(
+    team_id: str,
     all_tag_ids: set[str],
     db,
 ) -> None:
@@ -126,7 +126,7 @@ async def _validate_tag_ids_for_org(
         return
     tags_cursor = db.tags.find({
         "_id": {"$in": [ObjectId(tag_id) for tag_id in all_tag_ids]},
-        "organization_id": organization_id
+        "team_id": team_id
     })
     existing_tags = await tags_cursor.to_list(None)
     existing_tag_ids = {str(tag["_id"]) for tag in existing_tags}
@@ -140,7 +140,7 @@ async def _validate_tag_ids_for_org(
 
 async def _check_upload_case(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: Optional[str],
 ) -> Optional[str]:
     """Validate an upload's case before anything is stored. Returns the normalized case id."""
@@ -150,7 +150,7 @@ async def _check_upload_case(
     try:
         return await ad.common.resolve_case_for_assignment(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id=cid,
         )
     except (ValueError, LookupError) as e:
@@ -159,7 +159,7 @@ async def _check_upload_case(
 
 async def _save_single_uploaded_document(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     current_user: User,
     name: str,
     content: bytes,
@@ -222,7 +222,7 @@ async def _save_single_uploaded_document(
         "state": ad.common.doc.DOCUMENT_STATE_UPLOADED,
         "tag_ids": tag_ids,
         "metadata": metadata,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "case_id": None,
         "updated_at": datetime.now(UTC),
     }
@@ -233,22 +233,22 @@ async def _save_single_uploaded_document(
         try:
             await ad.common.assign_documents_to_case(
                 analytiq_client,
-                organization_id,
+                team_id,
                 [document_id],
                 case_id,
                 created_by=current_user.user_id,
             )
         except (ValueError, LookupError) as e:
-            await ad.common.delete_doc(analytiq_client, document_id, organization_id)
+            await ad.common.delete_doc(analytiq_client, document_id, team_id)
             raise case_error_to_http(e)
         document_metadata["case_id"] = ad.common.validate_case_id(case_id)
 
-    logger.info(f"upload_document(): saved {organization_id}/{document_id} name {name}")
+    logger.info(f"upload_document(): saved {team_id}/{document_id} name {name}")
 
     try:
         await ad.webhooks.enqueue_event(
             analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             event_type="document.uploaded",
             document_id=document_id,
         )
@@ -257,7 +257,7 @@ async def _save_single_uploaded_document(
 
     await ad.docrouter_flows.send_docrouter_event(
         analytiq_client,
-        organization_id=organization_id,
+        team_id=team_id,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -265,7 +265,7 @@ async def _save_single_uploaded_document(
     policy_cache = upload_policy_cache if upload_policy_cache is not None else {}
     pipeline = await ad.ocr.resolve_upload_pipeline_policy(
         analytiq_client,
-        organization_id,
+        team_id,
         tag_ids,
         name,
         cache=policy_cache,
@@ -287,14 +287,14 @@ async def _save_single_uploaded_document(
     }
 
 
-@documents_router.post("/v0/orgs/{organization_id}/documents")
+@documents_router.post("/v0/teams/{team_id}/documents")
 async def upload_document(
-    organization_id: str,
+    team_id: str,
     documents_upload: DocumentsUpload = Body(...),
-    current_user: User = Depends(require_org_documents_write)
+    current_user: User = Depends(require_team_documents_write)
 ):
     """Upload one or more documents"""
-    logger.info(f"upload_document(): {organization_id}: uploading documents: {[doc.name for doc in documents_upload.documents]}")
+    logger.info(f"upload_document(): {team_id}: uploading documents: {[doc.name for doc in documents_upload.documents]}")
     documents = []
 
     all_tag_ids = set()
@@ -303,7 +303,7 @@ async def upload_document(
 
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
-    await _validate_tag_ids_for_org(organization_id, all_tag_ids, db)
+    await _validate_tag_ids_for_team(team_id, all_tag_ids, db)
 
     # Check every document's file type, case and content before storing any, so one
     # bad item fails the request without leaving earlier items saved.
@@ -315,7 +315,7 @@ async def upload_document(
     case_ids = [
         await _check_upload_case(
             analytiq_client,
-            organization_id,
+            team_id,
             document.case_id,
         )
         for document in documents_upload.documents
@@ -327,7 +327,7 @@ async def upload_document(
         documents.append(
             await _save_single_uploaded_document(
                 analytiq_client,
-                organization_id,
+                team_id,
                 current_user,
                 document.name,
                 content,
@@ -341,15 +341,15 @@ async def upload_document(
     return {"documents": documents}
 
 
-@documents_router.post("/v0/orgs/{organization_id}/documents/multipart")
+@documents_router.post("/v0/teams/{team_id}/documents/multipart")
 async def upload_document_multipart(
-    organization_id: str,
+    team_id: str,
     file: Annotated[UploadFile, File(description="Binary file content.")],
     name: Annotated[Optional[str], Form(description="Override filename.")] = None,
     tag_ids: Annotated[Optional[str], Form(description='JSON array of tag IDs, e.g. ["id1","id2"].')] = None,
     metadata: Annotated[Optional[str], Form(description='JSON object of string key-value pairs.')] = None,
     case_id: Annotated[Optional[str], Form(description="Assign by server case id.")] = None,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     """Upload a single document as raw multipart/form-data (no base64)."""
     file_name = name or file.filename
@@ -379,19 +379,19 @@ async def upload_document_multipart(
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     if parsed_tag_ids:
-        await _validate_tag_ids_for_org(organization_id, set(parsed_tag_ids), db)
+        await _validate_tag_ids_for_team(team_id, set(parsed_tag_ids), db)
     case_id = await _check_upload_case(
         analytiq_client,
-        organization_id,
+        team_id,
         case_id,
     )
 
-    logger.info(f"upload_document_multipart(): {organization_id}: {file_name}")
+    logger.info(f"upload_document_multipart(): {team_id}: {file_name}")
 
     content = await file.read()
     doc = await _save_single_uploaded_document(
         analytiq_client,
-        organization_id,
+        team_id,
         current_user,
         file_name,
         content,
@@ -402,22 +402,22 @@ async def upload_document_multipart(
     return {"document": doc}
 
 
-@documents_router.put("/v0/orgs/{organization_id}/documents/{document_id}")
+@documents_router.put("/v0/teams/{team_id}/documents/{document_id}")
 async def update_document(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     update: DocumentUpdate,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     """Update a document"""
     logger.info(f"Updating document {document_id} with data: {update}")
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
 
-    # Validate the document exists and belongs to the organization
+    # Validate the document exists and belongs to the team
     document = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not document:
@@ -427,7 +427,7 @@ async def update_document(
     if update.tag_ids is not None:
         tags_cursor = db.tags.find({
             "_id": {"$in": [ObjectId(tag_id) for tag_id in update.tag_ids]},
-            "organization_id": organization_id
+            "team_id": team_id
         })
         existing_tags = await tags_cursor.to_list(None)
         existing_tag_ids = {str(tag["_id"]) for tag in existing_tags}
@@ -462,7 +462,7 @@ async def update_document(
     try:
         if case_assign and "case_id" in fields_set and update.case_id is None:
             await ad.common.remove_documents_from_case(
-                analytiq_client, organization_id, [document_id], set_fields=update_dict
+                analytiq_client, team_id, [document_id], set_fields=update_dict
             )
         elif case_assign:
             cid = update.case_id
@@ -470,12 +470,12 @@ async def update_document(
                 raise HTTPException(status_code=400, detail="case_id cannot be empty")
             resolved = await ad.common.resolve_case_for_assignment(
                 analytiq_client,
-                organization_id,
+                team_id,
                 case_id=cid.strip(),
             )
             await ad.common.assign_documents_to_case(
                 analytiq_client,
-                organization_id,
+                team_id,
                 [document_id],
                 resolved,
                 created_by=current_user.user_id,
@@ -483,7 +483,7 @@ async def update_document(
             )
         else:
             result = await db.docs.update_one(
-                {"_id": ObjectId(document_id), "organization_id": organization_id},
+                {"_id": ObjectId(document_id), "team_id": team_id},
                 {"$set": update_dict},
             )
             if result.matched_count == 0:
@@ -512,7 +512,7 @@ async def update_document(
                 try:
                     await ad.kb.reconciliation.reconcile_knowledge_base(
                         analytiq_client=analytiq_client,
-                        organization_id=organization_id,
+                        team_id=team_id,
                         doc_id=document_id,
                         dry_run=False
                     )
@@ -523,9 +523,9 @@ async def update_document(
 
     return {"message": "Document updated successfully"}
 
-@documents_router.get("/v0/orgs/{organization_id}/documents", response_model=ListDocumentsResponse)
+@documents_router.get("/v0/teams/{team_id}/documents", response_model=ListDocumentsResponse)
 async def list_documents(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=1000),
     tag_ids: str = Query(None, description="Comma-separated list of tag IDs"),
@@ -534,9 +534,9 @@ async def list_documents(
     case_id: str | None = Query(None, description="Filter by case id"),
     sort: str = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: str = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
-    """List documents within an organization"""
+    """List documents within a team"""
     # Get analytiq client
     analytiq_client = ad.common.get_analytiq_client()
     
@@ -572,7 +572,7 @@ async def list_documents(
             raise HTTPException(status_code=400, detail="Invalid filters JSON")
 
     logger.info(
-        f"list_documents(): org={organization_id} skip={skip} limit={limit} "
+        f"list_documents(): team={team_id} skip={skip} limit={limit} "
         f"sort_model={sort_model} filter_model={filter_model}"
     )
 
@@ -585,7 +585,7 @@ async def list_documents(
 
     docs, total_count = await ad.common.list_docs(
         analytiq_client,
-        organization_id=organization_id,
+        team_id=team_id,
         skip=skip,
         limit=limit,
         tag_ids=tag_id_list,
@@ -615,9 +615,9 @@ async def list_documents(
         skip=skip
     )
 
-@documents_router.get("/v0/orgs/{organization_id}/documents/{document_id}", response_model=DocumentResponse)
+@documents_router.get("/v0/teams/{team_id}/documents/{document_id}", response_model=DocumentResponse)
 async def get_document(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     file_type: str = Query(default="original",
                            enum=["original", "pdf"],
@@ -626,17 +626,17 @@ async def get_document(
         True,
         description="If false, return only metadata without file content (e.g. for polling). Default true for backward compatibility.",
     ),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Get a document (original or associated PDF). Use include_content=false for metadata-only (no file download)."""
     logger.debug(f"get_document() start: document_id: {document_id}, file_type: {file_type}, include_content: {include_content}")
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
 
-    # Get document with organization scope
+    # Get document with team scope
     document = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
 
     if not document:
@@ -702,12 +702,12 @@ async def get_document(
     )
 
 
-@documents_router.get("/v0/orgs/{organization_id}/documents/{document_id}/file")
+@documents_router.get("/v0/teams/{team_id}/documents/{document_id}/file")
 async def get_document_file(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     file_type: str = Query(default="pdf", enum=["original", "pdf"]),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Return the raw binary of the document file (no base64). Use file_type=pdf for the PDF version."""
     analytiq_client = ad.common.get_analytiq_client()
@@ -715,7 +715,7 @@ async def get_document_file(
 
     document = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -739,24 +739,24 @@ async def get_document_file(
     return Response(content=file["blob"], media_type=media_type, headers=headers)
 
 
-@documents_router.delete("/v0/orgs/{organization_id}/documents/{document_id}")
+@documents_router.delete("/v0/teams/{team_id}/documents/{document_id}")
 async def delete_document(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     """Delete a document"""
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
 
-    # Get document with organization scope
+    # Get document with team scope
     document = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    await ad.common.delete_doc(analytiq_client, document_id, organization_id)
+    await ad.common.delete_doc(analytiq_client, document_id, team_id)
     return {"message": "Document deleted successfully"}

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { formatLocalDate } from '@/utils/date';
 
 interface SubscriptionSPUUsageChartProps {
-  organizationId: string;
+  teamId: string;
   refreshKey?: number;
   defaultBillingPeriod?: {
     start: string;
@@ -45,7 +45,7 @@ const operationColor = (op: string) => {
   return OPERATION_COLORS[normalized] ?? { bar: 'bg-gray-400', label: normalized };
 };
 
-const SubscriptionSPUUsageChart: React.FC<SubscriptionSPUUsageChartProps> = ({ organizationId, refreshKey, defaultBillingPeriod }) => {
+const SubscriptionSPUUsageChart: React.FC<SubscriptionSPUUsageChartProps> = ({ teamId, refreshKey, defaultBillingPeriod }) => {
   const [rangeData, setRangeData] = useState<UsageRangeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [granularity, setGranularity] = useState<'daily' | 'monthly'>('daily');
@@ -97,7 +97,7 @@ const SubscriptionSPUUsageChart: React.FC<SubscriptionSPUUsageChartProps> = ({ o
           end_date: dateRange.end
         };
         
-        const response = await docRouterAccountApi.getUsageRange(organizationId, request);
+        const response = await docRouterAccountApi.getUsageRange(teamId, request);
         setRangeData(response);
       } catch (error) {
         console.error('Error fetching usage range:', error);
@@ -108,7 +108,7 @@ const SubscriptionSPUUsageChart: React.FC<SubscriptionSPUUsageChartProps> = ({ o
     };
 
     fetchData();
-  }, [organizationId, refreshKey, dateRange, docRouterAccountApi]);
+  }, [teamId, refreshKey, dateRange, docRouterAccountApi]);
 
   useEffect(() => {
     if (rangeData) {

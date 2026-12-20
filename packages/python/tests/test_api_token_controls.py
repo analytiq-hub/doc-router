@@ -1,7 +1,7 @@
 """Phase 0 S10: API token controls (docs/aws_marketplace_ami_plan.md). Account-level tokens are for
 sysadmins only (no backward compatibility: other users' account tokens stop working and a
-migration deletes them), expired tokens are refused, and org admins can list and revoke members'
-organization tokens."""
+migration deletes them), expired tokens are refused, and team admins can list and revoke members'
+team tokens."""
 
 import os
 import secrets
@@ -36,12 +36,14 @@ def _session(user_id: str, email: str) -> str:
     return mint_session_jwt(user_id=user_id, user_name=email.split("@")[0], email=email)
 
 
-async def _insert_token(db, user_id: str, org_id: str | None, *, lifetime: int = 0, age_days: int = 0) -> str:
-    token = f"{'org' if org_id else 'acc'}_{secrets.token_urlsafe(32)}"
+async def _insert_token(
+    db, user_id: str, team_id: str | None, *, lifetime: int = 0, age_days: int = 0, field: str = "team_id"
+) -> str:
+    token = f"{'doc_team' if team_id else 'acc'}_{secrets.token_urlsafe(32)}"
     await db.access_tokens.insert_one(
         {
             "user_id": user_id,
-            "organization_id": org_id,
+            field: team_id,
             "name": "t",
             "token": ad.crypto.encrypt_secret(token),
             "fingerprint": ad.crypto.fingerprint_secret(token),
@@ -82,7 +84,7 @@ async def test_existing_non_sysadmin_account_token_is_refused(test_db):
     r = c.get("/v0/account/users", headers=_bearer(token))
     assert r.status_code == 401 and "sysadmins only" in r.json()["detail"]
     assert c.get("/v0/account/users", headers={"X-Api-Key": token}).status_code == 401
-    assert c.get("/v0/account/token/organization", params={"token": token}).status_code == 401
+    assert c.get("/v0/account/token/team", params={"token": token}).status_code == 401
 
 
 @pytest.mark.asyncio
@@ -96,89 +98,89 @@ async def test_demoted_sysadmin_account_token_stops_working(test_db):
 
 
 @pytest.mark.asyncio
-async def test_expired_tokens_are_refused(test_db, org_and_users):
+async def test_expired_tokens_are_refused(test_db, team_and_users):
     sys_id = await _user(test_db, "sys-exp@example.com", sysadmin=True)
     expired_account = await _insert_token(test_db, sys_id, None, lifetime=1, age_days=2)
     live_account = await _insert_token(test_db, sys_id, None, lifetime=30, age_days=2)
-    org_id = org_and_users["org_id"]
-    expired_org = await _insert_token(test_db, org_and_users["member"]["id"], org_id, lifetime=1, age_days=2)
+    team_id = team_and_users["team_id"]
+    expired_team = await _insert_token(test_db, team_and_users["member"]["id"], team_id, lifetime=1, age_days=2)
     c = TestClient(app)
     assert c.get("/v0/account/users", headers=_bearer(expired_account)).status_code == 401
     assert c.get("/v0/account/users", headers=_bearer(live_account)).status_code == 200
-    r = c.get(f"/v0/orgs/{org_id}/access_tokens", headers=_bearer(expired_org))
+    r = c.get(f"/v0/teams/{team_id}/access_tokens", headers=_bearer(expired_team))
     assert r.status_code == 401 and "expired" in r.json()["detail"]
 
 
-# --- org tokens: admins list and revoke members' tokens -----------------------------------------
+# --- team tokens: admins list and revoke members' tokens -----------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_member_lists_only_own_org_tokens(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
-    r = TestClient(app).get(f"/v0/orgs/{org_id}/access_tokens", headers=_bearer(member["session_token"]))
+async def test_member_lists_only_own_team_tokens(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
+    r = TestClient(app).get(f"/v0/teams/{team_id}/access_tokens", headers=_bearer(member["session_token"]))
     assert r.status_code == 200
     assert {t["user_id"] for t in r.json()["access_tokens"]} == {member["id"]}
 
 
 @pytest.mark.asyncio
-async def test_member_cannot_list_all_members_tokens(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
+async def test_member_cannot_list_all_members_tokens(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
     r = TestClient(app).get(
-        f"/v0/orgs/{org_id}/access_tokens", params={"all_members": "true"}, headers=_bearer(org_and_users["member"]["session_token"])
+        f"/v0/teams/{team_id}/access_tokens", params={"all_members": "true"}, headers=_bearer(team_and_users["member"]["session_token"])
     )
     assert r.status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_org_admin_lists_all_members_tokens_with_owner(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
+async def test_team_admin_lists_all_members_tokens_with_owner(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
     r = TestClient(app).get(
-        f"/v0/orgs/{org_id}/access_tokens", params={"all_members": "true"}, headers=_bearer(org_and_users["admin"]["session_token"])
+        f"/v0/teams/{team_id}/access_tokens", params={"all_members": "true"}, headers=_bearer(team_and_users["admin"]["session_token"])
     )
     assert r.status_code == 200, r.text
     tokens = r.json()["access_tokens"]
     by_user = {t["user_id"]: t for t in tokens}
-    assert org_and_users["member"]["id"] in by_user and org_and_users["admin"]["id"] in by_user
-    assert by_user[org_and_users["member"]["id"]]["user_email"] == "org-member@example.com"
+    assert team_and_users["member"]["id"] in by_user and team_and_users["admin"]["id"] in by_user
+    assert by_user[team_and_users["member"]["id"]]["user_email"] == "team-member@example.com"
     assert all(len(t["token"]) <= 10 for t in tokens)  # previews only, never the token
 
 
 @pytest.mark.asyncio
-async def test_org_admin_revokes_a_members_token(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
-    member_token_doc = await test_db.access_tokens.find_one({"user_id": org_and_users["member"]["id"], "organization_id": org_id})
+async def test_team_admin_revokes_a_members_token(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
+    member_token_doc = await test_db.access_tokens.find_one({"user_id": team_and_users["member"]["id"], "team_id": team_id})
     c = TestClient(app)
-    r = c.delete(f"/v0/orgs/{org_id}/access_tokens/{member_token_doc['_id']}", headers=_bearer(org_and_users["admin"]["session_token"]))
+    r = c.delete(f"/v0/teams/{team_id}/access_tokens/{member_token_doc['_id']}", headers=_bearer(team_and_users["admin"]["session_token"]))
     assert r.status_code == 200, r.text
-    assert c.get(f"/v0/orgs/{org_id}/access_tokens", headers=_bearer(org_and_users["member"]["token"])).status_code == 401
+    assert c.get(f"/v0/teams/{team_id}/access_tokens", headers=_bearer(team_and_users["member"]["token"])).status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_member_cannot_revoke_someone_elses_token(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
-    admin_token_doc = await test_db.access_tokens.find_one({"user_id": org_and_users["admin"]["id"], "organization_id": org_id})
+async def test_member_cannot_revoke_someone_elses_token(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
+    admin_token_doc = await test_db.access_tokens.find_one({"user_id": team_and_users["admin"]["id"], "team_id": team_id})
     r = TestClient(app).delete(
-        f"/v0/orgs/{org_id}/access_tokens/{admin_token_doc['_id']}", headers=_bearer(org_and_users["member"]["session_token"])
+        f"/v0/teams/{team_id}/access_tokens/{admin_token_doc['_id']}", headers=_bearer(team_and_users["member"]["session_token"])
     )
     assert r.status_code == 404
     assert await test_db.access_tokens.find_one({"_id": admin_token_doc["_id"]}) is not None
 
 
 @pytest.mark.asyncio
-async def test_member_revokes_own_token(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
-    doc = await test_db.access_tokens.find_one({"user_id": org_and_users["member"]["id"], "organization_id": org_id})
-    r = TestClient(app).delete(f"/v0/orgs/{org_id}/access_tokens/{doc['_id']}", headers=_bearer(org_and_users["member"]["session_token"]))
+async def test_member_revokes_own_token(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
+    doc = await test_db.access_tokens.find_one({"user_id": team_and_users["member"]["id"], "team_id": team_id})
+    r = TestClient(app).delete(f"/v0/teams/{team_id}/access_tokens/{doc['_id']}", headers=_bearer(team_and_users["member"]["session_token"]))
     assert r.status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_sysadmin_revokes_any_org_token(test_db, org_and_users):
-    org_id = org_and_users["org_id"]
+async def test_sysadmin_revokes_any_team_token(test_db, team_and_users):
+    team_id = team_and_users["team_id"]
     sys_id = await _user(test_db, "sys-revoke@example.com", sysadmin=True)
-    doc = await test_db.access_tokens.find_one({"user_id": org_and_users["member"]["id"], "organization_id": org_id})
-    r = TestClient(app).delete(f"/v0/orgs/{org_id}/access_tokens/{doc['_id']}", headers=_bearer(_session(sys_id, "sys-revoke@example.com")))
+    doc = await test_db.access_tokens.find_one({"user_id": team_and_users["member"]["id"], "team_id": team_id})
+    r = TestClient(app).delete(f"/v0/teams/{team_id}/access_tokens/{doc['_id']}", headers=_bearer(_session(sys_id, "sys-revoke@example.com")))
     assert r.status_code == 200, r.text
 
 
@@ -189,17 +191,17 @@ async def test_sysadmin_revokes_any_org_token(test_db, org_and_users):
 async def test_migration_deletes_non_sysadmin_account_tokens_and_expired_tokens(test_db):
     sys_id = await _user(test_db, "sys-mig@example.com", sysadmin=True)
     plain_id = await _user(test_db, "plain-mig@example.com")
-    org_id = str(ObjectId())
-    keep_sys = await _insert_token(test_db, sys_id, None)
-    keep_org = await _insert_token(test_db, plain_id, org_id, lifetime=30, age_days=1)
-    drop_plain_acc = await _insert_token(test_db, plain_id, None)
-    drop_expired_org = await _insert_token(test_db, plain_id, org_id, lifetime=1, age_days=3)
-    drop_expired_sys = await _insert_token(test_db, sys_id, None, lifetime=2, age_days=5)
+    team_id = str(ObjectId())
+    keep_sys = await _insert_token(test_db, sys_id, None, field="organization_id")
+    keep_team = await _insert_token(test_db, plain_id, team_id, lifetime=30, age_days=1, field="organization_id")
+    drop_plain_acc = await _insert_token(test_db, plain_id, None, field="organization_id")
+    drop_expired_team = await _insert_token(test_db, plain_id, team_id, lifetime=1, age_days=3, field="organization_id")
+    drop_expired_sys = await _insert_token(test_db, sys_id, None, lifetime=2, age_days=5, field="organization_id")
 
     assert await RestrictAccountTokensToSysadminsMigration().up(test_db) is True
 
     remaining = {
         ad.crypto.decrypt_secret(t["token"]) async for t in test_db.access_tokens.find({"user_id": {"$in": [sys_id, plain_id]}})
     }
-    assert remaining == {keep_sys, keep_org}
-    assert not remaining & {drop_plain_acc, drop_expired_org, drop_expired_sys}
+    assert remaining == {keep_sys, keep_team}
+    assert not remaining & {drop_plain_acc, drop_expired_team, drop_expired_sys}

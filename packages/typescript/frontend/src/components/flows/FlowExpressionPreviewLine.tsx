@@ -2,12 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 
 const DEBOUNCE_MS = 340;
 
 export type ExpressionPreviewContext = {
-  flowOrgApi: DocRouterOrgApi | null;
+  flowTeamApi: DocRouterTeamApi | null;
   runData: Record<string, unknown>;
   inputItems: Record<string, unknown>[];
   previewItemIndex: number;
@@ -40,8 +40,8 @@ export const FlowExpressionPreviewLine: React.FC<{
       setError(null);
       return;
     }
-    const flowOrgApi = preview.flowOrgApi;
-    if (!flowOrgApi) {
+    const flowTeamApi = preview.flowTeamApi;
+    if (!flowTeamApi) {
       setLoading(false);
       setPreviewText(null);
       setError(null);
@@ -55,7 +55,7 @@ export const FlowExpressionPreviewLine: React.FC<{
         setError(null);
         setPreviewText(null);
         try {
-          const res = await flowOrgApi.previewFlowExpression({
+          const res = await flowTeamApi.previewFlowExpression({
             expression,
             run_data: preview.runData,
             input_items: preview.inputItems.length ? preview.inputItems : [{}],
@@ -85,7 +85,7 @@ export const FlowExpressionPreviewLine: React.FC<{
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [expression, preview, preview.flowOrgApi, safeIx]);
+  }, [expression, preview, preview.flowTeamApi, safeIx]);
 
   const trimmedOut = expression.trimStart();
   if (!trimmedOut.startsWith('=')) return null;
@@ -129,8 +129,8 @@ export const FlowExpressionPreviewLine: React.FC<{
           </span>
         ) : null}
       </div>
-      {!preview.flowOrgApi ? (
-        <div className="text-[11px] text-[#8896a8]">Sign in with org access to evaluate expressions.</div>
+      {!preview.flowTeamApi ? (
+        <div className="text-[11px] text-[#8896a8]">Sign in with team access to evaluate expressions.</div>
       ) : noSample ? (
         <div className="text-[11px] text-[#8896a8]">Run upstream nodes or Execute step — then previews use that data.</div>
       ) : loading ? (

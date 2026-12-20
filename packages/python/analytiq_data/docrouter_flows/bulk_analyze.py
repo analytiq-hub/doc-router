@@ -98,11 +98,11 @@ def flow_pair_needs_run(
     return False, None
 
 
-async def discover_event_flows_for_tag(db: Any, org_id: str, tag_id: str) -> list[str]:
+async def discover_event_flows_for_tag(db: Any, team_id: str, tag_id: str) -> list[str]:
     """Active flows with a flow_triggers row whose tag_ids contain tag_id."""
     rows = await db[FLOW_TRIGGERS_COLLECTION].find(
         {
-            "org_id": org_id,
+            "team_id": team_id,
             "tag_ids": tag_id,
             "report_result": {"$ne": False},
         },
@@ -119,7 +119,7 @@ async def discover_event_flows_for_tag(db: Any, org_id: str, tag_id: str) -> lis
     headers = await db.flows.find(
         {
             "_id": {"$in": oids},
-            "organization_id": org_id,
+            "team_id": team_id,
             "active": True,
             "active_flow_revid": {"$exists": True, "$nin": ["", None]},
         },
@@ -130,7 +130,7 @@ async def discover_event_flows_for_tag(db: Any, org_id: str, tag_id: str) -> lis
 
 async def _load_active_flow_headers(
     db: Any,
-    org_id: str,
+    team_id: str,
     flow_ids: list[str],
 ) -> dict[str, dict[str, Any]]:
     oids = [ObjectId(fid) for fid in flow_ids if ObjectId.is_valid(fid)]
@@ -139,7 +139,7 @@ async def _load_active_flow_headers(
     rows = await db.flows.find(
         {
             "_id": {"$in": oids},
-            "organization_id": org_id,
+            "team_id": team_id,
             "active": True,
             "active_flow_revid": {"$exists": True, "$nin": ["", None]},
         }
@@ -155,7 +155,7 @@ async def _load_active_flow_headers(
 
 async def get_active_flow_trigger_info(
     db: Any,
-    org_id: str,
+    team_id: str,
     flow_id: str,
     hdr: dict[str, Any] | None = None,
 ) -> FlowTriggerInfo | None:
@@ -163,7 +163,7 @@ async def get_active_flow_trigger_info(
         if not ObjectId.is_valid(flow_id):
             return None
         hdr = await db.flows.find_one(
-            {"_id": ObjectId(flow_id), "organization_id": org_id, "active": True}
+            {"_id": ObjectId(flow_id), "team_id": team_id, "active": True}
         )
     if not hdr or not hdr.get("active"):
         return None
@@ -261,7 +261,7 @@ def _resolve_candidate_flow_ids(
 
 async def bulk_analyze_flow_executions(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     mode: ExecutionMode,
     *,
     tag_id: str | None = None,
@@ -286,7 +286,7 @@ async def bulk_analyze_flow_executions(
 
     discovered: list[str] = []
     if anchor_tag:
-        discovered = await discover_event_flows_for_tag(db, organization_id, anchor_tag)
+        discovered = await discover_event_flows_for_tag(db, team_id, anchor_tag)
 
     candidate_ids = _resolve_candidate_flow_ids(
         tag_id=anchor_tag,
@@ -296,7 +296,7 @@ async def bulk_analyze_flow_executions(
     if not candidate_ids:
         return {"total_executions": 0, "groups": []}
 
-    headers_by_id = await _load_active_flow_headers(db, organization_id, candidate_ids)
+    headers_by_id = await _load_active_flow_headers(db, team_id, candidate_ids)
     candidate_ids = list(headers_by_id.keys())
     if not candidate_ids:
         return {"total_executions": 0, "groups": []}
@@ -307,7 +307,7 @@ async def bulk_analyze_flow_executions(
 
     documents = await list_all_matching_docs(
         analytiq_client,
-        organization_id,
+        team_id,
         tag_ids=doc_tag_filter or None,
         name_search=name_search,
         metadata_search=metadata_search,
@@ -324,7 +324,7 @@ async def bulk_analyze_flow_executions(
     flow_infos: dict[str, FlowTriggerInfo] = {}
     for fid in candidate_ids:
         info = await get_active_flow_trigger_info(
-            db, organization_id, fid, hdr=headers_by_id.get(fid)
+            db, team_id, fid, hdr=headers_by_id.get(fid)
         )
         if info:
             flow_infos[fid] = info
@@ -334,7 +334,7 @@ async def bulk_analyze_flow_executions(
 
     result_rows = await db[FLOW_RESULTS_COLLECTION].find(
         {
-            "org_id": organization_id,
+            "team_id": team_id,
             "document_id": {"$in": doc_ids},
             "flow_id": {"$in": list(flow_infos.keys())},
         }
@@ -404,7 +404,7 @@ async def bulk_analyze_flow_executions(
             total_executions += len(executions)
 
     logger.info(
-        f"bulk_analyze_flow_executions(): org={organization_id} mode={mode} "
+        f"bulk_analyze_flow_executions(): team={team_id} mode={mode} "
         f"flows={len(flow_infos)} docs={len(documents)} executions={total_executions}"
     )
     return {"total_executions": total_executions, "groups": groups}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from .org_log_level import flow_log_level_includes, normalize_flow_log_level
+from .team_log_level import flow_log_level_includes, normalize_flow_log_level
 
 if TYPE_CHECKING:
     from .context import ExecutionContext
@@ -164,12 +164,12 @@ def trace_http_on_success(
     duration_ms: int,
     response_preview: str | None = None,
 ) -> None:
-    """Emit a successful HTTP trace when the org ``flow_log_level`` is INFO or TRACE."""
+    """Emit a successful HTTP trace when the team ``flow_log_level`` is INFO or TRACE."""
 
-    org = normalize_flow_log_level(getattr(context, "flow_log_level", None))
-    if flow_log_level_includes(org, "debug"):
+    team = normalize_flow_log_level(getattr(context, "flow_log_level", None))
+    if flow_log_level_includes(team, "debug"):
         level: TraceLevel = "debug"
-    elif flow_log_level_includes(org, "info"):
+    elif flow_log_level_includes(team, "info"):
         level = "info"
     else:
         return
@@ -195,7 +195,7 @@ def trace_http_on_debug(
     duration_ms: int,
     response_preview: str | None = None,
 ) -> None:
-    """Emit a successful HTTP trace only when the org ``flow_log_level`` is TRACE."""
+    """Emit a successful HTTP trace only when the team ``flow_log_level`` is TRACE."""
 
     if not flow_log_level_includes(getattr(context, "flow_log_level", None), "debug"):
         return

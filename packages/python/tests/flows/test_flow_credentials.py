@@ -21,7 +21,7 @@ from analytiq_data.flows.nodes.http_request import FlowsHttpRequestNode
 
 _RealAsyncClient = httpx.AsyncClient
 
-TEST_ORG = "aabbccddeeff001122334455"
+TEST_TEAM = "aabbccddeeff001122334455"
 
 
 def _encrypted(payload: dict) -> str:
@@ -35,12 +35,12 @@ async def test_fetch_returns_decrypted_fields(test_db):
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": TEST_ORG,
+            "team_id": TEST_TEAM,
             "encrypted_payload": _encrypted({"name": "Authorization", "value": "Bearer tok"}),
         }
     )
 
-    result = await fetch_credential_fields(TEST_ORG, str(cred_id))
+    result = await fetch_credential_fields(TEST_TEAM, str(cred_id))
 
     assert result == {"name": "Authorization", "value": "Bearer tok"}
 
@@ -48,24 +48,24 @@ async def test_fetch_returns_decrypted_fields(test_db):
 @pytest.mark.asyncio
 async def test_fetch_missing_document_returns_empty(test_db):
     """No document with that id → empty dict, not an exception."""
-    result = await fetch_credential_fields(TEST_ORG, str(ObjectId()))
+    result = await fetch_credential_fields(TEST_TEAM, str(ObjectId()))
 
     assert result == {}
 
 
 @pytest.mark.asyncio
-async def test_fetch_wrong_org_returns_empty(test_db):
-    """Document exists but belongs to a different org → empty dict (org isolation)."""
+async def test_fetch_wrong_team_returns_empty(test_db):
+    """Document exists but belongs to a different team → empty dict (team isolation)."""
     cred_id = ObjectId()
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": "other_org",
+            "team_id": "other_team",
             "encrypted_payload": _encrypted({"name": "X-Key", "value": "secret"}),
         }
     )
 
-    result = await fetch_credential_fields(TEST_ORG, str(cred_id))
+    result = await fetch_credential_fields(TEST_TEAM, str(cred_id))
 
     assert result == {}
 
@@ -73,7 +73,7 @@ async def test_fetch_wrong_org_returns_empty(test_db):
 @pytest.mark.asyncio
 async def test_fetch_invalid_object_id_returns_empty(test_db):
     """Non-hex credential_id → empty dict, not an exception."""
-    result = await fetch_credential_fields(TEST_ORG, "not-an-objectid")
+    result = await fetch_credential_fields(TEST_TEAM, "not-an-objectid")
 
     assert result == {}
 
@@ -83,10 +83,10 @@ async def test_fetch_missing_encrypted_payload_returns_empty(test_db):
     """Document exists but has no encrypted_payload field → empty dict."""
     cred_id = ObjectId()
     await test_db.credentials.insert_one(
-        {"_id": cred_id, "organization_id": TEST_ORG}
+        {"_id": cred_id, "team_id": TEST_TEAM}
     )
 
-    result = await fetch_credential_fields(TEST_ORG, str(cred_id))
+    result = await fetch_credential_fields(TEST_TEAM, str(cred_id))
 
     assert result == {}
 
@@ -106,9 +106,9 @@ def _item() -> "ad.flows.FlowItem":
     return ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
 
 
-def _ctx(org_id: str = TEST_ORG) -> "ad.flows.ExecutionContext":
+def _ctx(team_id: str = TEST_TEAM) -> "ad.flows.ExecutionContext":
     return ad.flows.ExecutionContext(
-        organization_id=org_id,
+        team_id=team_id,
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -126,7 +126,7 @@ async def test_header_auth_credential_injected_from_db(test_db):
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": TEST_ORG,
+            "team_id": TEST_TEAM,
             "encrypted_payload": _encrypted({"name": "Authorization", "value": "Bearer real-token"}),
         }
     )
@@ -159,7 +159,7 @@ async def test_header_auth_uses_kind_inject_templates(test_db):
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": TEST_ORG,
+            "team_id": TEST_TEAM,
             "kind_key": "httpHeaderAuth",
             "encrypted_payload": _encrypted({"name": "Authorization", "value": "Bearer kind-path"}),
         }
@@ -194,7 +194,7 @@ async def test_json_body_credential_merged_into_post(test_db):
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": TEST_ORG,
+            "team_id": TEST_TEAM,
             "kind_key": "httpJsonBodyAuth",
             "encrypted_payload": _encrypted({"access_token": "body-injected"}),
         }
@@ -236,7 +236,7 @@ async def test_query_auth_credential_injected_from_db(test_db):
     await test_db.credentials.insert_one(
         {
             "_id": cred_id,
-            "organization_id": TEST_ORG,
+            "team_id": TEST_TEAM,
             "encrypted_payload": _encrypted({"name": "api_key", "value": "db-secret"}),
         }
     )

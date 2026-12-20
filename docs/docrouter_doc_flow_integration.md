@@ -125,7 +125,7 @@ to `None`.
 
 ### 2.5 Backend integration points
 
-A single dispatcher function `_dispatch_docrouter_event(org_id, event_type, doc_id, **event_kwargs)` is called from each lifecycle hook:
+A single dispatcher function `_dispatch_docrouter_event(team_id, event_type, doc_id, **event_kwargs)` is called from each lifecycle hook:
 
 
 | Lifecycle hook                             | Event emitted       |
@@ -136,7 +136,7 @@ A single dispatcher function `_dispatch_docrouter_event(org_id, event_type, doc_
 | LLM error path (worker + API route)        | `llm.error`         |
 
 
-The dispatcher queries `flow_triggers` by `(org_id, trigger_type)`, evaluates
+The dispatcher queries `flow_triggers` by `(team_id, trigger_type)`, evaluates
 `tag_id` and `prompt_id` filters, and enqueues a `flow_run` job for each match.
 Dispatch is **asynchronous** — the lifecycle hook returns immediately and does not
 wait for flows to execute.  Dispatch is also **at-least-once**: if a lifecycle hook
@@ -148,18 +148,18 @@ event regardless of `include_retagged`.
 
 ### 2.6 Activation / deactivation
 
-- **Save (`PUT /v0/orgs/{org}/flows/{id}`)** — validates `docrouter.trigger` node
+- **Save (`PUT /v0/teams/{team}/flows/{id}`)** — validates `docrouter.trigger` node
 parameters (e.g. `event_type` must be one of the four values) and returns `400`
 on error.  Does **not** write or modify `flow_triggers` rows — trigger rows are
 only written at activation time.  This ensures that saving a new revision while a
 flow is already active never disrupts ongoing dispatch.
-- **Activate (`POST /v0/orgs/{org}/flows/{id}/activate`)** — deletes any existing
+- **Activate (`POST /v0/teams/{team}/flows/{id}/activate`)** — deletes any existing
 `flow_triggers` rows for the flow, then upserts one row per `docrouter.trigger`
 node found in the target revision:
   ```json
   {
     "trigger_type": "document.uploaded" | "document.error" | "llm.completed" | "llm.error",
-    "flow_id": "…", "org_id": "…", "flow_revid": "…", "trigger_node_id": "…",
+    "flow_id": "…", "team_id": "…", "flow_revid": "…", "trigger_node_id": "…",
     "tag_ids": ["…"],
     "prompt_id": "…",
     "report_result": true
@@ -168,7 +168,7 @@ node found in the target revision:
   A unique index on `(flow_id, trigger_node_id)` ensures repeated activation calls
   are idempotent and cannot produce duplicate dispatch rows.
 - **Deactivate / delete** — removes all `flow_triggers` rows for that flow.
-- The dispatcher queries `flow_triggers` by `(org_id, trigger_type)`, then confirms
+- The dispatcher queries `flow_triggers` by `(team_id, trigger_type)`, then confirms
 the matched flow is still active and that `flow.active_flow_revid == row.flow_revid`
 before enqueuing — no full flow scan needed at event time.
 
@@ -180,8 +180,8 @@ the UI surfaces the broken reference directly in the trigger node config panel s
 the user is aware and can correct it.
 
 **Trigger config panel warnings** ✅ implemented.  Each picker component
-(`FlowOrgTagMultiPickerField`, `FlowOrgEntityPickerField`) individually resolves its
-stored IDs against the org's current entities on load.  Tags or prompts that no
+(`FlowTeamTagMultiPickerField`, `FlowTeamEntityPickerField`) individually resolves its
+stored IDs against the team's current entities on load.  Tags or prompts that no
 longer exist are shown with a `deleted` chip in-place so the user can see and clear
 them.  The flow remains saveable and activatable with a deleted reference; at
 dispatch time the filter simply never matches, so the trigger is silenced until the
@@ -310,7 +310,7 @@ docrouter.llm_run
 
 | Parameter   | Type     | Required | Description                                                          |
 | ----------- | -------- | -------- | -------------------------------------------------------------------- |
-| `prompt_id` | `string` | yes      | Prompt to run. Dropdown populated from `GET /v0/orgs/{org}/prompts`. |
+| `prompt_id` | `string` | yes      | Prompt to run. Dropdown populated from `GET /v0/teams/{team}/prompts`. |
 
 
 ### 4.4 Input ports
@@ -393,11 +393,11 @@ We formalise the distinction:
 ### 5.3 Blob resolution in the frontend
 
 `flowExecutionBlob.ts` already resolves `storage_id` via
-`GET /v0/orgs/{org}/flows/{flow}/executions/{exec}/blob?storage_id=…`.
+`GET /v0/teams/{team}/flows/{flow}/executions/{exec}/blob?storage_id=…`.
 
 The endpoint must be extended to handle `files:<key>` prefixes (today it only
 handles `flow_blobs` and `flow_pins`).  Access control: the caller must be a
-member of the org that owns the document.
+member of the team that owns the document.
 
 ---
 
@@ -411,7 +411,7 @@ discriminator determines which fields are relevant for dispatch.
 ```json
 {
   "_id": "<trigger_row_id>",
-  "org_id": "…",
+  "team_id": "…",
   "flow_id": "…",
   "flow_revid": "…",        // revision the trigger was registered against
   "trigger_node_id": "…",
@@ -430,7 +430,7 @@ so stale trigger rows left over from a previous activation cannot fire against a
 (or rolled-back) revision.
 
 Unique index: `(flow_id, trigger_node_id)` — enforces idempotent activation.
-Index: `(org_id, trigger_type)` — primary dispatch index.
+Index: `(team_id, trigger_type)` — primary dispatch index.
 
 ### 6.2 `flow_results` (new)
 
@@ -440,7 +440,7 @@ on the originating trigger (see §2.8).
 ```json
 {
   "_id": "<result_id>",
-  "org_id": "…",
+  "team_id": "…",
   "document_id": "…",
   "flow_id": "…",
   "execution_id": "…",
@@ -450,8 +450,8 @@ on the originating trigger (see §2.8).
 ```
 
 Unique index: `(document_id, flow_id)` — upsert target; one result per flow per document (latest run wins).
-Index: `(org_id, document_id)` for fast lookup from the document page.
-Index: `(org_id, flow_id)` for listing results by flow.
+Index: `(team_id, document_id)` for fast lookup from the document page.
+Index: `(team_id, flow_id)` for listing results by flow.
 
 ### 6.3 Deletion cascades
 
@@ -488,7 +488,7 @@ that the codebase uses this plan's names throughout.
 The following order minimises dependency risk:
 
 1. ✅ **Dual blob resolution** (§5.3) — `get_execution_blob` extended to dispatch on
-  `files:`, `flow_blobs:`, and `flow_pins:` prefixes; org-ownership check on `files:`
+  `files:`, `flow_blobs:`, and `flow_pins:` prefixes; team-ownership check on `files:`
    keys; `_parse_binary_storage_id` / `_binary_blob_http_response` helpers extracted.
    Frontend `flowExecutionBlob.ts` comment updated; `isFetchableExecutionBlobStorageId`
    guard added.  Tests: `test_flow_execution_blob_http.py`.
@@ -500,10 +500,10 @@ The following order minimises dependency risk:
    `flows.py`; `validate_docrouter_trigger_params` called on save for early feedback
    without touching trigger rows.  Tests: `test_docrouter_event_trigger.py`.
 3. ✅ **Stale reference warnings for `tag_ids` / `prompt_id`** (§2.7):
-  - ✅ `tag_id` → `tag_ids` (array, any-match); `FlowOrgTagMultiPickerField` component
+  - ✅ `tag_id` → `tag_ids` (array, any-match); `FlowTeamTagMultiPickerField` component
    resolves each tag ID and renders a `deleted` chip for any that no longer exist.
-  - ✅ `FlowOrgEntityPickerField` resolves `prompt_id` and renders a `deleted` chip if
-  missing; wired via `x-ui-widget: org_prompt_picker` in the node manifest.
+  - ✅ `FlowTeamEntityPickerField` resolves `prompt_id` and renders a `deleted` chip if
+  missing; wired via `x-ui-widget: team_prompt_picker` in the node manifest.
   - ✅ `build_docrouter_event_payload` snapshots `tag_names` and `prompt_name` at
   dispatch time so execution records are self-contained.
   - ✅ Execution trace UI: renders `[deleted]` where tag/prompt name is empty.
@@ -562,8 +562,8 @@ The following order minimises dependency risk:
 7. ✅ **Document Flows section** (§2.8) — engine captures last-node output at execution
   completion when `report_result=true` on the trigger; upsert into `flow_results`
    keyed on `(document_id, flow_id)`; `report_result` stored on `flow_triggers` row at
-   activation time; `GET /v0/orgs/{org}/flows?document_id={id}` and
-   `GET /v0/orgs/{org}/flows/result/{id}?flow_id=…` REST endpoints;
+   activation time; `GET /v0/teams/{team}/flows?document_id={id}` and
+   `GET /v0/teams/{team}/flows/result/{id}?flow_id=…` REST endpoints;
    Flows tab on document detail page (read-only result viewer).
 8. ✅ **Removed `docrouter.trigger.manual`** — document runs go through event trigger +
    `POST …/flows/{flow_id}/run/{document_id}` only; editor testing uses

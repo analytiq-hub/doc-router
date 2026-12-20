@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api';
+import { DocRouterAccountApi, DocRouterTeamApi } from '@/utils/api';
 import type { Prompt } from '@docrouter/sdk';
 import { useOCRBlocks } from '@/hooks/useOCRBlocks';
 import type { GetLLMResultResponse } from '@docrouter/sdk';
@@ -30,7 +30,7 @@ import DraggablePanel from '@/components/DraggablePanel';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 interface Props {
-  organizationId: string;
+  teamId: string;
   id: string;
   pdfDocument?: PDFDocumentProxy | null;
   onHighlight: (highlight: HighlightInfo) => void;
@@ -57,8 +57,8 @@ const DISCLOSURE_HINT = 'Alt/Option-click to open or close everything inside';
 const RESULT_ROW_CLASS =
   'min-w-0 flex-1 rounded-sm px-1 text-left outline-none enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50';
 
-const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighlight }: Props) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const PDFExtractionSidebarContent = ({ teamId, id, pdfDocument, onHighlight }: Props) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), []);
   const { loadOCRBlocks, findBlocksWithContext } = useOCRBlocks();
   const [matchingPrompts, setMatchingPrompts] = useState<Prompt[]>([]);
@@ -101,7 +101,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
     setResult: setPromptResult,
     fetchResult: fetchPromptResult,
   } = usePromptResults({
-    organizationId,
+    teamId,
     documentId: id,
     promptRevIds: promptResultIds,
     enabled: !isDocumentProcessing,
@@ -114,7 +114,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
 
       try {
         try {
-          const docResponse = await docRouterOrgApi.getDocument({
+          const docResponse = await docRouterTeamApi.getDocument({
             documentId: id,
             fileType: 'pdf',
             includeContent: false,
@@ -126,7 +126,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
           console.error('Error fetching document metadata:', error);
         }
 
-        const promptsResponse = await docRouterOrgApi.listPrompts({ document_id: id, limit: 100 });
+        const promptsResponse = await docRouterTeamApi.listPrompts({ document_id: id, limit: 100 });
         setMatchingPrompts(promptsResponse.prompts);
       } catch (error) {
         console.error('Error fetching prompts:', error);
@@ -134,7 +134,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
     };
 
     fetchData();
-  }, [organizationId, id, docRouterOrgApi, docRouterAccountApi]);
+  }, [teamId, id, docRouterTeamApi, docRouterAccountApi]);
 
   // Poll document state when processing
   useEffect(() => {
@@ -143,20 +143,20 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
     }
     const pollInterval = setInterval(async () => {
       try {
-        const docResponse = await docRouterOrgApi.getDocument({ documentId: id, fileType: 'pdf', includeContent: false });
+        const docResponse = await docRouterTeamApi.getDocument({ documentId: id, fileType: 'pdf', includeContent: false });
         setDocumentState(docResponse.state);
       } catch (error) {
         console.error('Error polling document state:', error);
       }
     }, 2000);
     return () => clearInterval(pollInterval);
-  }, [documentState, id, docRouterOrgApi]);
+  }, [documentState, id, docRouterTeamApi]);
 
   useEffect(() => {
     if (documentName) {
-      loadOCRBlocks(organizationId, id, documentName);
+      loadOCRBlocks(teamId, id, documentName);
     }
-  }, [id, organizationId, documentName, loadOCRBlocks]);
+  }, [id, teamId, documentName, loadOCRBlocks]);
 
   const handlePromptChange = (promptId: string) => {
     if (expandedPrompt === promptId) {
@@ -170,7 +170,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
   const handleRunPrompt = async (promptId: string) => {
     setRunningPrompts(prev => new Set(prev).add(promptId));
     try {
-      await docRouterOrgApi.runLLM({
+      await docRouterTeamApi.runLLM({
         documentId: id,
         promptRevId: promptId,
         force: true
@@ -267,7 +267,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
     }
     // Use the stored prompt_revid from the result (not the requested key) so that
     // when GET was done with fallback=true we update the actual stored record.
-    const result = await docRouterOrgApi.updateLLMResult({
+    const result = await docRouterTeamApi.updateLLMResult({
       documentId: id,
       promptId: current.prompt_revid,
       result: draft as Record<string, JsonValue>,
@@ -867,7 +867,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
   const handleDownloadResult = async (promptId: string) => {
     try {
       // Try to get the latest result from the API, even if not currently loaded
-      const result = await docRouterOrgApi.getLLMResult({
+      const result = await docRouterTeamApi.getLLMResult({
         documentId: id,
         promptRevId: promptId,
         promptRevIdFallback: true
@@ -885,7 +885,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
         prompt_revid: result.prompt_revid,
         prompt_id: result.prompt_id,
         document_id: id,
-        organization_id: organizationId,
+        team_id: teamId,
         extraction_result: result.updated_llm_result,
         metadata: {
           prompt_version: result.prompt_version,
@@ -924,7 +924,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
           prompt_revid: localResult.prompt_revid,
           prompt_id: localResult.prompt_id,
           document_id: id,
-          organization_id: organizationId,
+          team_id: teamId,
           extraction_result: localResult.updated_llm_result,
           metadata: {
             prompt_version: localResult.prompt_version,
@@ -1147,7 +1147,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
                   ((runMeta.match_values && Object.keys(runMeta.match_values).length > 0) ||
                     (!!runMeta.match_document_ids && runMeta.match_document_ids.length > 0));
                 const promptUsedText = runMeta?.prompt?.trim();
-                const promptEditHref = `/orgs/${organizationId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`;
+                const promptEditHref = `/teams/${teamId}/prompts/${encodeURIComponent(runInfoResult.prompt_revid)}`;
                 const promptLinkLabel = runInfoResult.prompt_revid;
                 return (
                   <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -1228,7 +1228,7 @@ const PDFExtractionSidebarContent = ({ organizationId, id, pdfDocument, onHighli
                                     {runMeta.match_document_ids.map(docId => (
                                       <li key={docId} className="break-all">
                                         <a
-                                          href={`/orgs/${organizationId}/docs/${docId}`}
+                                          href={`/teams/${teamId}/docs/${docId}`}
                                           target="_blank"
                                           rel="noreferrer"
                                           className="font-mono text-sm text-primary-600 hover:underline"

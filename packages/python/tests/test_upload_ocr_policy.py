@@ -8,7 +8,7 @@ import pytest
 from bson import ObjectId
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, create_tagged_prompt, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, create_tagged_prompt, get_auth_headers
 
 _MINIMAL_PDF = (
     b"%PDF-1.4\n"
@@ -24,7 +24,7 @@ async def test_upload_skips_ocr_when_not_needed(test_db, mock_auth, setup_test_m
     content = base64.b64encode(_MINIMAL_PDF).decode("ascii")
     with patch.object(ad.queue, "send_msg", new_callable=AsyncMock) as mock_send:
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers(),
             json={
                 "documents": [
@@ -42,11 +42,11 @@ async def test_upload_skips_ocr_when_not_needed(test_db, mock_auth, setup_test_m
 
 @pytest.mark.asyncio
 async def test_upload_enqueues_ocr_for_tagged_prompt(test_db, mock_auth, setup_test_models):
-    tag_id, _ = create_tagged_prompt(TEST_ORG_ID)
+    tag_id, _ = create_tagged_prompt(TEST_TEAM_ID)
     content = base64.b64encode(_MINIMAL_PDF).decode("ascii")
     with patch.object(ad.queue, "send_msg", new_callable=AsyncMock) as mock_send:
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_auth_headers(),
             json={
                 "documents": [
@@ -61,7 +61,7 @@ async def test_upload_enqueues_ocr_for_tagged_prompt(test_db, mock_auth, setup_t
 
 @pytest.mark.asyncio
 async def test_process_llm_msg_fails_when_ocr_required(test_db, mock_auth, setup_test_models):
-    tag_id, _ = create_tagged_prompt(TEST_ORG_ID)  # a prompt that needs the OCR text
+    tag_id, _ = create_tagged_prompt(TEST_TEAM_ID)  # a prompt that needs the OCR text
     document_id = str(ObjectId())
     file_key = f"{document_id}.pdf"
     analytiq_client = ad.common.get_analytiq_client()
@@ -74,7 +74,7 @@ async def test_process_llm_msg_fails_when_ocr_required(test_db, mock_auth, setup
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": document_id,
             "user_file_name": "needs-ocr.pdf",
             "mongo_file_name": file_key,

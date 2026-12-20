@@ -9,7 +9,7 @@ import type {
   FlowNodeType,
   ListFlowCredentialsResponse,
 } from '@docrouter/sdk';
-import { apiClient, type DocRouterOrgApi } from '@/utils/api';
+import { apiClient, type DocRouterTeamApi } from '@/utils/api';
 import { credentialKindKeyFromBinding } from './flowNodeCredentialSlots';
 import { flowLabelClass, flowSelectClass } from './flowUiClasses';
 import { applyParameterPatch } from './flowSchemaParameterUtils';
@@ -83,7 +83,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
   /** Section label from schema ``title`` / property name. */
   title: string;
   onChange: (patch: Partial<FlowNode>) => void;
-  flowOrgApi: DocRouterOrgApi | null | undefined;
+  flowTeamApi: DocRouterTeamApi | null | undefined;
   readOnly?: boolean;
 }> = ({
   node,
@@ -95,18 +95,18 @@ export const FlowCredentialAuthenticationField: React.FC<{
   companionKeys,
   title,
   onChange,
-  flowOrgApi,
+  flowTeamApi,
   readOnly = false,
 }) => {
   const companionSlotKey = companionKeys[0] ?? '';
   const uid = useId();
   const slots = nodeType?.credential_slots;
-  const organizationId = flowOrgApi?.organizationId;
+  const teamId = flowTeamApi?.teamId;
   const [items, setItems] = useState<FlowCredentialHeader[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!organizationId) return;
+    if (!teamId) return;
     let cancelled = false;
     const pageSize = 200;
     void (async () => {
@@ -115,7 +115,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
       try {
         for (;;) {
           const res = await apiClient.get<ListFlowCredentialsResponse>(
-            `/v0/orgs/${organizationId}/credentials`,
+            `/v0/teams/${teamId}/credentials`,
             { params: { limit: pageSize, offset } },
           );
           acc.push(...res.data.items);
@@ -133,7 +133,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [organizationId]);
+  }, [teamId]);
 
   const display = useMemo(
     () =>
@@ -274,7 +274,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
         <select
           id={`${uid}-mode`}
           className={flowSelectClass}
-          disabled={readOnly || !organizationId}
+          disabled={readOnly || !teamId}
           value={display.mode}
           onChange={(e) => applyAuthMode(e.target.value as CredentialAuthDisplayMode)}
         >
@@ -297,7 +297,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
             <select
               id={`${uid}-generic-type`}
               className={flowSelectClass}
-              disabled={readOnly || !organizationId}
+              disabled={readOnly || !teamId}
               value={genericSlotKey}
               onChange={(e) => setGenericSlot(e.target.value)}
             >
@@ -318,7 +318,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
             <select
               id={`${uid}-generic-cred`}
               className={flowSelectClass}
-              disabled={readOnly || !organizationId}
+              disabled={readOnly || !teamId}
               value={creds[genericSlotKey] ?? ''}
               onChange={(e) => setGenericCredential(genericSlotKey, e.target.value)}
             >
@@ -341,7 +341,7 @@ export const FlowCredentialAuthenticationField: React.FC<{
           <select
             id={`${uid}-predef-cred`}
             className={flowSelectClass}
-            disabled={readOnly || !organizationId}
+            disabled={readOnly || !teamId}
             value={predefinedValue}
             onChange={(e) => setPredefinedCredential(e.target.value)}
           >

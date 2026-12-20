@@ -86,7 +86,7 @@ def test_http_request_parameter_schema_display_extensions(http_node: FlowsHttpRe
 @pytest.fixture
 def minimal_ctx() -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -359,7 +359,7 @@ async def test_execute_basic_auth_sends_authorization_header(
         side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
 
-        async def fetch_fake(_org: str, _cid: str):
+        async def fetch_fake(_team: str, _cid: str):
             return {}, {"user": "alice", "password": "s3cr3t"}
 
         with patch(
@@ -404,7 +404,7 @@ async def test_http_json_body_auth_inject_sends_json_when_body_mode_none(
         side_effect=lambda **kw: _RealAsyncClient(**{**kw, "transport": transport}),
     ):
 
-        async def fetch_fake(_org: str, _cid: str):
+        async def fetch_fake(_team: str, _cid: str):
             kind = {
                 "inject": {
                     "body": {
@@ -443,7 +443,7 @@ async def test_json_body_credential_inject_requires_object_root(
 ):
     """Merging ``inject.body`` into ``body_json`` requires a JSON object root; lists fail loudly."""
 
-    async def fetch_fake(_org: str, _cid: str):
+    async def fetch_fake(_team: str, _cid: str):
         kind = {"inject": {"body": {"token": "{{ credentials.t }}"}}}
         return kind, {"t": "x"}
 
@@ -474,7 +474,7 @@ async def test_basic_and_digest_credentials_conflict(
     http_node: FlowsHttpRequestNode,
     minimal_ctx: ad.flows.ExecutionContext,
 ):
-    async def fetch_fake(_org: str, _cid: str):
+    async def fetch_fake(_team: str, _cid: str):
         return {}, {"user": "u", "password": "p"}
 
     item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
@@ -902,8 +902,8 @@ async def test_http_header_auth_slot(
     minimal_ctx: ad.flows.ExecutionContext,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    async def fake_kind_fields(org_id: str, cred_id: str):
-        assert org_id == "org1"
+    async def fake_kind_fields(team_id: str, cred_id: str):
+        assert team_id == "team1"
         assert cred_id == "deadbeefdeadbeefdeadbeef"
         return {}, {"name": "Authorization", "value": "Bearer secret"}
 
@@ -949,7 +949,7 @@ async def test_http_query_auth_slot(
     minimal_ctx: ad.flows.ExecutionContext,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    async def fake_kind_fields(org_id: str, cred_id: str):
+    async def fake_kind_fields(team_id: str, cred_id: str):
         return {}, {"name": "api_key", "value": "abc123"}
 
     monkeypatch.setattr(

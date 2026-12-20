@@ -53,10 +53,10 @@ Before setting up the MCP server, ensure you have:
 1. **Node.js 18+** installed on your system
 2. **DocRouter Account** with API access
 3. **DocRouter Credentials**:
-   - Organization API Token (`DOCROUTER_ORG_API_TOKEN`) - **Required**
+   - Team API Token (`DOCROUTER_TEAM_API_TOKEN`) - **Required**
    - API URL (optional, defaults to `https://app.docrouter.ai/fastapi`)
 
-**Note**: The organization ID is automatically resolved from the API token, so you don't need to provide it separately.
+**Note**: The team ID is automatically resolved from the API token, so you don't need to provide it separately.
 
 ## Configuration
 
@@ -66,10 +66,10 @@ The MCP server can be configured using environment variables:
 
 ```bash
 export DOCROUTER_API_URL="https://app.docrouter.ai/fastapi"
-export DOCROUTER_ORG_API_TOKEN="your-org-api-token"
+export DOCROUTER_TEAM_API_TOKEN="your-team-api-token"
 ```
 
-**Important**: Only the organization API token is required. The organization ID is automatically resolved from the token.
+**Important**: Only the team API token is required. The team ID is automatically resolved from the token.
 
 ### MCP Configuration Files
 
@@ -86,7 +86,7 @@ Create `.mcp.json` in your project root:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token"
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token"
       }
     }
   }
@@ -104,7 +104,7 @@ Add to your `claude_desktop_config.json`:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token"
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token"
       }
     }
   }
@@ -123,7 +123,7 @@ If you installed locally, use the full path:
       "args": ["node_modules/@docrouter/mcp/dist/index.js"],
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token"
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token"
       }
     }
   }
@@ -135,12 +135,12 @@ If you installed locally, use the full path:
 You can also configure the server using command line arguments:
 
 ```bash
-docrouter-mcp --url "https://app.docrouter.ai/fastapi" --org-token "your-org-api-token" --timeout 30000 --retries 3
+docrouter-mcp --url "https://app.docrouter.ai/fastapi" --team-token "your-team-api-token" --timeout 30000 --retries 3
 ```
 
 Available arguments:
 - `--url <URL>` - DocRouter API base URL (default: `https://app.docrouter.ai/fastapi`)
-- `--org-token <TOKEN>` - DocRouter organization API token (required)
+- `--team-token <TOKEN>` - DocRouter team API token (required)
 - `--timeout <MS>` - Request timeout in milliseconds (default: 30000)
 - `--retries <COUNT>` - Number of retry attempts (default: 3)
 - `--tools` - List all supported MCP tools
@@ -183,10 +183,10 @@ touch .mcp.json
 ### 4. Add Configuration
 
 Copy the appropriate configuration from above and replace:
-- `your-org-api-token` with your actual DocRouter organization API token
+- `your-team-api-token` with your actual DocRouter team API token
 - `https://app.docrouter.ai/fastapi` with your API URL (if different)
 
-**Note**: The organization ID is automatically resolved from the token, so you don't need to provide it.
+**Note**: The team ID is automatically resolved from the token, so you don't need to provide it.
 
 ### 5. Test the Configuration
 
@@ -194,7 +194,7 @@ Test the MCP server manually:
 
 ```bash
 # Set environment variables
-export DOCROUTER_ORG_API_TOKEN="your-org-api-token"
+export DOCROUTER_TEAM_API_TOKEN="your-team-api-token"
 
 # Run the server directly
 docrouter-mcp
@@ -276,9 +276,9 @@ Once configured, the following tools become available in your AI application:
 - `delete_form_submission(documentId, formRevId)` - Delete form submission
 - `validate_form(form)` - Validate Form.io form format for correctness (takes JSON string)
 
-### Organization and Models
+### Team and Models
 
-- `get_organization()` - Get information about the current organization (name, type, ID)
+- `get_team()` - Get information about the current team (name, type, ID)
 - `list_llm_models()` - List enabled LLM models available for use in prompts
 
 ### Help and Guidance
@@ -307,7 +307,7 @@ processing, then upload the document and run extraction.
 **Expected Tools:**
 1. `validate_schema` - Validate the generated schema format
 2. `create_schema` - Create invoice extraction schema
-3. `create_tag` - Create "Invoices" tag for organization
+3. `create_tag` - Create "Invoices" tag for team
 4. `create_prompt` - Create prompt for invoice extraction
 5. `update_prompt` - Link prompt to schema
 6. `upload_documents` - Upload the invoice PDF
@@ -429,7 +429,7 @@ Show me the results for all documents.
 - Check configuration syntax in your `.mcp.json`
 - Ensure environment variables are set correctly
 - Test the server manually: `docrouter-mcp`
-- Verify the organization API token is valid
+- Verify the team API token is valid
 
 #### 2. "Command not found"
 
@@ -439,10 +439,10 @@ Show me the results for all documents.
 - Use full path in configuration if needed
 - For local install, use: `node node_modules/@docrouter/mcp/dist/index.js`
 
-#### 3. "Failed to resolve organization ID from token"
+#### 3. "Failed to resolve team ID from token"
 
 **Solutions:**
-- Verify you're using an organization API token (not an account-level token)
+- Verify you're using a team API token (not an account-level token)
 - Check that the token is valid and not expired
 - Ensure the token has the correct permissions
 - Test API access with your credentials independently
@@ -450,10 +450,10 @@ Show me the results for all documents.
 #### 4. "Environment variables not set"
 
 **Solutions:**
-- Verify variable names: `DOCROUTER_ORG_API_TOKEN` (not `DOCROUTER_ORG_ID`)
+- Verify variable names: `DOCROUTER_TEAM_API_TOKEN` (not `DOCROUTER_TEAM_ID`)
 - Check variable values are correct and not expired
 - Test API access with your credentials
-- Note: Organization ID is automatically resolved from token
+- Note: Team ID is automatically resolved from token
 
 #### 5. "Permission denied"
 
@@ -473,7 +473,7 @@ Enable debug logging by adding to your environment:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token",
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token",
         "DEBUG": "mcp:*"
       }
     }
@@ -497,10 +497,10 @@ docrouter-mcp --help
 docrouter-mcp --tools
 
 # Verify environment variables
-echo $DOCROUTER_ORG_API_TOKEN
+echo $DOCROUTER_TEAM_API_TOKEN
 
 # Test with command line arguments
-docrouter-mcp --org-token "your-token" --url "https://app.docrouter.ai/fastapi"
+docrouter-mcp --team-token "your-token" --url "https://app.docrouter.ai/fastapi"
 ```
 
 ## Security Best Practices
@@ -517,7 +517,7 @@ docrouter-mcp --org-token "your-token" --url "https://app.docrouter.ai/fastapi"
 
 ```bash
 # Set environment variables in your shell profile
-echo 'export DOCROUTER_ORG_API_TOKEN="your-token"' >> ~/.bashrc
+echo 'export DOCROUTER_TEAM_API_TOKEN="your-token"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
@@ -529,7 +529,7 @@ Then use environment variables in your configuration:
     "docrouter": {
       "command": "docrouter-mcp",
       "env": {
-        "DOCROUTER_ORG_API_TOKEN": "${DOCROUTER_ORG_API_TOKEN}"
+        "DOCROUTER_TEAM_API_TOKEN": "${DOCROUTER_TEAM_API_TOKEN}"
       }
     }
   }
@@ -549,7 +549,7 @@ For development or custom deployments:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "http://localhost:8000",
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token"
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token"
       }
     }
   }
@@ -567,14 +567,14 @@ You can configure multiple DocRouter instances:
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "https://app.docrouter.ai/fastapi",
-        "DOCROUTER_ORG_API_TOKEN": "prod-token"
+        "DOCROUTER_TEAM_API_TOKEN": "prod-token"
       }
     },
     "docrouter-dev": {
       "command": "docrouter-mcp",
       "env": {
         "DOCROUTER_API_URL": "http://localhost:8000",
-        "DOCROUTER_ORG_API_TOKEN": "dev-token"
+        "DOCROUTER_TEAM_API_TOKEN": "dev-token"
       }
     }
   }
@@ -590,7 +590,7 @@ You can configure multiple DocRouter instances:
       "command": "docrouter-mcp",
       "args": ["--timeout", "60000", "--retries", "5"],
       "env": {
-        "DOCROUTER_ORG_API_TOKEN": "your-org-api-token"
+        "DOCROUTER_TEAM_API_TOKEN": "your-team-api-token"
       }
     }
   }
@@ -678,10 +678,10 @@ npm run lint
 
 ## Key Differences from Previous Versions
 
-1. **Organization ID Resolution**: The organization ID is now automatically resolved from the API token. You no longer need to provide `DOCROUTER_ORG_ID` separately.
+1. **Team ID Resolution**: The team ID is now automatically resolved from the API token. You no longer need to provide `DOCROUTER_TEAM_ID` separately.
 
 2. **Environment Variable Names**: 
-   - Use `DOCROUTER_ORG_API_TOKEN` (not `DOCROUTER_ORG_API_TOKEN` with separate `DOCROUTER_ORG_ID`)
+   - Use `DOCROUTER_TEAM_API_TOKEN` (not `DOCROUTER_TEAM_API_TOKEN` with separate `DOCROUTER_TEAM_ID`)
    - Use `DOCROUTER_API_URL` (not `DOCROUTER_URL`)
 
 3. **New Tools**: Added support for:
@@ -689,7 +689,7 @@ npm run lint
    - Schema validation (`validate_schema`)
    - Form validation (`validate_form`)
    - LLM chat (`run_llm_chat`)
-   - Organization info (`get_organization`)
+   - Team info (`get_team`)
    - LLM models listing (`list_llm_models`)
 
 4. **Enhanced Document Operations**: 

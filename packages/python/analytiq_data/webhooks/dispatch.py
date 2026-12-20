@@ -76,12 +76,12 @@ def _compute_backoff(attempts: int) -> timedelta:
     return timedelta(seconds=secs)
 
 
-async def _get_org_webhook_endpoints(analytiq_client, organization_id: str) -> list[dict]:
+async def _get_team_webhook_endpoints(analytiq_client, team_id: str) -> list[dict]:
     """
-    Return all webhook endpoint configs for an organization.
+    Return all webhook endpoint configs for a team.
     """
     db = ad.common.get_async_db(analytiq_client)
-    cursor = db[ENDPOINTS_COLLECTION].find({"organization_id": organization_id})
+    cursor = db[ENDPOINTS_COLLECTION].find({"team_id": team_id})
     endpoints = await cursor.to_list(length=None)
     return endpoints
 
@@ -138,7 +138,7 @@ async def _get_document_snapshot(analytiq_client, document_id: str) -> dict | No
 async def enqueue_event(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     event_type: str,
     document_id: str | None,
     prompt: dict | None = None,
@@ -150,7 +150,7 @@ async def enqueue_event(
     Create webhook delivery records (one per matching endpoint) and enqueue them for sending.
     Returns the first delivery_id if any were enqueued, otherwise None (no endpoints enabled/not configured).
     """
-    endpoints = await _get_org_webhook_endpoints(analytiq_client, organization_id)
+    endpoints = await _get_team_webhook_endpoints(analytiq_client, team_id)
     if not endpoints:
         return None
 
@@ -177,7 +177,7 @@ async def enqueue_event(
         "event_id": event_id,
         "event_type": event_type,
         "timestamp": ts,
-        "organization_id": organization_id,
+        "team_id": team_id,
     }
     if doc_snapshot is not None:
         payload["document"] = doc_snapshot
@@ -218,7 +218,7 @@ async def enqueue_event(
         delivery_doc = {
             "event_id": event_id,
             "event_type": event_type,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "webhook_id": webhook_id_str,
             "document_id": document_id,
             "prompt_revid": (prompt or {}).get("prompt_revid"),
@@ -249,7 +249,7 @@ async def enqueue_event(
         )
 
         logger.info(
-            f"Webhook enqueued: {delivery_id} {event_type} org={organization_id} doc={document_id} webhook_id={webhook_id_str}"
+            f"Webhook enqueued: {delivery_id} {event_type} team={team_id} doc={document_id} webhook_id={webhook_id_str}"
         )
 
         if first_delivery_id is None:

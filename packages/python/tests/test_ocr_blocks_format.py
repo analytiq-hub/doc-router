@@ -19,14 +19,14 @@ SAMPLE_OCR_PAGES_MARKDOWN = {
     "pages": [{"index": 0, "markdown": "# Hello"}],
     "provider": "mistral",
 }
-SAMPLE_DOC = {"user_file_name": "test.pdf", "organization_id": "org-123"}
+SAMPLE_DOC = {"user_file_name": "test.pdf", "team_id": "team-123"}
 
 
 @pytest.mark.asyncio
-async def test_ocr_blocks_format_plain(org_and_users, test_db):
+async def test_ocr_blocks_format_plain(team_and_users, test_db):
     """format=plain returns raw JSON with Cache-Control."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     with (
@@ -34,7 +34,7 @@ async def test_ocr_blocks_format_plain(org_and_users, test_db):
         patch("app.routes.ocr.ad.ocr.get_ocr_json", new_callable=AsyncMock, return_value=SAMPLE_OCR_JSON),
     ):
         resp = client.get(
-            f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}",
+            f"/v0/teams/{team_id}/ocr/download/json/{doc_id}",
             params={"format": "plain"},
             headers=get_token_headers(admin["token"]),
         )
@@ -46,10 +46,10 @@ async def test_ocr_blocks_format_plain(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_ocr_blocks_format_gzip(org_and_users, test_db):
+async def test_ocr_blocks_format_gzip(team_and_users, test_db):
     """format=gzip returns gzip-compressed body with Content-Encoding and decompresses to same JSON."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     with (
@@ -61,7 +61,7 @@ async def test_ocr_blocks_format_gzip(org_and_users, test_db):
         mock_ad.common.doc.ocr_supported = lambda fn: fn.endswith(".pdf")
 
         resp = client.get(
-            f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}?format=gzip",
+            f"/v0/teams/{team_id}/ocr/download/json/{doc_id}?format=gzip",
             headers=get_token_headers(admin["token"]),
         )
     assert resp.status_code == 200
@@ -80,10 +80,10 @@ async def test_ocr_blocks_format_gzip(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_ocr_blocks_format_default_is_plain(org_and_users, test_db):
+async def test_ocr_blocks_format_default_is_plain(team_and_users, test_db):
     """Omitting format defaults to plain (backward compatibility)."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     with (
@@ -91,7 +91,7 @@ async def test_ocr_blocks_format_default_is_plain(org_and_users, test_db):
         patch("app.routes.ocr.ad.ocr.get_ocr_json", new_callable=AsyncMock, return_value=SAMPLE_OCR_JSON),
     ):
         resp = client.get(
-            f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}",
+            f"/v0/teams/{team_id}/ocr/download/json/{doc_id}",
             headers=get_token_headers(admin["token"]),
         )
     assert resp.status_code == 200
@@ -100,10 +100,10 @@ async def test_ocr_blocks_format_default_is_plain(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_ocr_blocks_textract_envelope_returned_as_stored(org_and_users, test_db):
+async def test_ocr_blocks_textract_envelope_returned_as_stored(team_and_users, test_db):
     """Textract envelope dict is returned as stored (not unwrapped to a flat block list)."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     with (
@@ -115,7 +115,7 @@ async def test_ocr_blocks_textract_envelope_returned_as_stored(org_and_users, te
         ),
     ):
         resp = client.get(
-            f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}",
+            f"/v0/teams/{team_id}/ocr/download/json/{doc_id}",
             params={"format": "plain"},
             headers=get_token_headers(admin["token"]),
         )
@@ -124,14 +124,14 @@ async def test_ocr_blocks_textract_envelope_returned_as_stored(org_and_users, te
 
 
 @pytest.mark.asyncio
-async def test_ocr_blocks_format_invalid(org_and_users, test_db):
+async def test_ocr_blocks_format_invalid(team_and_users, test_db):
     """Invalid format value returns 422."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     resp = client.get(
-        f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}",
+        f"/v0/teams/{team_id}/ocr/download/json/{doc_id}",
         params={"format": "invalid"},
         headers=get_token_headers(admin["token"]),
     )
@@ -139,10 +139,10 @@ async def test_ocr_blocks_format_invalid(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_ocr_download_blocks_pages_markdown_returns_native_payload(org_and_users, test_db):
+async def test_ocr_download_blocks_pages_markdown_returns_native_payload(team_and_users, test_db):
     """Blocks endpoint returns Mistral/LLM JSON as-is; TS SDK normalizes to [] only in getOCRBlocks."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     doc_id = "507f1f77bcf86cd799439011"
 
     with (
@@ -154,7 +154,7 @@ async def test_ocr_download_blocks_pages_markdown_returns_native_payload(org_and
         ),
     ):
         resp = client.get(
-            f"/v0/orgs/{org_id}/ocr/download/json/{doc_id}",
+            f"/v0/teams/{team_id}/ocr/download/json/{doc_id}",
             params={"format": "plain"},
             headers=get_token_headers(admin["token"]),
         )

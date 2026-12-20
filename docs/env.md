@@ -353,12 +353,12 @@ The following environment variables are used for various LLM providers:
 - **Purpose**: DocRouter API URL for MCP server
 - **Usage**: MCP server configuration (`packages/docrouter_mcp/docrouter_mcp_server.py`)
 
-### `DOCROUTER_ORG_ID`
-- **Purpose**: Organization ID for MCP server
+### `DOCROUTER_TEAM_ID`
+- **Purpose**: Team ID for MCP server
 - **Usage**: MCP server configuration (`packages/docrouter_mcp/docrouter_mcp_server.py`)
 
-### `DOCROUTER_ORG_API_TOKEN`
-- **Purpose**: Organization API token for MCP server
+### `DOCROUTER_TEAM_API_TOKEN`
+- **Purpose**: Team API token for MCP server
 - **Usage**: MCP server configuration (`packages/docrouter_mcp/docrouter_mcp_server.py`)
 
 ## Database Configuration

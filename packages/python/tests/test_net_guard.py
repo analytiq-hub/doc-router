@@ -14,7 +14,7 @@ import analytiq_data as ad
 from analytiq_data import net_guard
 from analytiq_data.net_guard import GuardedTransport, HostUnresolved, UrlRefused
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from .webhook_receiver import Receiver
 
 pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
@@ -225,7 +225,7 @@ async def test_http_node_builds_its_client_with_the_guarded_transport():
         return real_client(**{**kw, "transport": httpx.MockTransport(lambda r: httpx.Response(200, json={}, request=r))})
 
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1", execution_id="ex1", flow_id="f1", flow_revid="r1",
+        team_id="team1", execution_id="ex1", flow_id="f1", flow_revid="r1",
         mode="manual", trigger_data={}, run_data={}, analytiq_client=None,
     )
     with patch("analytiq_data.flows.validate_http_url_allowed_async", AsyncMock()), patch(
@@ -342,7 +342,7 @@ async def test_read_capped_stops_at_the_limit():
 )
 async def test_webhook_create_refuses_internal_or_credential_urls(test_db, mock_auth, url):
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json={"name": "bad", "enabled": True, "url": url, "events": ["document.uploaded"]},
         headers=get_auth_headers(),
     )
@@ -353,7 +353,7 @@ async def test_webhook_create_refuses_internal_or_credential_urls(test_db, mock_
 async def test_webhook_create_allows_allow_listed_internal_url(test_db, mock_auth, monkeypatch):
     monkeypatch.setenv("OUTBOUND_ALLOW_HOSTS", "10.0.0.0/8")
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json={"name": "erp", "enabled": True, "url": "http://10.1.2.3/hook", "events": ["document.uploaded"]},
         headers=get_auth_headers(),
     )
@@ -363,13 +363,13 @@ async def test_webhook_create_allows_allow_listed_internal_url(test_db, mock_aut
 @pytest.mark.asyncio
 async def test_webhook_update_refuses_internal_url(test_db, mock_auth):
     created = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json={"name": "ok", "enabled": True, "url": "https://93.184.216.34/hook", "events": ["document.uploaded"]},
         headers=get_auth_headers(),
     )
     assert created.status_code == 201, created.text
     response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/{created.json()['id']}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/{created.json()['id']}",
         json={"url": "http://10.0.0.1/hook"},
         headers=get_auth_headers(),
     )

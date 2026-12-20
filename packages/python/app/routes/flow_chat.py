@@ -17,7 +17,7 @@ from analytiq_data.flows.agent_loop.stream import ndjson_line
 from app.auth import User
 
 from app.licensing_deps import require_feature
-from app.org_auth import require_org_runs_execute
+from app.team_auth import require_team_runs_execute
 from app.routes.flows import FlowRevisionSnapshotRequest, _get_db, _now, _resolve_flow_revid_lineage
 
 chat_router = APIRouter(dependencies=[Depends(require_feature("flows"))])
@@ -98,12 +98,12 @@ def _revision_from_snapshot(snap: FlowRevisionSnapshotRequest) -> dict[str, Any]
     }
 
 
-async def _assert_flow_in_org(db, *, organization_id: str, flow_id: str) -> None:
+async def _assert_flow_in_team(db, *, team_id: str, flow_id: str) -> None:
     try:
         flow_oid = ObjectId(flow_id)
     except Exception:
         raise HTTPException(status_code=404, detail="Flow not found") from None
-    flow_doc = await db.flows.find_one({"_id": flow_oid, "organization_id": organization_id})
+    flow_doc = await db.flows.find_one({"_id": flow_oid, "team_id": team_id})
     if not flow_doc:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -111,7 +111,7 @@ async def _assert_flow_in_org(db, *, organization_id: str, flow_id: str) -> None
 async def _run_chat_flow(
     *,
     db,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     revision: dict[str, Any],
@@ -135,7 +135,7 @@ async def _run_chat_flow(
         "_id": ObjectId(exec_id),
         "flow_id": flow_id,
         "flow_revid": flow_revid,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "mode": "chat",
         "status": "running",
         "started_at": _now(),
@@ -151,7 +151,7 @@ async def _run_chat_flow(
 
     aq_client = ad.common.get_analytiq_client()
     ctx = ad.flows.ExecutionContext(
-        organization_id=organization_id,
+        team_id=team_id,
         execution_id=exec_id,
         flow_id=flow_id,
         flow_revid=flow_revid,
@@ -339,19 +339,19 @@ async def _buffered_response(
     )
 
 
-@chat_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/chat/test")
+@chat_router.post("/v0/teams/{team_id}/flows/{flow_id}/chat/test")
 async def post_flow_chat_test(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     body: ChatTestRequest,
     request: Request,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Run Chat Trigger against an editor snapshot (activation not required)."""
 
     _ = current_user
     db = await _get_db()
-    await _assert_flow_in_org(db, organization_id=organization_id, flow_id=flow_id)
+    await _assert_flow_in_team(db, team_id=team_id, flow_id=flow_id)
 
     revision = _revision_from_snapshot(body.revision_snapshot)
     revision_snapshot = {
@@ -365,7 +365,7 @@ async def post_flow_chat_test(
 
     exec_id, ctx, chat_node, response_mode = await _run_chat_flow(
         db=db,
-        organization_id=organization_id,
+        team_id=team_id,
         flow_id=flow_id,
         flow_revid=flow_revid,
         revision=revision,
@@ -395,13 +395,13 @@ async def post_flow_chat_test(
     )
 
 
-@chat_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/chat")
+@chat_router.post("/v0/teams/{team_id}/flows/{flow_id}/chat")
 async def post_flow_chat(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     body: ChatMessageRequest,
     request: Request,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     _ = current_user
     db = await _get_db()
@@ -410,7 +410,7 @@ async def post_flow_chat(
     except Exception:
         raise HTTPException(status_code=404, detail="Flow not found")
 
-    flow_doc = await db.flows.find_one({"_id": flow_oid, "organization_id": organization_id})
+    flow_doc = await db.flows.find_one({"_id": flow_oid, "team_id": team_id})
     if not flow_doc:
         raise HTTPException(status_code=404, detail="Flow not found")
     if not flow_doc.get("active") or not flow_doc.get("active_flow_revid"):
@@ -432,7 +432,7 @@ async def post_flow_chat(
 
     exec_id, ctx, chat_node, response_mode = await _run_chat_flow(
         db=db,
-        organization_id=organization_id,
+        team_id=team_id,
         flow_id=flow_id,
         flow_revid=rev_id,
         revision=revision,

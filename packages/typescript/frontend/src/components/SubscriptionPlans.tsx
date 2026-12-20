@@ -10,7 +10,7 @@ import type { SubscriptionPlan } from '@/types/payments';
 import { formatLocalDate } from '@/utils/date';
 
 interface SubscriptionPlansProps {
-  organizationId: string;
+  teamId: string;
   onPaymentMethodStatusChange?: (hasPaymentMethod: boolean) => void;
   onSubscriptionStatusChange?: (subscriptionStatus: string | null) => void;
   onCancellationInfoChange?: (cancelAtPeriodEnd: boolean, currentPeriodEnd: number | null) => void;
@@ -22,7 +22,7 @@ interface SubscriptionPlansProps {
 }
 
 const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ 
-  organizationId, 
+  teamId, 
   onSubscriptionStatusChange,
   onCancellationInfoChange,
   onStripePaymentsPortalChange,
@@ -38,26 +38,26 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
   const [loading, setLoading] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(null);
   const [stripeEnabled, setStripeEnabled] = useState<boolean>(true);
-  const [organizationType, setOrganizationType] = useState<string | null>(null);
+  const [teamType, setTeamType] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
         
-        // Fetch organization data to get the organization type
-        const organizationData = await docRouterAccountApi.getOrganization(organizationId);
-        setOrganizationType(organizationData.type);
+        // Fetch team data to get the team type
+        const teamData = await docRouterAccountApi.getTeam(teamId);
+        setTeamType(teamData.type);
         
         // Fetch subscription data
-        const subscriptionData = await docRouterAccountApi.getSubscription(organizationId);
+        const subscriptionData = await docRouterAccountApi.getSubscription(teamId);
         
         setPlans(subscriptionData.plans);
         
-        // When Stripe is disabled, use organization type as current plan
+        // When Stripe is disabled, use team type as current plan
         const effectiveCurrentPlan = subscriptionData.stripe_enabled 
           ? subscriptionData.current_plan 
-          : organizationData.type;
+          : teamData.type;
         
         setCurrentPlan(effectiveCurrentPlan);
         setSelectedPlan(effectiveCurrentPlan || 'individual');
@@ -99,22 +99,22 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
     };
 
     fetchData();
-  }, [organizationId, onSubscriptionStatusChange, onCancellationInfoChange, onCurrentPlanChange, onStripePaymentsPortalChange, docRouterAccountApi]);
+  }, [teamId, onSubscriptionStatusChange, onCancellationInfoChange, onCurrentPlanChange, onStripePaymentsPortalChange, docRouterAccountApi]);
 
   const canChangeToPlan = (currentPlan: string | null, targetPlan: string): boolean => {
     if (!currentPlan) return true; // No current plan, can select any
     
-    const planHierarchy = ['individual', 'team', 'enterprise'];
+    const planHierarchy = ['individual', 'business', 'enterprise'];
     const currentIndex = planHierarchy.indexOf(currentPlan);
     const targetIndex = planHierarchy.indexOf(targetPlan);
     
     return targetIndex >= currentIndex; // Can only upgrade or stay same
   };
 
-  const getPlanChangeReason = (organizationType: string | null, targetPlan: string): string | null => {
-    if (canChangeToPlan(organizationType, targetPlan)) return null;
+  const getPlanChangeReason = (teamType: string | null, targetPlan: string): string | null => {
+    if (canChangeToPlan(teamType, targetPlan)) return null;
     
-    return `Cannot downgrade from ${organizationType} to ${targetPlan}`;
+    return `Cannot downgrade from ${teamType} to ${targetPlan}`;
   };
 
   const handlePlanChange = async (planId: string) => {
@@ -124,29 +124,29 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
       return;
     }
 
-    // If Stripe is disabled, simply update organization type
+    // If Stripe is disabled, simply update team type
     if (!stripeEnabled) {
       try {
         setLoading(true);
         setSelectedPlan(planId);
         
-        // Update the organization type
-        await docRouterAccountApi.updateOrganization(organizationId, { type: planId as 'individual' | 'team' | 'enterprise' });
+        // Update the team type
+        await docRouterAccountApi.updateTeam(teamId, { type: planId as 'individual' | 'business' | 'enterprise' });
         
         // Update local state
         setCurrentPlan(planId);
-        setOrganizationType(planId);
+        setTeamType(planId);
         
         // Notify parent components
         if (onCurrentPlanChange) {
           onCurrentPlanChange(planId);
         }
         
-        toast.success(`Organization plan updated to ${planId}`);
+        toast.success(`Team plan updated to ${planId}`);
         
       } catch (error) {
-        console.error('Error updating organization plan:', error);
-        toastActionError('Failed to update organization plan', error);
+        console.error('Error updating team plan:', error);
+        toastActionError('Failed to update team plan', error);
         setSelectedPlan(currentPlan || 'individual');
       } finally {
         setLoading(false);
@@ -161,10 +161,10 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
         setLoading(true);
         
         // Reactivate the subscription
-        await docRouterAccountApi.activateSubscription(organizationId);
+        await docRouterAccountApi.activateSubscription(teamId);
         
         // Refresh the subscription plans data
-        const subscriptionResponse = await docRouterAccountApi.getSubscription(organizationId);
+        const subscriptionResponse = await docRouterAccountApi.getSubscription(teamId);
         setSubscriptionStatus(subscriptionResponse.subscription_status);
         
         // Notify parent components
@@ -195,11 +195,11 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
       setLoading(true);
       setSelectedPlan(planId);
       
-      // Step 1: Update the organization type
-      await docRouterAccountApi.updateOrganization(organizationId, { type: planId as 'individual' | 'team' | 'enterprise' });
+      // Step 1: Update the team type
+      await docRouterAccountApi.updateTeam(teamId, { type: planId as 'individual' | 'business' | 'enterprise' });
 
       // Step 2: Create checkout session and redirect
-      const checkoutResponse = await docRouterAccountApi.createCheckoutSession(organizationId, planId);
+      const checkoutResponse = await docRouterAccountApi.createCheckoutSession(teamId, planId);
       
       // Redirect to Stripe Checkout
       window.location.href = checkoutResponse.payment_portal_url;
@@ -220,9 +220,9 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
       return isSysAdmin(session);
     }
     
-    // Use organization type as the minimum allowed plan level
-    // Organizations cannot downgrade below their organization type
-    return canChangeToPlan(organizationType, planId);
+    // Use team type as the minimum allowed plan level
+    // Teams cannot downgrade below their team type
+    return canChangeToPlan(teamType, planId);
   };
 
   const getGridColsClass = (num: number) => {
@@ -249,10 +249,10 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
             <svg className="h-5 w-5 text-primary-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <h4 className="text-sm font-medium text-primary-900">Organization Plan Selection</h4>
+            <h4 className="text-sm font-medium text-primary-900">Team Plan Selection</h4>
           </div>
           <p className="text-sm text-primary-800 mt-1">
-            Billing is disabled. Selecting a plan will change your organization type and available features, but no payment processing will occur.
+            Billing is disabled. Selecting a plan will change your team type and available features, but no payment processing will occur.
           </p>
         </div>
       )}
@@ -338,7 +338,7 @@ const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({
                     ? 'Enterprise plan cancellation requires admin privileges'
                     : plan.plan_id === 'enterprise' && !isSysAdmin(session)
                     ? 'Enterprise plan requires admin privileges'
-                    : getPlanChangeReason(organizationType, plan.plan_id) || ''
+                    : getPlanChangeReason(teamType, plan.plan_id) || ''
                 }
                 className={`w-full py-2 px-4 rounded-md ${
                   currentPlan === plan.plan_id

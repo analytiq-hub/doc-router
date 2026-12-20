@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { OCRBlock } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { isOCRSupported, isOcrNotReadyError } from '@/utils/ocr-utils';
 import { toastActionError } from '@/utils/toastActionError';
 import { toast } from 'sonner';
@@ -13,7 +13,7 @@ function isDocumentErrorState(state: string | null): boolean {
 
 /** Load OCR blocks when bbox overlay is enabled (`?bbox` or toggle in a later phase). */
 export function useDocRouterOcrBbox(
-  organizationId: string,
+  teamId: string,
   documentId: string,
   fileName: string,
   documentState: string | null,
@@ -34,7 +34,7 @@ export function useDocRouterOcrBbox(
     if (!showBoundingBoxes || ocrBlocksForBoxes !== null || !isOCRSupported(fileName)) return;
 
     let cancelled = false;
-    const api = new DocRouterOrgApi(organizationId);
+    const api = new DocRouterTeamApi(teamId);
 
     const tryLoadBlocks = async (): Promise<boolean> => {
       try {
@@ -86,11 +86,11 @@ export function useDocRouterOcrBbox(
       cancelled = true;
       if (intervalId) clearInterval(intervalId);
     };
-  }, [showBoundingBoxes, ocrBlocksForBoxes, fileName, documentId, organizationId, documentState]);
+  }, [showBoundingBoxes, ocrBlocksForBoxes, fileName, documentId, teamId, documentState]);
 
   const ensureBboxBlocks = useCallback(async () => {
     if (ocrBlocksForBoxes !== null || !isOCRSupported(fileName)) return;
-    const api = new DocRouterOrgApi(organizationId);
+    const api = new DocRouterTeamApi(teamId);
     try {
       const blocks = await api.getOCRBlocks({ documentId });
       setOcrBlocksForBoxes(blocks);
@@ -102,7 +102,7 @@ export function useDocRouterOcrBbox(
         toastActionError('Failed to load OCR bounding boxes', err);
       }
     }
-  }, [ocrBlocksForBoxes, fileName, organizationId, documentId]);
+  }, [ocrBlocksForBoxes, fileName, teamId, documentId]);
 
   const toggleBoundingBoxes = useCallback(async () => {
     const next = !showBoundingBoxes;

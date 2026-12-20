@@ -1,26 +1,26 @@
 import { isAxiosError } from 'axios';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 
 // Full-file downloads (save/print/view) can exceed the default 60s API timeout on large PDFs.
 export const DOCUMENT_PDF_FILE_TIMEOUT_MS = 180_000;
 
 const inFlightLoads = new Map<string, Promise<ArrayBuffer>>();
 
-function cacheKey(organizationId: string, documentId: string): string {
-  return `${organizationId}:${documentId}`;
+function cacheKey(teamId: string, documentId: string): string {
+  return `${teamId}:${documentId}`;
 }
 
 export function isAbortedDocumentPdfFileError(error: unknown): boolean {
   return isAxiosError(error) && error.code === 'ECONNABORTED';
 }
 
-// One in-flight GET /file per org+document. Remounts share the same download instead of aborting a duplicate.
+// One in-flight GET /file per team+document. Remounts share the same download instead of aborting a duplicate.
 export function fetchDocumentPdfFile(
-  api: DocRouterOrgApi,
-  organizationId: string,
+  api: DocRouterTeamApi,
+  teamId: string,
   documentId: string,
 ): Promise<ArrayBuffer> {
-  const key = cacheKey(organizationId, documentId);
+  const key = cacheKey(teamId, documentId);
   const existing = inFlightLoads.get(key);
   if (existing) {
     return existing;

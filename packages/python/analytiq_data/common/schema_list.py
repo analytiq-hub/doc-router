@@ -21,9 +21,9 @@ _FIELD_MAP: dict[str, str | None] = {
 _DATETIME_FIELDS = {"created_at"}
 
 
-async def list_schemas_for_org(
+async def list_schemas_for_team(
     db: Any,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int,
     limit: int,
@@ -32,19 +32,19 @@ async def list_schemas_for_org(
     filter_model: dict | None,
 ) -> tuple[list[dict[str, Any]], int]:
     """
-    Latest ``schema_revisions`` row per ``schema_id`` for schemas in the org.
+    Latest ``schema_revisions`` row per ``schema_id`` for schemas in the team.
     Returns revision-shaped dicts (plus ``name`` from ``schemas``) and total row count before pagination.
     """
-    schemas_query: dict[str, Any] = {"organization_id": organization_id}
+    schemas_query: dict[str, Any] = {"team_id": team_id}
     if name_search:
         schemas_query["name"] = {"$regex": name_search, "$options": "i"}
 
-    org_schemas = await db.schemas.find(schemas_query, {"_id": 1, "name": 1}).to_list(None)
-    if not org_schemas:
+    team_schemas = await db.schemas.find(schemas_query, {"_id": 1, "name": 1}).to_list(None)
+    if not team_schemas:
         return [], 0
 
-    schema_ids = [str(s["_id"]) for s in org_schemas]
-    schema_id_to_name = {str(s["_id"]): s.get("name") or "" for s in org_schemas}
+    schema_ids = [str(s["_id"]) for s in team_schemas]
+    schema_id_to_name = {str(s["_id"]): s.get("name") or "" for s in team_schemas}
 
     pipeline: list[dict[str, Any]] = [
         {"$match": {"schema_id": {"$in": schema_ids}}},
@@ -57,7 +57,7 @@ async def list_schemas_for_org(
                 "let": {"sidStr": "$schema_id"},
                 "pipeline": [
                     {"$match": {"$expr": {"$eq": [{"$toString": "$_id"}, "$$sidStr"]}}},
-                    {"$match": {"organization_id": organization_id}},
+                    {"$match": {"team_id": team_id}},
                     {"$project": {"name": 1}},
                 ],
                 "as": "_sn",
@@ -73,7 +73,7 @@ async def list_schemas_for_org(
 
     grid_match = await build_filter_match(
         filter_model, _FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields=_DATETIME_FIELDS,
     )
     if grid_match:

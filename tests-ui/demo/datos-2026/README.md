@@ -7,7 +7,7 @@ that drives the real UI against a local stack and shows the voice-over as captio
 |---|---|
 | `steps.yaml` | The demo: config, then one entry per beat with its caption and UI actions |
 | `run-demo.ts` | Puppeteer runner: live window, headless recording, or booth loop |
-| `reset.py` | Puts the `insurance` and `test` orgs back to the starting state |
+| `reset.py` | Puts the `insurance` and `test` teams back to the starting state |
 | `postprocess.ts` | Turns a recording into an MP4 with the long waits sped up |
 | `render-script.ts` | Prints the presenter script from `steps.yaml` |
 | `overlay.ts` | Caption bar, part label, cursor and highlight boxes injected into each page |
@@ -18,7 +18,7 @@ that drives the real UI against a local stack and shows the voice-over as captio
 
 ## The story
 
-1. **The document store** (`insurance` org): document list, then case `CLAIM-HOME-0001`.
+1. **The document store** (`insurance` team): document list, then case `CLAIM-HOME-0001`.
 2. **The agent builds a pipeline**: on the home FNOL, the chat agent creates a tag, schema and
    prompt and runs the extraction (live LLM, about 80 s).
 3. **Tags trigger the work**: a copy of the auto FNOL is uploaded with the new tag; OCR and the
@@ -26,7 +26,7 @@ that drives the real UI against a local stack and shows the voice-over as captio
    prompts; only an upload does.
 4. **Cited answers**: knowledge base `Policy Library` answers a deductible question and quotes
    the policy.
-5. **A mixed packet** (`test` org, flow *Surgery schedule*): runs on the pinned 13-page packet
+5. **A mixed packet** (`test` team, flow *Surgery schedule*): runs on the pinned 13-page packet
    and walks node by node to `human_review`.
 6. **Everything is an API**, closing line, and a call to action to book a live demo.
 
@@ -37,8 +37,8 @@ that drives the real UI against a local stack and shows the voice-over as captio
 - `ffmpeg` on `PATH` for recording.
 - `.env` in this folder (git-ignored) with `DEMO_EMAIL`, `DEMO_PASSWORD`, `DEMO_NAME`.
 - **SPU credits.** One full pass uses about 30 credits in `insurance` and a few in `test`.
-  `reset.py` prints what is left. Credits can only be added by a sysadmin, from the org's
-  subscription page or `POST /v0/orgs/{org_id}/payments/credits/add`.
+  `reset.py` prints what is left. Credits can only be added by a sysadmin, from the team's
+  subscription page or `POST /v0/teams/{team_id}/payments/credits/add`.
 
 ## Commands
 

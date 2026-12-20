@@ -1,23 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { Schema } from '@docrouter/sdk'
 import { getApiErrorMsg } from '@/utils/api'
 import { RevisionVersionSelector } from '@/components/RevisionVersionSelector'
 
 interface SchemaVersionSelectorProps {
-  organizationId: string
+  teamId: string
   schemaId: string
   currentVersion: number
   onVersionSelect: (schemaRevId: string, version: number) => void
 }
 
 const SchemaVersionSelector: React.FC<SchemaVersionSelectorProps> = ({
-  organizationId,
+  teamId,
   schemaId,
   currentVersion,
   onVersionSelect,
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [versions, setVersions] = useState<Schema[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +28,7 @@ const SchemaVersionSelector: React.FC<SchemaVersionSelectorProps> = ({
       setIsLoading(true)
       setError(null)
       try {
-        const response = await docRouterOrgApi.listSchemaVersions({ schemaId })
+        const response = await docRouterTeamApi.listSchemaVersions({ schemaId })
         const sorted = response.schemas.sort((a, b) => b.schema_version - a.schema_version)
         setVersions(sorted)
       } catch (err) {
@@ -43,7 +43,7 @@ const SchemaVersionSelector: React.FC<SchemaVersionSelectorProps> = ({
     if (schemaId) {
       void loadVersions()
     }
-  }, [schemaId, docRouterOrgApi])
+  }, [schemaId, docRouterTeamApi])
 
   useEffect(() => {
     setSelectedVersion(currentVersion)

@@ -12,19 +12,19 @@ import analytiq_data as ad
 logger = logging.getLogger(__name__)
 
 
-async def check_spu_limits(organization_id: str, model: str) -> None:
+async def check_spu_limits(team_id: str, model: str) -> None:
     spu_check = await ad.payments.get_spu_cost(model)
-    await ad.payments.check_spu_limits(organization_id, spu_check)
+    await ad.payments.check_spu_limits(team_id, spu_check)
 
 
-async def record_spu(response: Any, organization_id: str, model: str) -> None:
+async def record_spu(response: Any, team_id: str, model: str) -> None:
     usage = getattr(response, "usage", None)
-    await record_spu_from_usage(usage, organization_id, model, completion_response=response)
+    await record_spu_from_usage(usage, team_id, model, completion_response=response)
 
 
 async def record_spu_from_usage(
     usage: Any,
-    organization_id: str,
+    team_id: str,
     model: str,
     *,
     completion_response: Any | None = None,
@@ -47,7 +47,7 @@ async def record_spu_from_usage(
 
         spus_to_charge = ad.payments.compute_spu_to_charge(actual_cost)
         await ad.payments.record_spu_usage(
-            organization_id,
+            team_id,
             spus_to_charge,
             llm_provider=provider,
             llm_model=model,

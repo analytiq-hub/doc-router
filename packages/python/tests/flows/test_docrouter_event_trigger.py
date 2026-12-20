@@ -15,7 +15,7 @@ from analytiq_data.docrouter_flows.event_dispatch import (
     dispatch_docrouter_event,
 )
 from analytiq_data.msg_handlers import process_flow_run_msg
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 TRIGGER_NODE_ID = "dt1"
 CODE_NODE_ID = "c1"
@@ -98,7 +98,7 @@ async def _insert_document(test_db, *, tag_ids: list[str] | None = None) -> tupl
     await db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": document_id,
             "user_file_name": "invoice.pdf",
             "mongo_file_name": file_key,
@@ -113,14 +113,14 @@ async def _insert_document(test_db, *, tag_ids: list[str] | None = None) -> tupl
     return document_id, file_key
 
 
-async def _insert_org_tag(test_db, name: str) -> str:
+async def _insert_team_tag(test_db, name: str) -> str:
     tag_id = ObjectId()
     await test_db.tags.insert_one(
         {
             "_id": tag_id,
             "name": name,
             "color": "#3B82F6",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC),
         }
@@ -128,13 +128,13 @@ async def _insert_org_tag(test_db, name: str) -> str:
     return str(tag_id)
 
 
-async def _insert_org_prompt(test_db, name: str) -> str:
+async def _insert_team_prompt(test_db, name: str) -> str:
     prompt_id = ObjectId()
     await test_db.prompts.insert_one(
         {
             "_id": prompt_id,
             "name": name,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC),
         }
@@ -152,9 +152,9 @@ async def _create_and_activate_event_flow(
     auto_tag: bool = True,
 ) -> tuple[str, str, list[str]]:
     if tag_ids is None:
-        tag_ids = [await _insert_org_tag(test_db, f"trigger-{ObjectId()}")] if auto_tag else []
+        tag_ids = [await _insert_team_tag(test_db, f"trigger-{ObjectId()}")] if auto_tag else []
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "doc event flow"},
         headers=get_auth_headers(),
     )
@@ -174,7 +174,7 @@ async def _create_and_activate_event_flow(
             },
         }
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "doc event flow",
@@ -188,7 +188,7 @@ async def _create_and_activate_event_flow(
     assert r1.status_code == 200, r1.text
     rev_id = r1.json()["revision"]["flow_revid"]
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -253,7 +253,7 @@ async def test_activate_registers_flow_triggers_row(test_db, mock_auth):
     row = await db.flow_triggers.find_one({"flow_id": flow_id, "trigger_node_id": TRIGGER_NODE_ID})
     assert row is not None
     assert row["trigger_type"] == "document.uploaded"
-    assert row["org_id"] == TEST_ORG_ID
+    assert row["team_id"] == TEST_TEAM_ID
     assert row["flow_revid"] == rev_id
 
 
@@ -261,7 +261,7 @@ async def test_activate_registers_flow_triggers_row(test_db, mock_auth):
 async def test_deactivate_removes_flow_triggers_row(test_db, mock_auth):
     flow_id, _, _ = await _create_and_activate_event_flow(test_db)
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/deactivate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/deactivate",
         json={},
         headers=get_auth_headers(),
     )
@@ -278,7 +278,7 @@ async def test_dispatch_document_uploaded_enqueues_flow_run(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -304,7 +304,7 @@ async def test_dispatch_skips_when_tag_filter_mismatch(test_db, mock_auth):
     aq_client = ad.common.get_analytiq_client()
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -313,7 +313,7 @@ async def test_dispatch_skips_when_tag_filter_mismatch(test_db, mock_auth):
 
 @pytest.mark.asyncio
 async def test_dispatch_llm_completed_prompt_id_filter(test_db, mock_auth):
-    prompt_id = await _insert_org_prompt(test_db, "Invoice Extract")
+    prompt_id = await _insert_team_prompt(test_db, "Invoice Extract")
     _, _, flow_tags = await _create_and_activate_event_flow(
         test_db, event_type="llm.completed", prompt_id=prompt_id
     )
@@ -323,7 +323,7 @@ async def test_dispatch_llm_completed_prompt_id_filter(test_db, mock_auth):
     assert (
         await dispatch_docrouter_event(
             aq_client,
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             event_type="llm.completed",
             document_id=document_id,
             prompt_id="prompt-b",
@@ -334,7 +334,7 @@ async def test_dispatch_llm_completed_prompt_id_filter(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="llm.completed",
         document_id=document_id,
         prompt_id=prompt_id,
@@ -361,15 +361,15 @@ async def test_dispatch_llm_completed_prompt_id_filter(test_db, mock_auth):
 
 @pytest.mark.asyncio
 async def test_dispatch_includes_tag_names(test_db, mock_auth):
-    tag_a = await _insert_org_tag(test_db, "Invoices")
-    tag_b = await _insert_org_tag(test_db, "Urgent")
+    tag_a = await _insert_team_tag(test_db, "Invoices")
+    tag_b = await _insert_team_tag(test_db, "Urgent")
     await _create_and_activate_event_flow(test_db, tag_ids=[tag_a])
     document_id, _ = await _insert_document(test_db, tag_ids=[tag_a, tag_b])
     aq_client = ad.common.get_analytiq_client()
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -384,7 +384,7 @@ async def test_dispatch_includes_tag_names(test_db, mock_auth):
 
 @pytest.mark.asyncio
 async def test_dispatch_llm_error_prompt_id_filter(test_db, mock_auth):
-    prompt_id = await _insert_org_prompt(test_db, "Error Prompt")
+    prompt_id = await _insert_team_prompt(test_db, "Error Prompt")
     _, _, flow_tags = await _create_and_activate_event_flow(
         test_db, event_type="llm.error", prompt_id=prompt_id
     )
@@ -394,7 +394,7 @@ async def test_dispatch_llm_error_prompt_id_filter(test_db, mock_auth):
     assert (
         await dispatch_docrouter_event(
             aq_client,
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             event_type="llm.error",
             document_id=document_id,
             prompt_id="prompt-b",
@@ -406,7 +406,7 @@ async def test_dispatch_llm_error_prompt_id_filter(test_db, mock_auth):
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="llm.error",
         document_id=document_id,
         prompt_id=prompt_id,
@@ -433,7 +433,7 @@ async def test_event_trigger_node_replays_trigger_items(test_db, mock_auth):
     aq_client = ad.common.get_analytiq_client()
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -465,7 +465,7 @@ async def test_save_active_flow_updates_flow_triggers(test_db, mock_auth):
     assert row_before["tag_ids"] == []
 
     r_save = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_id_r1,
             "name": "doc event flow",
@@ -494,7 +494,7 @@ async def test_save_active_flow_updates_flow_triggers(test_db, mock_auth):
 @pytest.mark.asyncio
 async def test_save_rejects_invalid_docrouter_trigger_event_type(test_db, mock_auth):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "bad trigger flow"},
         headers=get_auth_headers(),
     )
@@ -503,7 +503,7 @@ async def test_save_rejects_invalid_docrouter_trigger_event_type(test_db, mock_a
     bad_node = _event_trigger_node()
     bad_node["parameters"] = {"event_type": "not.a.real.event"}
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "bad trigger flow",
@@ -519,15 +519,15 @@ async def test_save_rejects_invalid_docrouter_trigger_event_type(test_db, mock_a
 
 @pytest.mark.asyncio
 async def test_dispatch_multi_tag_filter_any_match(test_db, mock_auth):
-    tag_a = await _insert_org_tag(test_db, "Invoices")
-    tag_b = await _insert_org_tag(test_db, "Urgent")
+    tag_a = await _insert_team_tag(test_db, "Invoices")
+    tag_b = await _insert_team_tag(test_db, "Urgent")
     await _create_and_activate_event_flow(test_db, tag_ids=[tag_a, tag_b])
     document_id, _ = await _insert_document(test_db, tag_ids=[tag_b])
     aq_client = ad.common.get_analytiq_client()
 
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -545,7 +545,7 @@ async def test_dispatch_skips_when_no_trigger_tags(test_db, mock_auth):
     aq_client = ad.common.get_analytiq_client()
     exec_ids = await dispatch_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         event_type="document.uploaded",
         document_id=document_id,
     )
@@ -554,7 +554,7 @@ async def test_dispatch_skips_when_no_trigger_tags(test_db, mock_auth):
 
 @pytest.mark.asyncio
 async def test_notify_llm_completed_docrouter_event_dispatches(test_db, mock_auth):
-    prompt_id = await _insert_org_prompt(test_db, "Notify Prompt")
+    prompt_id = await _insert_team_prompt(test_db, "Notify Prompt")
     _, _, flow_tags = await _create_and_activate_event_flow(
         test_db, event_type="llm.completed", prompt_id=prompt_id
     )
@@ -567,7 +567,7 @@ async def test_notify_llm_completed_docrouter_event_dispatches(test_db, mock_aut
             "_id": ObjectId(prompt_revid),
             "prompt_id": prompt_id,
             "prompt_version": 1,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
         }
     )
     llm_run_id = str(
@@ -586,7 +586,7 @@ async def test_notify_llm_completed_docrouter_event_dispatches(test_db, mock_aut
 
     exec_ids = await ad.llm.notify_llm_completed_docrouter_event(
         aq_client,
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         document_id=document_id,
         prompt_revid=prompt_revid,
         llm_result={"field": "value"},

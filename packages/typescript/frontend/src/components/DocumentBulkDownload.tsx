@@ -1,13 +1,13 @@
 import { toastActionError } from '@/utils/toastActionError';
 import { useState, forwardRef, useImperativeHandle, useMemo } from 'react'
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Document, Tag } from '@docrouter/sdk';
 import { toast } from 'sonner'
 import { buildListDocumentsQuery, DocumentListSearchParameters } from '@/utils/documentListQuery'
 import { DocumentBulkProgress } from './DocumentBulkProgress'
 
 interface DocumentBulkDownloadProps {
-  organizationId: string
+  teamId: string
   searchParameters: DocumentListSearchParameters
   totalDocuments: number
   disabled?: boolean
@@ -19,12 +19,12 @@ export interface DocumentBulkDownloadRef {
 }
 
 export const DocumentBulkDownload = forwardRef<DocumentBulkDownloadRef, DocumentBulkDownloadProps>(({
-  organizationId,
+  teamId,
   searchParameters,
   totalDocuments,
   onProgress
 }, ref) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [isDownloading, setIsDownloading] = useState(false)
   const [downloadedCount, setDownloadedCount] = useState(0)
 
@@ -60,7 +60,7 @@ export const DocumentBulkDownload = forwardRef<DocumentBulkDownloadRef, Document
 
   const downloadDocument = async (doc: Document): Promise<boolean> => {
     try {
-      const response = await docRouterOrgApi.getDocument({
+      const response = await docRouterTeamApi.getDocument({
         documentId: doc.id,
         fileType: "original"
       });
@@ -113,7 +113,7 @@ export const DocumentBulkDownload = forwardRef<DocumentBulkDownloadRef, Document
 
       while (true) {
         // Fetch next batch of documents
-        const batchResponse = await docRouterOrgApi.listDocuments(
+        const batchResponse = await docRouterTeamApi.listDocuments(
           buildListDocumentsQuery(searchParameters, skip, limit)
         );
 

@@ -1,14 +1,14 @@
 import { apiClient } from '../../utils/api';
 
 export type FlowExecutionBlobContext = {
-  organizationId: string;
+  teamId: string;
   flowId: string;
   executionId: string;
 };
 
-/** Revision-scoped pin blobs (`flow_pins:` / org `files:`) without an execution trace. */
+/** Revision-scoped pin blobs (`flow_pins:` / team `files:`) without an execution trace. */
 export type FlowRevisionPinBlobContext = {
-  organizationId: string;
+  teamId: string;
   flowId: string;
   flowRevid: string;
 };
@@ -76,13 +76,13 @@ export async function fetchFlowExecutionBlob(
 ): Promise<{ blob: Blob; downloadName: string | null }> {
   const action = opts?.action ?? 'download';
   const res = await apiClient.get<ArrayBuffer>(
-    `/v0/orgs/${encodeURIComponent(ctx.organizationId)}/flows/${encodeURIComponent(ctx.flowId)}/executions/${encodeURIComponent(ctx.executionId)}/blob`,
+    `/v0/teams/${encodeURIComponent(ctx.teamId)}/flows/${encodeURIComponent(ctx.flowId)}/executions/${encodeURIComponent(ctx.executionId)}/blob`,
     { params: { storage_id: storageId, action }, responseType: 'arraybuffer' },
   );
   return blobFromArrayBufferResponse(res);
 }
 
-/** Fetches revision-scoped pin blobs (`flow_pins:` or org `files:`). */
+/** Fetches revision-scoped pin blobs (`flow_pins:` or team `files:`). */
 export async function fetchFlowRevisionPinBlob(
   ctx: FlowRevisionPinBlobContext,
   storageId: string,
@@ -90,7 +90,7 @@ export async function fetchFlowRevisionPinBlob(
 ): Promise<{ blob: Blob; downloadName: string | null }> {
   const action = opts?.action ?? 'download';
   const res = await apiClient.get<ArrayBuffer>(
-    `/v0/orgs/${encodeURIComponent(ctx.organizationId)}/flows/${encodeURIComponent(ctx.flowId)}/revisions/${encodeURIComponent(ctx.flowRevid)}/pins/blob`,
+    `/v0/teams/${encodeURIComponent(ctx.teamId)}/flows/${encodeURIComponent(ctx.flowId)}/revisions/${encodeURIComponent(ctx.flowRevid)}/pins/blob`,
     { params: { storage_id: storageId, action }, responseType: 'arraybuffer' },
   );
   return blobFromArrayBufferResponse(res);

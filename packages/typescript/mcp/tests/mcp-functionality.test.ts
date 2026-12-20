@@ -3,7 +3,7 @@ import { join } from 'path';
 
 // Mock the DocRouter SDK
 jest.mock('@docrouter/sdk', () => ({
-  DocRouterOrg: jest.fn().mockImplementation(() => ({
+  DocRouterTeam: jest.fn().mockImplementation(() => ({
     listDocuments: jest.fn().mockResolvedValue({
       documents: [
         {
@@ -171,7 +171,7 @@ describe('MCP Server Functionality', () => {
         'help_prompts',
         'help_schemas',
         'help_forms',
-        'get_organization'
+        'get_team'
       ];
 
       expectedHelpTools.forEach(toolName => {
@@ -292,8 +292,8 @@ describe('MCP Server Functionality', () => {
     it('should have correct environment variable handling', () => {
       const expectedEnvVars = [
         'DOCROUTER_API_URL',
-        'DOCROUTER_ORG_ID', 
-        'DOCROUTER_ORG_API_TOKEN'
+        'DOCROUTER_TEAM_ID', 
+        'DOCROUTER_TEAM_API_TOKEN'
       ];
 
       expectedEnvVars.forEach(envVar => {

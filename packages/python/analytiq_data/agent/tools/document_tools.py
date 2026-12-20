@@ -38,12 +38,12 @@ def _doc_to_serializable(doc: dict) -> dict:
 
 async def list_documents(context: dict, params: dict) -> dict[str, Any]:
     """
-    List documents in the organization with optional filters.
+    List documents in the team with optional filters.
     Same as MCP list_documents.
     """
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     skip = int(params.get("skip", 0))
     limit = int(params.get("limit", 10))
     limit = min(max(limit, 1), 1000)
@@ -72,7 +72,7 @@ async def list_documents(context: dict, params: dict) -> dict[str, Any]:
 
     docs, total_count = await ad.common.list_docs(
         context["analytiq_client"],
-        organization_id=org_id,
+        team_id=team_id,
         skip=skip,
         limit=limit,
         tag_ids=tag_ids,
@@ -92,9 +92,9 @@ async def delete_document(context: dict, params: dict) -> dict[str, Any]:
     Delete a document and its files. Same as MCP delete_document.
     document_id defaults to the current document in context.
     """
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     document_id = params.get("document_id") or context.get("document_id")
     if not document_id:
         return {"error": "document_id is required (or use current document context)"}
@@ -103,12 +103,12 @@ async def delete_document(context: dict, params: dict) -> dict[str, Any]:
 
     db = _db(context)
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": org_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not document:
         return {"error": "Document not found"}
 
-    await ad.common.delete_doc(context["analytiq_client"], document_id, org_id)
+    await ad.common.delete_doc(context["analytiq_client"], document_id, team_id)
     logger.info(f"Deleted document {document_id}")
     return {"message": "Document deleted successfully", "document_id": document_id}
 
@@ -118,9 +118,9 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
     Update document metadata: name, tag_ids, and/or metadata.
     Same as MCP update_document. document_id defaults to the current document in context.
     """
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     document_id = params.get("document_id") or context.get("document_id")
     if not document_id:
         return {"error": "document_id is required (or use current document context)"}
@@ -135,7 +135,7 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
 
     db = _db(context)
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": org_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not document:
         return {"error": "Document not found"}
@@ -149,7 +149,7 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
         if invalid_format:
             return {"error": f"Invalid tag ID format (must be 24-char hex): {invalid_format}"}
         tags_cursor = db.tags.find(
-            {"_id": {"$in": [ObjectId(tid) for tid in tag_ids]}, "organization_id": org_id}
+            {"_id": {"$in": [ObjectId(tid) for tid in tag_ids]}, "team_id": team_id}
         )
         existing_tags = await tags_cursor.to_list(None)
         existing_tag_ids = {str(t["_id"]) for t in existing_tags}
@@ -176,19 +176,19 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
     try:
         if case_assign and case_id is None:
             await ad.common.remove_documents_from_case(
-                aq, org_id, [document_id], set_fields=update_dict or None
+                aq, team_id, [document_id], set_fields=update_dict or None
             )
         elif case_assign:
             if case_id is None or not str(case_id).strip():
                 return {"error": "case_id is required when assigning a case"}
             resolved = await ad.common.resolve_case_for_assignment(
                 aq,
-                org_id,
+                team_id,
                 case_id=str(case_id).strip(),
             )
             await ad.common.assign_documents_to_case(
                 aq,
-                org_id,
+                team_id,
                 [document_id],
                 resolved,
                 created_by=user_id,
@@ -197,7 +197,7 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
         else:
             update_dict["updated_at"] = datetime.now(UTC)
             updated_row = await db.docs.find_one_and_update(
-                {"_id": ObjectId(document_id), "organization_id": org_id},
+                {"_id": ObjectId(document_id), "team_id": team_id},
                 {"$set": update_dict},
                 return_document=True,
             )
@@ -207,7 +207,7 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
         return {"error": str(e)}
 
     updated = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": org_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not updated:
         return {"error": "Document not found"}
@@ -223,7 +223,7 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
                 try:
                     await ad.kb.reconciliation.reconcile_knowledge_base(
                         analytiq_client=context["analytiq_client"],
-                        organization_id=org_id,
+                        team_id=team_id,
                         doc_id=document_id,
                         dry_run=False,
                     )

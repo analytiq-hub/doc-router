@@ -53,28 +53,28 @@ function urlTransform(url: string, _key: string, _node: unknown): string {
 }
 
 /** Map a custom URI scheme to an actual route */
-function resolveResourceUri(scheme: string, id: string, orgId: string): string {
+function resolveResourceUri(scheme: string, id: string, teamId: string): string {
   switch (scheme) {
     case 'doc':
-      return `/orgs/${orgId}/docs/${id}`;
+      return `/teams/${teamId}/docs/${id}`;
     case 'case':
-      return `/orgs/${orgId}/cases/${encodeURIComponent(id)}`;
+      return `/teams/${teamId}/cases/${encodeURIComponent(id)}`;
     case 'schema_rev':
-      return `/orgs/${orgId}/schemas/${id}`;
+      return `/teams/${teamId}/schemas/${id}`;
     case 'schema':
-      return `/orgs/${orgId}/schemas/by-id/${id}`;
+      return `/teams/${teamId}/schemas/by-id/${id}`;
     case 'prompt_rev':
-      return `/orgs/${orgId}/prompts/${id}`;
+      return `/teams/${teamId}/prompts/${id}`;
     case 'prompt':
-      return `/orgs/${orgId}/prompts/by-id/${id}`;
+      return `/teams/${teamId}/prompts/by-id/${id}`;
     case 'tag':
-      return `/orgs/${orgId}/tags/${id}`;
+      return `/teams/${teamId}/tags/${id}`;
     case 'form_rev':
-      return `/orgs/${orgId}/forms/${id}`;
+      return `/teams/${teamId}/forms/${id}`;
     case 'form':
-      return `/orgs/${orgId}/forms/by-id/${id}`;
+      return `/teams/${teamId}/forms/by-id/${id}`;
     case 'kb':
-      return `/orgs/${orgId}/knowledge-bases?tab=edit&kbId=${id}`;
+      return `/teams/${teamId}/knowledge-bases?tab=edit&kbId=${id}`;
     default:
       return '#';
   }
@@ -82,7 +82,7 @@ function resolveResourceUri(scheme: string, id: string, orgId: string): string {
 
 /** Custom markdown components — renders diff code blocks with colored lines and resource links */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function createMarkdownComponents(organizationId: string): Record<string, React.ComponentType<any>> {
+function createMarkdownComponents(teamId: string): Record<string, React.ComponentType<any>> {
   return {
     pre({ children, ...props }: { children: React.ReactNode }) {
       const child = React.Children.toArray(children)[0];
@@ -101,7 +101,7 @@ function createMarkdownComponents(organizationId: string): Record<string, React.
       const match = href ? RESOURCE_URI_RE.exec(href) : null;
       if (match) {
         const [, scheme, id] = match;
-        const url = resolveResourceUri(scheme, id, organizationId);
+        const url = resolveResourceUri(scheme, id, teamId);
         return (
           <a href={url} target="_blank" rel="noopener noreferrer" className={linkClass} {...props}>
             {children}
@@ -120,7 +120,7 @@ function createMarkdownComponents(organizationId: string): Record<string, React.
 
 interface AgentMessageProps {
   message: AgentChatMessage;
-  organizationId: string;
+  teamId: string;
   onApprove?: (callId: string) => void;
   onReject?: (callId: string) => void;
   onAlwaysApprove?: (toolName: string) => void;
@@ -138,7 +138,7 @@ interface AgentMessageProps {
 
 export default function AgentMessage({
   message,
-  organizationId,
+  teamId,
   onApprove,
   onReject,
   onAlwaysApprove,
@@ -150,7 +150,7 @@ export default function AgentMessage({
   idsShownForApproval,
 }: AgentMessageProps) {
   const isUser = message.role === 'user';
-  const mdComponents = useMemo(() => createMarkdownComponents(organizationId), [organizationId]);
+  const mdComponents = useMemo(() => createMarkdownComponents(teamId), [teamId]);
 
   const displayedRounds = useMemo(() => {
     if (!message.executedRounds?.length || !idsShownForApproval?.size) return message.executedRounds;

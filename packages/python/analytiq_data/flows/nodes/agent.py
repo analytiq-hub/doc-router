@@ -77,7 +77,7 @@ class FlowsAgentNode:
             },
             "model": {
                 "title": "Model",
-                "description": "LiteLLM model id enabled for your organization.",
+                "description": "LiteLLM model id enabled for your team.",
                 "x-ui-widget": "llm_model_picker",
                 "x-ui-group": "Model",
             },
@@ -203,7 +203,7 @@ class FlowsAgentNode:
         async def _run_one(item: "ad.flows.FlowItem", *, user_message: str) -> "ad.flows.FlowItem":
             loop = FlowAgentLoop(
                 analytiq_client=context.analytiq_client,
-                organization_id=context.organization_id,
+                team_id=context.team_id,
                 execution_context=context,
                 tool_registry=registry,
                 consumer_node_id=str(node["id"]),

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 import analytiq_data as ad
 from app.case_http import case_error_to_http
 from app.licensing_deps import require_feature
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 logger = logging.getLogger(__name__)
@@ -90,19 +90,19 @@ def _parse_metadata_search(metadata_search: str | None) -> dict[str, str] | None
 
 
 async def _finish_case_delete_in_background(
-    organization_id: str, case_id: str, cascade_documents: bool
+    team_id: str, case_id: str, cascade_documents: bool
 ) -> None:
     analytiq_client = ad.common.get_analytiq_client()
     try:
         await ad.common.finish_case_delete(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id,
             cascade_documents=cascade_documents,
         )
     except Exception as e:
         logger.error(
-            f"Case delete {organization_id}/{case_id} stopped before finishing; "
+            f"Case delete {team_id}/{case_id} stopped before finishing; "
             f"delete the case again to resume: {e}"
         )
 
@@ -122,9 +122,9 @@ def _parse_optional_datetime(value: str | None) -> datetime | None:
     return dt
 
 
-@cases_router.get("/v0/orgs/{organization_id}/cases", response_model=ListCasesResponse)
+@cases_router.get("/v0/teams/{team_id}/cases", response_model=ListCasesResponse)
 async def list_cases_route(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     case_id_search: str | None = Query(
@@ -141,7 +141,7 @@ async def list_cases_route(
     updated_before: str | None = Query(None, description="ISO datetime; cases updated at or before"),
     sort: str | None = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)"),
     filters: str | None = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)"),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     tag_id_list = [t.strip() for t in tag_ids.split(",") if t.strip()] if tag_ids else None
@@ -160,7 +160,7 @@ async def list_cases_route(
     search = (case_id_search or name_search or "").strip() or None
     cases, total = await ad.common.list_cases(
         analytiq_client,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         case_id_search=search,
@@ -172,23 +172,23 @@ async def list_cases_route(
         filter_model=filter_model,
     )
     counts = await ad.common.count_documents_in_cases(
-        analytiq_client, organization_id, [case["case_id"] for case in cases]
+        analytiq_client, team_id, [case["case_id"] for case in cases]
     )
     out = [_case_to_out(case, counts[case["case_id"]]) for case in cases]
     return ListCasesResponse(cases=out, total_count=total, skip=skip)
 
 
-@cases_router.post("/v0/orgs/{organization_id}/cases", response_model=CaseOut)
+@cases_router.post("/v0/teams/{team_id}/cases", response_model=CaseOut)
 async def create_case_route(
-    organization_id: str,
+    team_id: str,
     body: CaseCreate,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     try:
         case = await ad.common.create_case(
             analytiq_client,
-            organization_id,
+            team_id,
             name=body.name.strip(),
             tag_ids=body.tag_ids,
             metadata=body.metadata,
@@ -197,37 +197,37 @@ async def create_case_route(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     count = await ad.common.count_documents_in_case(
-        analytiq_client, organization_id, case["case_id"]
+        analytiq_client, team_id, case["case_id"]
     )
     return _case_to_out(case, count)
 
 
-@cases_router.get("/v0/orgs/{organization_id}/cases/{case_id}", response_model=CaseOut)
+@cases_router.get("/v0/teams/{team_id}/cases/{case_id}", response_model=CaseOut)
 async def get_case_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     try:
         ad.common.validate_case_id(case_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    case = await ad.common.get_case(analytiq_client, organization_id, case_id)
+    case = await ad.common.get_case(analytiq_client, team_id, case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     count = await ad.common.count_documents_in_case(
-        analytiq_client, organization_id, case_id
+        analytiq_client, team_id, case_id
     )
     return _case_to_out(case, count)
 
 
-@cases_router.put("/v0/orgs/{organization_id}/cases/{case_id}", response_model=CaseOut)
+@cases_router.put("/v0/teams/{team_id}/cases/{case_id}", response_model=CaseOut)
 async def update_case_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     body: CaseUpdate,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     try:
@@ -237,7 +237,7 @@ async def update_case_route(
     try:
         updated = await ad.common.update_case(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id,
             name=body.name,
             tag_ids=body.tag_ids,
@@ -248,14 +248,14 @@ async def update_case_route(
     if not updated:
         raise HTTPException(status_code=404, detail="Case not found")
     count = await ad.common.count_documents_in_case(
-        analytiq_client, organization_id, case_id
+        analytiq_client, team_id, case_id
     )
     return _case_to_out(updated, count)
 
 
-@cases_router.delete("/v0/orgs/{organization_id}/cases/{case_id}")
+@cases_router.delete("/v0/teams/{team_id}/cases/{case_id}")
 async def delete_case_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     background_tasks: BackgroundTasks,
     cascade: bool = Query(
@@ -265,7 +265,7 @@ async def delete_case_route(
             "true, including empty cases; poll GET until 404 or refresh the list."
         ),
     ),
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     """
     Delete a case.
@@ -282,7 +282,7 @@ async def delete_case_route(
     try:
         case_id = ad.common.validate_case_id(case_id)
         row = await ad.common.begin_case_delete(
-            analytiq_client, organization_id, case_id, cascade_documents=cascade
+            analytiq_client, team_id, case_id, cascade_documents=cascade
         )
     except (ValueError, LookupError) as e:
         raise case_error_to_http(e)
@@ -291,31 +291,31 @@ async def delete_case_route(
 
     if cascade:
         background_tasks.add_task(
-            _finish_case_delete_in_background, organization_id, case_id, True
+            _finish_case_delete_in_background, team_id, case_id, True
         )
         return JSONResponse(status_code=202, content={"message": "Case delete started"})
 
     await ad.common.finish_case_delete(
-        analytiq_client, organization_id, case_id, cascade_documents=False
+        analytiq_client, team_id, case_id, cascade_documents=False
     )
     return {"message": "Case deleted"}
 
 
-@cases_router.post("/v0/orgs/{organization_id}/cases/{case_id}/documents")
+@cases_router.post("/v0/teams/{team_id}/cases/{case_id}/documents")
 async def assign_documents_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     body: AssignDocumentsRequest,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     try:
         resolved = await ad.common.check_case_assignable(
-            analytiq_client, organization_id, case_id
+            analytiq_client, team_id, case_id
         )
         await ad.common.assign_documents_to_case(
             analytiq_client,
-            organization_id,
+            team_id,
             body.document_ids,
             resolved,
             created_by=current_user.user_id,
@@ -326,35 +326,35 @@ async def assign_documents_route(
 
 
 @cases_router.delete(
-    "/v0/orgs/{organization_id}/cases/{case_id}/documents/{document_id}"
+    "/v0/teams/{team_id}/cases/{case_id}/documents/{document_id}"
 )
 async def remove_document_from_case_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_write),
+    current_user: User = Depends(require_team_documents_write),
 ):
     analytiq_client = ad.common.get_analytiq_client()
-    doc = await ad.common.get_doc(analytiq_client, document_id, organization_id)
+    doc = await ad.common.get_doc(analytiq_client, document_id, team_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     if doc.get("case_id") != case_id:
         raise HTTPException(status_code=404, detail="Document not in this case")
     try:
         await ad.common.remove_documents_from_case(
-            analytiq_client, organization_id, [document_id]
+            analytiq_client, team_id, [document_id]
         )
     except LookupError as e:
         raise case_error_to_http(e)
     return {"message": "Document removed from case"}
 
 
-@cases_router.post("/v0/orgs/{organization_id}/cases/{case_id}/runs")
+@cases_router.post("/v0/teams/{team_id}/cases/{case_id}/runs")
 async def start_case_llm_run_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     body: CaseRunRequest,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Queue a case-scoped LLM run for the latest revision of ``prompt_id``."""
     analytiq_client = ad.common.get_analytiq_client()
@@ -362,7 +362,7 @@ async def start_case_llm_run_route(
         ad.common.validate_case_id(case_id)
         msg_id = await ad.case_llm.enqueue_case_llm_run(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id,
             body.prompt_id.strip(),
         )
@@ -374,22 +374,22 @@ async def start_case_llm_run_route(
     )
 
 
-@cases_router.get("/v0/orgs/{organization_id}/cases/{case_id}/results")
+@cases_router.get("/v0/teams/{team_id}/cases/{case_id}/results")
 async def get_case_llm_results_route(
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str = Query(..., description="Stable prompt id"),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     analytiq_client = ad.common.get_analytiq_client()
     try:
         ad.common.validate_case_id(case_id)
-        case = await ad.common.get_case(analytiq_client, organization_id, case_id)
+        case = await ad.common.get_case(analytiq_client, team_id, case_id)
         if not case:
             raise HTTPException(status_code=404, detail="Case not found")
         return await ad.case_llm.build_case_results_payload(
             analytiq_client,
-            organization_id,
+            team_id,
             case_id,
             prompt_id.strip(),
         )

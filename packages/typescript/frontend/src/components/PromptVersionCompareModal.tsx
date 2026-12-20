@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Prompt } from '@docrouter/sdk';
 import { toastActionError } from '@/utils/toastActionError';
 import { ArrowLeftRight } from 'lucide-react';
@@ -7,7 +7,7 @@ import { ArrowLeftRight } from 'lucide-react';
 interface PromptVersionCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
-  organizationId: string;
+  teamId: string;
   promptId: string;
   currentPrompt: Prompt;
   onCompare: (leftPrompt: Prompt, rightPrompt: Prompt) => void;
@@ -16,12 +16,12 @@ interface PromptVersionCompareModalProps {
 const PromptVersionCompareModal: React.FC<PromptVersionCompareModalProps> = ({
   isOpen,
   onClose,
-  organizationId,
+  teamId,
   promptId,
   currentPrompt,
   onCompare
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [versions, setVersions] = useState<Prompt[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [leftVersion, setLeftVersion] = useState<number>(currentPrompt.prompt_version);
@@ -35,7 +35,7 @@ const PromptVersionCompareModal: React.FC<PromptVersionCompareModalProps> = ({
       
       setIsLoading(true);
       try {
-        const response = await docRouterOrgApi.listPromptVersions({ promptId });
+        const response = await docRouterTeamApi.listPromptVersions({ promptId });
         const sorted = response.prompts.sort((a, b) => b.prompt_version - a.prompt_version);
         setVersions(sorted);
         // Set defaults: left = oldest, right = current
@@ -52,7 +52,7 @@ const PromptVersionCompareModal: React.FC<PromptVersionCompareModalProps> = ({
     };
 
     loadVersions();
-  }, [isOpen, promptId, docRouterOrgApi, currentPrompt.prompt_version]);
+  }, [isOpen, promptId, docRouterTeamApi, currentPrompt.prompt_version]);
 
   const handleCompare = () => {
     const leftPrompt = versions.find(v => v.prompt_version === leftVersion);

@@ -1,4 +1,4 @@
-import { TEST_USER_ID, TEST_ORG_ID, TEST_MONGO_CLIENT_OPTIONS } from './mongodb-setup';
+import { TEST_USER_ID, TEST_TEAM_ID, TEST_MONGO_CLIENT_OPTIONS } from './mongodb-setup';
 import { TestFixtures } from './test-fixtures';
 
 // Environment variables are set in global-setup.ts before the test server starts
@@ -74,10 +74,10 @@ export function getBaseUrl(): string {
   return config.baseUrl;
 }
 
-// Helper function to create test fixtures (users, orgs, tokens)
+// Helper function to create test fixtures (users, teams, tokens)
 export async function createTestFixtures(testDb: any, baseUrl: string) {
-  return await TestFixtures.createOrgAndUsers(testDb, baseUrl);
+  return await TestFixtures.createTeamAndUsers(testDb, baseUrl);
 }
 
 // Export test constants
-export { TEST_USER_ID, TEST_ORG_ID };
+export { TEST_USER_ID, TEST_TEAM_ID };

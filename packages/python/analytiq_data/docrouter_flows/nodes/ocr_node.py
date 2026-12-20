@@ -121,7 +121,7 @@ class DocRouterOcrNode:
                 blob_item_index = it.meta["item_index"]
 
             pdf_bytes = await ad.flows.get_binary_stream(
-                pdf_ref, context.analytiq_client, organization_id=context.organization_id
+                pdf_ref, context.analytiq_client, team_id=context.team_id
             )
 
             ocr_kwargs: dict[str, Any] = {
@@ -133,7 +133,7 @@ class DocRouterOcrNode:
                 ocr_kwargs["textract_priority"] = "high" if item_index == 0 else "low"
             ocr_json, ocr_pages = await flow_services.run_flow_ocr_on_pdf(
                 context.analytiq_client,
-                context.organization_id,
+                context.team_id,
                 pdf_bytes,
                 **ocr_kwargs,
             )

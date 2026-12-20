@@ -6,7 +6,7 @@ import pytest
 
 from analytiq_data.flows.callable_flow import validate_callable_flow_revision
 from analytiq_data.flows.engine import FlowValidationError
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _tool_trigger() -> dict:
@@ -39,26 +39,26 @@ def test_validate_callable_flow_revision_two_triggers() -> None:
 @pytest.mark.asyncio
 async def test_list_flows_callable_as_tool_filter(test_db, mock_auth) -> None:
     r_callable = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Callable list filter"},
         headers=get_auth_headers(),
     )
     callable_id = r_callable.json()["flow"]["flow_id"]
     client.patch(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{callable_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{callable_id}",
         json={"callable_as_tool": True},
         headers=get_auth_headers(),
     )
 
     r_other = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Not callable list filter"},
         headers=get_auth_headers(),
     )
     other_id = r_other.json()["flow"]["flow_id"]
 
     r_list = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         params={"callable_as_tool": "true", "include_unsaved": "true", "limit": 200},
         headers=get_auth_headers(),
     )
@@ -71,18 +71,18 @@ async def test_list_flows_callable_as_tool_filter(test_db, mock_auth) -> None:
 @pytest.mark.asyncio
 async def test_activate_callable_flow_requires_tool_graph(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Bad callable activate"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
     client.patch(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={"callable_as_tool": True},
         headers=get_auth_headers(),
     )
     client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Bad callable activate",
@@ -110,7 +110,7 @@ async def test_activate_callable_flow_requires_tool_graph(test_db, mock_auth) ->
     )
 
     r_act = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -121,13 +121,13 @@ async def test_activate_callable_flow_requires_tool_graph(test_db, mock_auth) ->
 @pytest.mark.asyncio
 async def test_patch_callable_as_tool_validates_revision(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Patch callable validate"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
     client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Patch callable validate",
@@ -155,7 +155,7 @@ async def test_patch_callable_as_tool_validates_revision(test_db, mock_auth) -> 
     )
 
     r_patch = client.patch(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={"callable_as_tool": True},
         headers=get_auth_headers(),
     )

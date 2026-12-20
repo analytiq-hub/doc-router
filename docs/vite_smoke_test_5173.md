@@ -20,18 +20,18 @@ Register in Google/GitHub OAuth apps when using Vite:
 - `http://localhost:5173/fastapi/v0/account/auth/google/callback`
 - `http://localhost:5173/fastapi/v0/account/auth/github/callback`
 
-## Routes (org `679c9a914cfaaaa3640811ed`, logged-in user)
+## Routes (team `679c9a914cfaaaa3640811ed`, logged-in user)
 
 | Path | Result |
 |------|--------|
 | `/` marketing home | ✅ |
-| `/orgs/…/dashboard` | ✅ |
-| `/orgs/…/cases` | ✅ list renders |
-| `/orgs/…/forms/68efeda87266beaffa355b33` | ✅ Form Builder |
-| `/orgs/…/docs` | ✅ |
-| `/orgs/…/upload` | ✅ |
-| `/orgs/…/flows` | ✅ |
-| `/orgs/…/knowledge-bases` | ✅ |
+| `/teams/…/dashboard` | ✅ |
+| `/teams/…/cases` | ✅ list renders |
+| `/teams/…/forms/68efeda87266beaffa355b33` | ✅ Form Builder |
+| `/teams/…/docs` | ✅ |
+| `/teams/…/upload` | ✅ |
+| `/teams/…/flows` | ✅ |
+| `/teams/…/knowledge-bases` | ✅ |
 | `/settings`, `/settings/account/users` | ✅ |
 | `/feedback`, `/system` | ✅ |
 
@@ -51,7 +51,7 @@ Compose smoke checklist (rebuild `frontend` + `backend` after image changes).
 | Check | Result |
 |-------|--------|
 | Login + session cookie via `/fastapi` (not direct :8000) | ✅ |
-| Org dashboard | ✅ |
+| Team dashboard | ✅ |
 | PDF document viewer + pdf.js worker (`.mjs` assets) | ✅ |
 | `FRONTEND_PUBLIC_API_URL=/fastapi` baked in SPA | ✅ (see compose build args) |
 
@@ -59,7 +59,7 @@ Compose smoke checklist (rebuild `frontend` + `backend` after image changes).
 
 ## Known gaps
 
-- **Org `*` catch-all:** rare nested URLs → `OrgPlaceholderPage` (see route manifest).
+- **Team `*` catch-all:** rare nested URLs → `TeamPlaceholderPage` (see route manifest).
 - **OAuth providers:** must allow 5173 callback URLs in IdP console (in addition to 3000 / compose edge).
 - **Staging/K8s:** repeat compose checks after first deploy of new frontend image (Phase A sign-off for cloud is per environment).
 - **Deferred:** `preview:vite` spot-check; chunk-size optimization.

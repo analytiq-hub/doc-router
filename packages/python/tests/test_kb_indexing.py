@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from bson import ObjectId
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from .kb_test_helpers import (
     create_kb_api,
     create_mock_embedding_response,
@@ -69,7 +69,7 @@ async def test_kb_integration_single_kb_lifecycle(
         await test_db.docs.insert_one(
             {
                 "_id": ObjectId(doc1),
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "user_file_name": "doc1.pdf",
                 "tag_ids": [tag_kb],
                 "upload_date": datetime.now(UTC),
@@ -107,7 +107,7 @@ async def test_kb_integration_single_kb_lifecycle(
         await test_db.docs.insert_one(
             {
                 "_id": ObjectId(doc2),
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "user_file_name": "doc2.pdf",
                 "tag_ids": [tag_kb],
                 "upload_date": datetime.now(UTC),
@@ -118,12 +118,12 @@ async def test_kb_integration_single_kb_lifecycle(
         await ad.ocr.save_ocr_text(analytiq_client, doc2, text2)
 
         dry = await ad.kb.reconciliation.reconcile_knowledge_base(
-            analytiq_client, TEST_ORG_ID, kb_id=kb_id, dry_run=True
+            analytiq_client, TEST_TEAM_ID, kb_id=kb_id, dry_run=True
         )
         assert doc2 in dry["missing_documents"]
 
         await ad.kb.reconciliation.reconcile_knowledge_base(
-            analytiq_client, TEST_ORG_ID, kb_id=kb_id, dry_run=False
+            analytiq_client, TEST_TEAM_ID, kb_id=kb_id, dry_run=False
         )
         await _process_pending_kb_index_messages(test_db, document_id=doc2)
         assert (
@@ -133,14 +133,14 @@ async def test_kb_integration_single_kb_lifecycle(
 
         # --- 4) Tag update removes doc1 from KB
         upd = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/documents/{doc1}",
+            f"/v0/teams/{TEST_TEAM_ID}/documents/{doc1}",
             json={"tag_ids": [tag_other]},
             headers=get_auth_headers(),
         )
         assert upd.status_code == 200
         await _process_pending_kb_index_messages(test_db, document_id=doc1)
         await ad.kb.indexing.remove_document_from_kb(
-            analytiq_client, kb_id, doc1, TEST_ORG_ID
+            analytiq_client, kb_id, doc1, TEST_TEAM_ID
         )
         assert (
             await test_db.document_index.find_one({"kb_id": kb_id, "document_id": doc1})
@@ -148,7 +148,7 @@ async def test_kb_integration_single_kb_lifecycle(
         )
 
         # --- 5) Document deletion removes vectors for doc2
-        await ad.common.delete_doc(analytiq_client, doc2, TEST_ORG_ID)
+        await ad.common.delete_doc(analytiq_client, doc2, TEST_TEAM_ID)
         assert await vectors.count_documents({"document_id": doc2}) == 0
         assert (
             await test_db.document_index.find_one({"kb_id": kb_id, "document_id": doc2})
@@ -158,7 +158,7 @@ async def test_kb_integration_single_kb_lifecycle(
         # --- 6) DELETE KB via API: KB row, document_index, and vector collection gone
         coll_name = f"kb_vectors_{kb_id}"
         del_r = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
             headers=get_auth_headers(),
         )
         assert del_r.status_code == 200
@@ -195,21 +195,21 @@ async def test_kb_api_crud_smoke(
     kb_id = create_kb_api("Mocked API KB", [tag_id])
     try:
         lr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
             headers=get_auth_headers(),
         )
         assert lr.status_code == 200
         assert any(x["kb_id"] == kb_id for x in lr.json()["knowledge_bases"])
 
         gr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
             headers=get_auth_headers(),
         )
         assert gr.status_code == 200
         assert gr.json()["kb_id"] == kb_id
 
         pr = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
             json={"name": "Mocked API KB Renamed"},
             headers=get_auth_headers(),
         )

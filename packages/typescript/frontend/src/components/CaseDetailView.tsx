@@ -2,34 +2,34 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { Case, Tag } from '@docrouter/sdk';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import OrgDocumentList from './OrgDocumentList';
+import TeamDocumentList from './TeamDocumentList';
 import CaseResultsSidebar from './CaseResultsSidebar';
 import { isColorLight } from '@/utils/colors';
 import { formatLocalDate } from '@/utils/date';
 import { caseDisplayName } from '@/utils/caseDisplayName';
-import { fetchAllOrgTags } from '@/utils/fetchAllOrgTags';
-import { useOrgCapability } from '@/hooks/useOrgPermissions';
-import { CAP_DOCUMENTS_WRITE } from '@/utils/orgCapabilities';
+import { fetchAllTeamTags } from '@/utils/fetchAllTeamTags';
+import { useTeamCapability } from '@/hooks/useTeamPermissions';
+import { CAP_DOCUMENTS_WRITE } from '@/utils/teamCapabilities';
 import CaseDeleteDialog from '@/components/CaseDeleteDialog';
 import { useRouter } from '@/utils/appRouter';
 
 type CaseDetailViewProps = {
-  organizationId: string;
+  teamId: string;
   caseId: string;
 };
 
-const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId }) => {
+const CaseDetailView: React.FC<CaseDetailViewProps> = ({ teamId, caseId }) => {
   const decodedCaseId = decodeURIComponent(caseId);
   const router = useRouter();
-  const { hasCapability: canWriteDocuments } = useOrgCapability(
-    organizationId,
+  const { hasCapability: canWriteDocuments } = useTeamCapability(
+    teamId,
     CAP_DOCUMENTS_WRITE,
   );
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [caseRow, setCaseRow] = useState<Case | null>(null);
@@ -42,7 +42,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
     setLoading(true);
     setLoadError(null);
     try {
-      const c = await docRouterOrgApi.getCase({ caseId: decodedCaseId });
+      const c = await docRouterTeamApi.getCase({ caseId: decodedCaseId });
       setCaseRow(c);
     } catch (error) {
       setCaseRow(null);
@@ -55,14 +55,14 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
     } finally {
       setLoading(false);
     }
-  }, [docRouterOrgApi, decodedCaseId]);
+  }, [docRouterTeamApi, decodedCaseId]);
 
   useEffect(() => {
     void loadCase();
-    void fetchAllOrgTags(docRouterOrgApi)
+    void fetchAllTeamTags(docRouterTeamApi)
       .then(setTags)
       .catch((error) => toastActionError('Failed to load tags', error));
-  }, [loadCase, docRouterOrgApi]);
+  }, [loadCase, docRouterTeamApi]);
 
   const tagById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
@@ -78,7 +78,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
             ? `Could not load this case: ${loadError}`
             : 'Case not found or still being deleted.'}
         </p>
-        <Link to={`/orgs/${organizationId}/cases`} className="text-primary-600 underline">
+        <Link to={`/teams/${teamId}/cases`} className="text-primary-600 underline">
           Back to cases
         </Link>
       </div>
@@ -89,7 +89,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to={`/orgs/${organizationId}/cases`} className="text-sm text-primary-600 underline">
+          <Link to={`/teams/${teamId}/cases`} className="text-sm text-primary-600 underline">
             ← Cases
           </Link>
           <h1 className="text-2xl font-bold mt-1">{caseDisplayName(caseRow)}</h1>
@@ -103,7 +103,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
         {canWriteDocuments && (
           <div className="flex gap-2">
             <Link
-              to={`/orgs/${organizationId}/cases/${encodeURIComponent(decodedCaseId)}/update`}
+              to={`/teams/${teamId}/cases/${encodeURIComponent(decodedCaseId)}/update`}
               className="px-3 py-2 border rounded text-sm hover:bg-gray-50"
             >
               Update
@@ -181,8 +181,8 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
       {activeTab === 'documents' ? (
         <div className="border rounded p-4 bg-white">
           <h2 className="text-lg font-semibold mb-3">Documents in this case</h2>
-          <OrgDocumentList
-            organizationId={organizationId}
+          <TeamDocumentList
+            teamId={teamId}
             fixedCaseId={decodedCaseId}
             hideCaseFilter
           />
@@ -191,7 +191,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
         <div className="border rounded bg-white overflow-hidden min-h-[32rem] flex flex-col md:flex-row">
           <div className="w-full md:w-[min(100%,28rem)] md:max-w-md flex-shrink-0 min-h-[32rem]">
             <CaseResultsSidebar
-              organizationId={organizationId}
+              teamId={teamId}
               caseId={decodedCaseId}
               caseTagIds={caseRow.tag_ids ?? []}
             />
@@ -205,12 +205,12 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ organizationId, caseId 
       {caseRow && (
         <CaseDeleteDialog
           open={deleteDialogOpen}
-          organizationId={organizationId}
+          teamId={teamId}
           caseRow={caseRow}
           canCascadeDelete={canWriteDocuments}
           onClose={() => setDeleteDialogOpen(false)}
           onDeleted={() => {
-            router.push(`/orgs/${organizationId}/cases`);
+            router.push(`/teams/${teamId}/cases`);
           }}
         />
       )}

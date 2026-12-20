@@ -27,37 +27,37 @@
       "slot": "httpBearerAuth",
       "label": "Bearer Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpBearerAuth"
+      "docrouter_binding": "team_credential_kind:httpBearerAuth"
     },
     {
       "slot": "httpBasicAuth",
       "label": "Basic Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpBasicAuth"
+      "docrouter_binding": "team_credential_kind:httpBasicAuth"
     },
     {
       "slot": "httpDigestAuth",
       "label": "Digest Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpDigestAuth"
+      "docrouter_binding": "team_credential_kind:httpDigestAuth"
     },
     {
       "slot": "httpHeaderAuth",
       "label": "Header Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpHeaderAuth"
+      "docrouter_binding": "team_credential_kind:httpHeaderAuth"
     },
     {
       "slot": "httpQueryAuth",
       "label": "Query Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpQueryAuth"
+      "docrouter_binding": "team_credential_kind:httpQueryAuth"
     },
     {
       "slot": "httpJsonBodyAuth",
       "label": "JSON Body Auth",
       "required": false,
-      "docrouter_binding": "organization_credential_kind:httpJsonBodyAuth"
+      "docrouter_binding": "team_credential_kind:httpJsonBodyAuth"
     }
   ],
   "parameter_schema": {

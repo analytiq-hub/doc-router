@@ -12,7 +12,7 @@ import {
 } from '@heroicons/react/24/outline';
 import type { FlowCredentialHeader, FlowCredentialKindSummary } from '@docrouter/sdk';
 import { getApiErrorMsg } from '@/utils/api';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 import { formatRelativeTime } from '@/utils/date';
 import { copyToClipboard } from '@/utils/clipboard';
 import { toast } from 'sonner';
@@ -51,7 +51,7 @@ type EditTab = 'connection' | 'details';
 
 type FlowCredentialEditModalBaseProps = {
   kind: FlowCredentialKindSummary | null;
-  api: DocRouterOrgApi;
+  api: DocRouterTeamApi;
   onClose: () => void;
   onSaved: (row?: FlowCredentialHeader) => void | Promise<void>;
   onError: (message: string) => void;

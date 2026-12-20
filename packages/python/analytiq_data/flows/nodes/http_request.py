@@ -147,37 +147,37 @@ class FlowsHttpRequestNode:
             "slot": "httpBearerAuth",
             "label": "Bearer Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpBearerAuth",
+            "docrouter_binding": "team_credential_kind:httpBearerAuth",
         },
         {
             "slot": "httpBasicAuth",
             "label": "Basic Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpBasicAuth",
+            "docrouter_binding": "team_credential_kind:httpBasicAuth",
         },
         {
             "slot": "httpDigestAuth",
             "label": "Digest Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpDigestAuth",
+            "docrouter_binding": "team_credential_kind:httpDigestAuth",
         },
         {
             "slot": "httpHeaderAuth",
             "label": "Header Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpHeaderAuth",
+            "docrouter_binding": "team_credential_kind:httpHeaderAuth",
         },
         {
             "slot": "httpQueryAuth",
             "label": "Query Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpQueryAuth",
+            "docrouter_binding": "team_credential_kind:httpQueryAuth",
         },
         {
             "slot": "httpJsonBodyAuth",
             "label": "JSON Body Auth",
             "required": False,
-            "docrouter_binding": "organization_credential_kind:httpJsonBodyAuth",
+            "docrouter_binding": "team_credential_kind:httpJsonBodyAuth",
         },
     ]
 
@@ -474,7 +474,7 @@ class FlowsHttpRequestNode:
             msg = "HTTP Request url is empty after evaluating parameters." + _inbound_row_hint(item)
             exec_log.error(
                 f"flows.http_request invalid url node_name={n_disp!r} node_id={nid} execution_id={context.execution_id} "
-                f"flow_id={context.flow_id} organization_id={context.organization_id}: {msg}"
+                f"flow_id={context.flow_id} team_id={context.team_id}: {msg}"
             )
             raise RuntimeError(msg)
         url_lc = url.lower()
@@ -485,7 +485,7 @@ class FlowsHttpRequestNode:
             ) + _inbound_row_hint(item)
             exec_log.error(
                 f"flows.http_request invalid url node_name={n_disp!r} node_id={nid} execution_id={context.execution_id} "
-                f"flow_id={context.flow_id} organization_id={context.organization_id}: {msg}"
+                f"flow_id={context.flow_id} team_id={context.team_id}: {msg}"
             )
             raise RuntimeError(msg)
 
@@ -517,7 +517,7 @@ class FlowsHttpRequestNode:
         _merge_flat_json_into_str_dict(hj, headers)
 
         bindings = node.get("credentials") or {}
-        org_id = context.organization_id
+        team_id = context.team_id
         credential_body: dict[str, str] = {}
         auth_basic: tuple[str, str] | None = None
         auth_digest: tuple[str, str] | None = None
@@ -529,7 +529,7 @@ class FlowsHttpRequestNode:
             if not cred_id:
                 continue
             kind, cfields = await ad.flows.fetch_credential_kind_and_fields(
-                org_id, str(cred_id)
+                team_id, str(cred_id)
             )
             inj = kind.get("inject") if isinstance(kind.get("inject"), dict) else None
             if inj and (
@@ -622,7 +622,7 @@ class FlowsHttpRequestNode:
             if ref is None:
                 raise RuntimeError(f"HTTP Request expected item.binary[{prop!r}] for binary upload, but it was missing")
             blob = await ad.flows.get_binary_stream(
-                ref, context.analytiq_client, organization_id=context.organization_id
+                ref, context.analytiq_client, team_id=context.team_id
             )
             mime = (ref.mime_type or "application/octet-stream") if hasattr(ref, "mime_type") else "application/octet-stream"
             filename = (ref.file_name or "upload") if hasattr(ref, "file_name") else "upload"
@@ -726,7 +726,7 @@ class FlowsHttpRequestNode:
             )
             exec_log.error(
                 f"flows.http_request unsupported protocol node_name={n_disp!r} node_id={nid} execution_id={context.execution_id} "
-                f"flow_id={context.flow_id} organization_id={context.organization_id}: {msg}",
+                f"flow_id={context.flow_id} team_id={context.team_id}: {msg}",
                 exc_info=True,
             )
             raise RuntimeError(msg) from None
@@ -742,7 +742,7 @@ class FlowsHttpRequestNode:
             )
             exec_log.error(
                 f"flows.http_request transport error node_name={n_disp!r} node_id={nid} execution_id={context.execution_id} "
-                f"flow_id={context.flow_id} organization_id={context.organization_id} "
+                f"flow_id={context.flow_id} team_id={context.team_id} "
                 f"method={method} url={url!r}: {e}",
                 exc_info=True,
             )
@@ -763,7 +763,7 @@ class FlowsHttpRequestNode:
             )
             exec_log.error(
                 f"flows.http_request HTTP error node_name={n_disp!r} node_id={nid} execution_id={context.execution_id} "
-                f"flow_id={context.flow_id} organization_id={context.organization_id} "
+                f"flow_id={context.flow_id} team_id={context.team_id} "
                 f"status={resp.status_code} method={method} url={url!r} body_snippet={detail!r}"
             )
             raise RuntimeError(msg)

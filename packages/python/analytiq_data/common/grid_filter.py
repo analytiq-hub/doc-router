@@ -102,7 +102,7 @@ async def build_filter_match(
     field_map: dict[str, str | None],
     *,
     db: Any,
-    organization_id: str,
+    team_id: str,
     datetime_fields: set[str] | None = None,
     tag_id_fields: set[str] | None = None,
     ref_name_fields: dict[str, str] | None = None,
@@ -116,7 +116,7 @@ async def build_filter_match(
         filter_model: MUI DataGrid filterModel dict (``{items, logicOperator}``).
         field_map: maps frontend column field name → MongoDB field name (``None`` to skip).
         db: async Motor database.
-        organization_id: scopes tag/ref lookups.
+        team_id: scopes tag/ref lookups.
         datetime_fields: mongo field names treated as datetimes.
         tag_id_fields: mongo fields that store lists of tag-ID strings; text operators
             resolve tag names → IDs before filtering.
@@ -186,7 +186,7 @@ async def build_filter_match(
                     continue
                 clauses.append({mf: {"$in": oids}})
             elif mf in tag_id_fields:
-                tag_id_strs = await resolve_tag_filter_values_to_ids(db, organization_id, values)
+                tag_id_strs = await resolve_tag_filter_values_to_ids(db, team_id, values)
                 if not tag_id_strs:
                     clauses.append({"_id": {"$exists": False}})
                     continue
@@ -256,7 +256,7 @@ async def build_filter_match(
                 continue
 
             tag_docs = await db["tags"].find(
-                {"organization_id": organization_id, "name": name_q},
+                {"team_id": team_id, "name": name_q},
                 {"_id": 1},
             ).limit(200).to_list(length=200)
             tag_id_strs = [str(t["_id"]) for t in tag_docs]
@@ -278,7 +278,7 @@ async def build_filter_match(
             if ObjectId.is_valid(str_value) and op in ("equals", "doesNotEqual", "does not equal"):
                 oid_str = str(ObjectId(str_value))
                 doc = await db[coll].find_one(
-                    {"_id": ObjectId(str_value), "organization_id": organization_id},
+                    {"_id": ObjectId(str_value), "team_id": team_id},
                     {"_id": 1},
                 )
                 if op == "equals":
@@ -299,7 +299,7 @@ async def build_filter_match(
                 continue
 
             ref_docs = await db[coll].find(
-                {"organization_id": organization_id, "name": name_q},
+                {"team_id": team_id, "name": name_q},
                 {"_id": 1},
             ).limit(200).to_list(length=200)
             ref_id_strs = [str(d["_id"]) for d in ref_docs]

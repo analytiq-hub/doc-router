@@ -2,19 +2,19 @@ from typing import Optional, List
 from analytiq_data.common.client import AnalytiqClient
 
 
-async def get_form_id(analytiq_client: AnalytiqClient, form_name: str, organization_id: str) -> str:
+async def get_form_id(analytiq_client: AnalytiqClient, form_name: str, team_id: str) -> str:
     """
-    Get form ID by name and organization.
+    Get form ID by name and team.
     
     Args:
         analytiq_client: The AnalytiqClient instance
         form_name: Name of the form
-        organization_id: Organization ID
+        team_id: Team ID
         
     Returns:
         Form ID if found, None otherwise
     """
-    forms = await analytiq_client.list_forms(organization_id, limit=1000)
+    forms = await analytiq_client.list_forms(team_id, limit=1000)
     
     for form in forms["forms"]:
         if form["name"] == form_name:
@@ -37,7 +37,7 @@ async def get_form_rev_id(analytiq_client: AnalytiqClient,
     Returns:
         Form revision ID if found, None otherwise
     """
-    forms = await analytiq_client.list_forms(organization_id=None, limit=1000)
+    forms = await analytiq_client.list_forms(team_id=None, limit=1000)
     
     for form in forms["forms"]:
         if form["form_id"] == form_id and form["form_version"] == form_version:
@@ -57,7 +57,7 @@ async def get_form_name(analytiq_client: AnalytiqClient, form_id: str) -> str:
     Returns:
         Form name if found, None otherwise
     """
-    forms = await analytiq_client.list_forms(organization_id=None, limit=1000)
+    forms = await analytiq_client.list_forms(team_id=None, limit=1000)
     
     for form in forms["forms"]:
         if form["form_id"] == form_id:
@@ -77,7 +77,7 @@ async def get_form_tag_ids(analytiq_client: AnalytiqClient, form_id: str) -> Lis
     Returns:
         List of tag IDs associated with the form
     """
-    forms = await analytiq_client.list_forms(organization_id=None, limit=1000)
+    forms = await analytiq_client.list_forms(team_id=None, limit=1000)
     
     for form in forms["forms"]:
         if form["form_id"] == form_id:
@@ -100,7 +100,7 @@ async def get_form_revision_ids_by_tag_ids(analytiq_client: AnalytiqClient,
     Returns:
         List of form revision IDs that match the tag criteria
     """
-    forms = await analytiq_client.list_forms(organization_id=None, limit=1000)
+    forms = await analytiq_client.list_forms(team_id=None, limit=1000)
     
     # Group forms by form_id to handle versioning
     form_groups = {}

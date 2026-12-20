@@ -3,7 +3,7 @@
 > **Superseded for execution and security (2026-11-24).** The subprocess runner described below
 > (AST block lists + `exec` in `python -I -S`, `read_binary` RPC by storage id) was not a security
 > boundary: user code could walk generator frames to the runner's `os` module, and `read_binary`
-> read any organization's files. User code now runs in CPython on WebAssembly (WASI, `wasmtime`)
+> read any team's files. User code now runs in CPython on WebAssembly (WASI, `wasmtime`)
 > with no file, network, environment or process access, plus memory and time limits; input files
 > are passed in and stored files come back to the node. See
 > `packages/python/analytiq_data/flows/code_runner/runner.py` (design) and `config.py` (env vars).
@@ -377,7 +377,7 @@ context = {
       "execution_time_ms": 123,
     }
   },
-  "node_id", "mode", "organization_id", "execution_id",
+  "node_id", "mode", "team_id", "execution_id",
   "flow_id", "flow_revid", "start_time", "execution_time",
 }
 ```

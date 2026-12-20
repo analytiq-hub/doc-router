@@ -38,7 +38,7 @@ The system has two major components:
 ┌─────────────────────────────────────────────────────────┐
 │                     DocRouter                           │
 │                                                         │
-│  Organization / Schema / Prompt management              │
+│  Team / Schema / Prompt management              │
 │  Document storage + Textract OCR                        │
 │  Flows:                                                 │
 │    1. Classification flow                               │
@@ -62,7 +62,7 @@ The end-to-end flow for a patient proceeds through the following stages in order
 
 ### Stage 2 — Document Ingestion into DocRouter
 
-1. Each document is uploaded to DocRouter via `POST /orgs/{org_id}/documents`.
+1. Each document is uploaded to DocRouter via `POST /teams/{team_id}/documents`.
 2. Metadata attached to each upload:
    - `patient_id` — internal Middleware patient identifier
    - `ehr_document_id` — the source EHR document ID for round-tripping back to the EHR
@@ -228,21 +228,21 @@ Hub page for a single patient. Contains a stage progress indicator at the top an
 
 ## DocRouter APIs Used
 
-All calls are scoped to the Middleware's DocRouter organization.
+All calls are scoped to the Middleware's DocRouter team.
 
 | Operation | DocRouter API |
 |-----------|--------------|
-| Upload document | `POST /orgs/{org_id}/documents` with multipart form (file + metadata tags) |
-| Poll OCR status | `GET /orgs/{org_id}/documents/{doc_id}` — check `status` field |
-| Download OCR output (Textract) | `GET /orgs/{org_id}/documents/{doc_id}/ocr` |
-| Set document tags (classification, dedup) | `PATCH /orgs/{org_id}/documents/{doc_id}` — update `tags` |
-| List documents by patient | `GET /orgs/{org_id}/documents?tag=patient_id:{id}` |
-| Trigger classification flow | `POST /orgs/{org_id}/flows/{flow_id}/run` with `document_id` and `revision_snapshot` |
-| Trigger deduplication flow | `POST /orgs/{org_id}/flows/{flow_id}/run` with `run_data` containing patient document IDs |
-| Trigger metrics extraction flow | `POST /orgs/{org_id}/flows/{flow_id}/run` with `run_data` containing canonical document IDs and override metrics |
-| Trigger rules evaluation flow | `POST /orgs/{org_id}/flows/{flow_id}/run` with `run_data` containing extracted metrics (including overrides) |
-| Poll flow execution status | `GET /orgs/{org_id}/flows/{flow_id}/executions/{execution_id}` |
-| Read flow execution results | `GET /orgs/{org_id}/flows/{flow_id}/executions/{execution_id}` — `run_data` field contains node outputs |
+| Upload document | `POST /teams/{team_id}/documents` with multipart form (file + metadata tags) |
+| Poll OCR status | `GET /teams/{team_id}/documents/{doc_id}` — check `status` field |
+| Download OCR output (Textract) | `GET /teams/{team_id}/documents/{doc_id}/ocr` |
+| Set document tags (classification, dedup) | `PATCH /teams/{team_id}/documents/{doc_id}` — update `tags` |
+| List documents by patient | `GET /teams/{team_id}/documents?tag=patient_id:{id}` |
+| Trigger classification flow | `POST /teams/{team_id}/flows/{flow_id}/run` with `document_id` and `revision_snapshot` |
+| Trigger deduplication flow | `POST /teams/{team_id}/flows/{flow_id}/run` with `run_data` containing patient document IDs |
+| Trigger metrics extraction flow | `POST /teams/{team_id}/flows/{flow_id}/run` with `run_data` containing canonical document IDs and override metrics |
+| Trigger rules evaluation flow | `POST /teams/{team_id}/flows/{flow_id}/run` with `run_data` containing extracted metrics (including overrides) |
+| Poll flow execution status | `GET /teams/{team_id}/flows/{flow_id}/executions/{execution_id}` |
+| Read flow execution results | `GET /teams/{team_id}/flows/{flow_id}/executions/{execution_id}` — `run_data` field contains node outputs |
 | View document PDF | DocRouter document viewer URL embedded in iframe |
 
 ---
@@ -262,7 +262,7 @@ CREATE TABLE patients (
     status              TEXT NOT NULL DEFAULT 'pending',
                                                     -- pending | screened | rejected | awaiting_documents
     assigned_reviewer   UUID REFERENCES users(id),
-    docrouter_org_id    TEXT NOT NULL,               -- DocRouter org this patient's docs live in
+    docrouter_team_id    TEXT NOT NULL,               -- DocRouter team this patient's docs live in
     last_ehr_sync_at    TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()

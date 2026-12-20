@@ -30,11 +30,11 @@ async def test_root_redirect():
 
 
 @pytest.mark.asyncio
-async def test_organization_access_tokens_redirect():
-    """Test that the organization access tokens endpoint redirects to the frontend with correct path"""
-    logger.info("test_organization_access_tokens_redirect() start")
+async def test_team_access_tokens_redirect():
+    """Test that the team access tokens endpoint redirects to the frontend with correct path"""
+    logger.info("test_team_access_tokens_redirect() start")
 
-    response = client.get("/settings/user/developer/organization-access-tokens", follow_redirects=False)
+    response = client.get("/settings/user/developer/team-access-tokens", follow_redirects=False)
 
     assert response.status_code == 307, f"Expected 307 redirect, got {response.status_code}"
     assert "location" in response.headers, "Redirect response should include Location header"
@@ -43,10 +43,10 @@ async def test_organization_access_tokens_redirect():
     assert location is not None and len(location) > 0, "Redirect location should not be empty"
     assert location.startswith("http"), f"Redirect location should be a valid URL, got {location}"
     # Verify the path is preserved in the redirect
-    assert "/settings/user/developer/organization-access-tokens" in location, \
+    assert "/settings/user/developer/team-access-tokens" in location, \
         f"Redirect location should include the path, got: {location}"
 
-    logger.info(f"test_organization_access_tokens_redirect() end - redirects to: {location}")
+    logger.info(f"test_team_access_tokens_redirect() end - redirects to: {location}")
 
 
 @pytest.mark.asyncio
@@ -68,20 +68,20 @@ async def test_root_redirect_defaults_to_localhost(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_organization_access_tokens_redirect_path_preserved():
-    """Test that the organization access tokens endpoint preserves the path in the redirect"""
-    logger.info("test_organization_access_tokens_redirect_path_preserved() start")
+async def test_team_access_tokens_redirect_path_preserved():
+    """Test that the team access tokens endpoint preserves the path in the redirect"""
+    logger.info("test_team_access_tokens_redirect_path_preserved() start")
 
-    response = client.get("/settings/user/developer/organization-access-tokens", follow_redirects=False)
+    response = client.get("/settings/user/developer/team-access-tokens", follow_redirects=False)
 
     assert response.status_code == 307, f"Expected 307 redirect, got {response.status_code}"
     assert "location" in response.headers, "Redirect response should include Location header"
 
     location = response.headers["location"]
     assert location is not None and len(location) > 0, "Redirect location should not be empty"
-    assert "/settings/user/developer/organization-access-tokens" in location, \
+    assert "/settings/user/developer/team-access-tokens" in location, \
         f"Redirect location should include the path, got: {location}"
 
-    logger.info(f"test_organization_access_tokens_redirect_path_preserved() end - redirects to: {location}")
+    logger.info(f"test_team_access_tokens_redirect_path_preserved() end - redirects to: {location}")
 
 

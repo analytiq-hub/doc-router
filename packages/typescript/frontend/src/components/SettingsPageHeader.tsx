@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import { settingsDescriptionClass, settingsPageTitleClass } from '@/components/settingsTypography'
 
-/** Settings-only page title row: compact type (lg), not the org work `PageHeader` (2xl). */
+/** Settings-only page title row: compact type (lg), not the team work `PageHeader` (2xl). */
 export function SettingsPageHeader({
   title,
   titleAdornment,

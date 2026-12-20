@@ -20,12 +20,12 @@ class UploadPipelinePolicy:
     needs_kb: bool
 
 
-async def _any_matching_kb(db, org_id: str, tag_ids: list[str]) -> bool:
+async def _any_matching_kb(db, team_id: str, tag_ids: list[str]) -> bool:
     if not tag_ids:
         return False
     row = await db.knowledge_bases.find_one(
         {
-            "organization_id": org_id,
+            "team_id": team_id,
             "status": {"$in": ["indexing", "active"]},
             "tag_ids": {"$in": tag_ids},
         }
@@ -73,7 +73,7 @@ async def _any_tagged_prompt_needs_ocr_text(db, tag_ids: list[str]) -> bool:
 
 async def resolve_upload_pipeline_policy(
     analytiq_client,
-    org_id: str,
+    team_id: str,
     tag_ids: list[str],
     file_name: str,
     *,
@@ -82,10 +82,10 @@ async def resolve_upload_pipeline_policy(
     """
     Decide which upload pipeline queues to enqueue for one document.
 
-    ``cache`` is optional per-request dict keyed by ``(org_id, frozenset(tag_ids), ocr_supported)``.
+    ``cache`` is optional per-request dict keyed by ``(team_id, frozenset(tag_ids), ocr_supported)``.
     """
     ocr_sup = ad.common.doc.ocr_supported(file_name)
-    key = (org_id, frozenset(tag_ids), ocr_sup)
+    key = (team_id, frozenset(tag_ids), ocr_sup)
     store: dict[tuple[str, frozenset[str], bool], UploadPipelinePolicy] = (
         {} if cache is None else cache
     )
@@ -93,7 +93,7 @@ async def resolve_upload_pipeline_policy(
         return store[key]
 
     db = ad.common.get_async_db(analytiq_client)
-    kb_match = await _any_matching_kb(db, org_id, tag_ids)
+    kb_match = await _any_matching_kb(db, team_id, tag_ids)
     tagged_prompts = await _any_tagged_prompt_exists(db, tag_ids)
 
     if not ocr_sup:
@@ -122,14 +122,14 @@ async def resolve_upload_pipeline_policy(
 
 async def document_needs_upload_ocr(
     analytiq_client,
-    org_id: str,
+    team_id: str,
     tag_ids: list[str],
     file_name: str,
     *,
     cache: dict[tuple[str, frozenset[str], bool], UploadPipelinePolicy] | None = None,
 ) -> bool:
     policy = await resolve_upload_pipeline_policy(
-        analytiq_client, org_id, tag_ids, file_name, cache=cache
+        analytiq_client, team_id, tag_ids, file_name, cache=cache
     )
     return policy.needs_ocr
 

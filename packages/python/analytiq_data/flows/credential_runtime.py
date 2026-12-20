@@ -137,7 +137,7 @@ def flow_oauth_redirect_uri_for_kind(kind: dict[str, Any]) -> str:
 
 
 def encode_flow_oauth_state(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     user_id: str,
     *,
@@ -149,7 +149,7 @@ def encode_flow_oauth_state(
     now = int(time.time())
     payload: dict[str, Any] = {
         "sub": "flow_credential_oauth",
-        "org": organization_id,
+        "team": team_id,
         "cid": credential_id,
         "uid": user_id,
         "iat": now,
@@ -167,7 +167,7 @@ FLOW_OAUTH_STATE_COLLECTION = "flow_oauth_states"
 
 async def store_flow_oauth_authorization_state(
     *,
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     user_id: str,
     oauth_grant_type: str,
@@ -192,7 +192,7 @@ async def store_flow_oauth_authorization_state(
         nonce = secrets.token_urlsafe(32)
         doc: dict[str, Any] = {
             "_id": nonce,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "credential_id": credential_id,
             "user_id": user_id,
             "grant_type": oauth_grant_type,
@@ -559,7 +559,7 @@ async def maybe_refresh_oauth_tokens(
 
 
 async def persist_credential_fields(
-    organization_id: str,
+    team_id: str,
     credential_oid: ObjectId,
     fields: dict[str, Any],
     *,
@@ -569,13 +569,13 @@ async def persist_credential_fields(
     encrypted = ad.crypto.encrypt_secret(json.dumps(fields))
     now = datetime.now(UTC)
     await db.credentials.update_one(
-        {"_id": credential_oid, "organization_id": organization_id},
+        {"_id": credential_oid, "team_id": team_id},
         {"$set": {"encrypted_payload": encrypted, "updated_at": now, "updated_by": updated_by}},
     )
 
 
 async def apply_runtime_credential_updates(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     kind: dict[str, Any],
     fields: dict[str, Any],
@@ -605,13 +605,13 @@ async def apply_runtime_credential_updates(
 
     if changed:
         await persist_credential_fields(
-            organization_id, oid, working, updated_by="credential_runtime"
+            team_id, oid, working, updated_by="credential_runtime"
         )
     return working
 
 
 async def exchange_authorization_code(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     fields: dict[str, Any],
     authorization_code: str,
@@ -661,24 +661,24 @@ async def exchange_authorization_code(
 
     oid = ObjectId(credential_id)
     await persist_credential_fields(
-        organization_id, oid, out, updated_by="oauth_callback"
+        team_id, oid, out, updated_by="oauth_callback"
     )
     return out
 
 
-def oauth_callback_redirect_success(organization_id: str, credential_id: str) -> str:
+def oauth_callback_redirect_success(team_id: str, credential_id: str) -> str:
     from urllib.parse import quote
 
     base = ad.common.public_url()
     cid = quote(str(credential_id), safe="")
     return (
-        f"{base}/orgs/{organization_id}/flows?tab=credentials&flow_oauth=success"
+        f"{base}/teams/{team_id}/flows?tab=credentials&flow_oauth=success"
         f"&flow_oauth_credential_id={cid}"
     )
 
 
 def oauth_callback_redirect_error(
-    organization_id: str, message: str, *, credential_id: str | None = None
+    team_id: str, message: str, *, credential_id: str | None = None
 ) -> str:
     from urllib.parse import quote
 
@@ -688,11 +688,11 @@ def oauth_callback_redirect_error(
     )
     if credential_id:
         qs += f"&flow_oauth_credential_id={quote(str(credential_id), safe='')}"
-    return f"{base}/orgs/{organization_id}/flows?{qs}"
+    return f"{base}/teams/{team_id}/flows?{qs}"
 
 
 def oauth_callback_redirect_error_generic(message: str) -> str:
-    """When ``organization_id`` is not yet known (invalid state, provider error)."""
+    """When ``team_id`` is not yet known (invalid state, provider error)."""
 
     from urllib.parse import quote
 

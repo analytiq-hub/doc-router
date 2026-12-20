@@ -2,13 +2,13 @@ import { HttpClient } from './http-client';
 import {
   DocRouterAccountConfig,
   AccessToken,
-  ListOrganizationsResponse,
-  Organization,
-  CreateOrganizationRequest,
-  UpdateOrganizationRequest,
+  ListTeamsResponse,
+  Team,
+  CreateTeamRequest,
+  UpdateTeamRequest,
   CreateTokenRequest,
   ListAccessTokensResponse,
-  TokenOrganizationResponse,
+  TokenTeamResponse,
   ListLLMModelsParams,
   ListLLMModelsResponse,
   LLMEmbeddingTestRequest,
@@ -76,40 +76,40 @@ export class DocRouterAccount {
     this.http.updateToken(token);
   }
 
-  // --------------- Organizations ---------------
-  async listOrganizations(params?: { 
+  // --------------- Teams ---------------
+  async listTeams(params?: { 
     userId?: string;
-    organizationId?: string;
+    teamId?: string;
     nameSearch?: string;
     memberSearch?: string;
     skip?: number;
     limit?: number;
-  }): Promise<ListOrganizationsResponse> {
+  }): Promise<ListTeamsResponse> {
     const queryParams = new URLSearchParams();
     if (params?.userId) queryParams.append('user_id', params.userId);
-    if (params?.organizationId) queryParams.append('organization_id', params.organizationId);
+    if (params?.teamId) queryParams.append('team_id', params.teamId);
     if (params?.nameSearch) queryParams.append('name_search', params.nameSearch);
     if (params?.memberSearch) queryParams.append('member_search', params.memberSearch);
     if (params?.skip !== undefined) queryParams.append('skip', String(params.skip));
     if (params?.limit !== undefined) queryParams.append('limit', String(params.limit));
-    return this.http.get<ListOrganizationsResponse>(`/v0/account/organizations?${queryParams.toString()}`);
+    return this.http.get<ListTeamsResponse>(`/v0/account/teams?${queryParams.toString()}`);
   }
 
-  async getOrganization(organizationId: string): Promise<Organization> {
-    const response = await this.listOrganizations({ organizationId });
-    return response.organizations[0];
+  async getTeam(teamId: string): Promise<Team> {
+    const response = await this.listTeams({ teamId });
+    return response.teams[0];
   }
 
-  async createOrganization(organization: CreateOrganizationRequest): Promise<Organization> {
-    return this.http.post<Organization>(`/v0/account/organizations`, organization);
+  async createTeam(team: CreateTeamRequest): Promise<Team> {
+    return this.http.post<Team>(`/v0/account/teams`, team);
   }
 
-  async updateOrganization(organizationId: string, update: UpdateOrganizationRequest): Promise<Organization> {
-    return this.http.put(`/v0/account/organizations/${organizationId}`, update);
+  async updateTeam(teamId: string, update: UpdateTeamRequest): Promise<Team> {
+    return this.http.put(`/v0/account/teams/${teamId}`, update);
   }
 
-  async deleteOrganization(organizationId: string) {
-    return this.http.delete(`/v0/account/organizations/${organizationId}`);
+  async deleteTeam(teamId: string) {
+    return this.http.delete(`/v0/account/teams/${teamId}`);
   }
 
   // --------------- Tokens ---------------
@@ -127,34 +127,34 @@ export class DocRouterAccount {
     return this.http.delete(`/v0/account/access_tokens/${tokenId}`);
   }
 
-  async createOrganizationToken(request: CreateTokenRequest, organizationId: string): Promise<AccessToken> {
-    return this.http.post(`/v0/orgs/${organizationId}/access_tokens`, request);
+  async createTeamToken(request: CreateTokenRequest, teamId: string): Promise<AccessToken> {
+    return this.http.post(`/v0/teams/${teamId}/access_tokens`, request);
   }
 
-  /** Your organization tokens; org admins may pass ``allMembers`` to list every member's. */
-  async getOrganizationTokens(
-    organizationId: string,
+  /** Your team tokens; team admins may pass ``allMembers`` to list every member's. */
+  async getTeamTokens(
+    teamId: string,
     options: { allMembers?: boolean } = {},
   ): Promise<AccessToken[]> {
     const query = options.allMembers ? '?all_members=true' : '';
     const resp = await this.http.get<ListAccessTokensResponse | AccessToken[]>(
-      `/v0/orgs/${organizationId}/access_tokens${query}`,
+      `/v0/teams/${teamId}/access_tokens${query}`,
     );
     // Normalize to array for SDK consumers/tests
     return Array.isArray(resp) ? resp : (resp as ListAccessTokensResponse).access_tokens;
   }
 
-  async deleteOrganizationToken(tokenId: string, organizationId: string): Promise<void> {
-    return this.http.delete(`/v0/orgs/${organizationId}/access_tokens/${tokenId}`);
+  async deleteTeamToken(tokenId: string, teamId: string): Promise<void> {
+    return this.http.delete(`/v0/teams/${teamId}/access_tokens/${tokenId}`);
   }
 
   /**
-   * Get the organization ID associated with an API token
+   * Get the team ID associated with an API token
    * @param token The API token to resolve
-   * @returns The organization ID for org-specific tokens, or null for account-level tokens
+   * @returns The team ID for team-specific tokens, or null for account-level tokens
    */
-  async getOrganizationFromToken(token: string): Promise<TokenOrganizationResponse> {
-    return this.http.get<TokenOrganizationResponse>(`/v0/account/token/organization?token=${encodeURIComponent(token)}`);
+  async getTeamFromToken(token: string): Promise<TokenTeamResponse> {
+    return this.http.get<TokenTeamResponse>(`/v0/account/token/team?token=${encodeURIComponent(token)}`);
   }
 
   // --------------- LLM (account-level) ---------------
@@ -183,7 +183,7 @@ export class DocRouterAccount {
     const queryParams = new URLSearchParams();
     if (params?.skip) queryParams.append('skip', String(params.skip));
     if (params?.limit) queryParams.append('limit', String(params.limit));
-    if (params?.organization_id) queryParams.append('organization_id', params.organization_id);
+    if (params?.team_id) queryParams.append('team_id', params.team_id);
     if (params?.user_id) queryParams.append('user_id', params.user_id);
     if (params?.search_name) queryParams.append('search_name', params.search_name);
     return this.http.get<ListUsersResponse>(`/v0/account/users?${queryParams.toString()}`);
@@ -346,47 +346,47 @@ export class DocRouterAccount {
   }
 
   // --------------- Payments & Subscriptions ---------------
-  async getCustomerPortal(orgId: string): Promise<PortalSessionResponse> {
-    return this.http.post<PortalSessionResponse>(`/v0/orgs/${orgId}/payments/customer-portal`);
+  async getCustomerPortal(teamId: string): Promise<PortalSessionResponse> {
+    return this.http.post<PortalSessionResponse>(`/v0/teams/${teamId}/payments/customer-portal`);
   }
 
-  async getSubscription(orgId: string): Promise<SubscriptionResponse> {
-    return this.http.get<SubscriptionResponse>(`/v0/orgs/${orgId}/payments/subscription`);
+  async getSubscription(teamId: string): Promise<SubscriptionResponse> {
+    return this.http.get<SubscriptionResponse>(`/v0/teams/${teamId}/payments/subscription`);
   }
 
-  async activateSubscription(orgId: string): Promise<{ status: string; message: string }> {
-    return this.http.put<{ status: string; message: string }>(`/v0/orgs/${orgId}/payments/subscription`);
+  async activateSubscription(teamId: string): Promise<{ status: string; message: string }> {
+    return this.http.put<{ status: string; message: string }>(`/v0/teams/${teamId}/payments/subscription`);
   }
 
-  async cancelSubscription(orgId: string): Promise<{ status: string; message: string }> {
-    return this.http.delete<{ status: string; message: string }>(`/v0/orgs/${orgId}/payments/subscription`);
+  async cancelSubscription(teamId: string): Promise<{ status: string; message: string }> {
+    return this.http.delete<{ status: string; message: string }>(`/v0/teams/${teamId}/payments/subscription`);
   }
 
-  async getCurrentUsage(orgId: string): Promise<UsageResponse> {
-    return this.http.get<UsageResponse>(`/v0/orgs/${orgId}/payments/usage`);
+  async getCurrentUsage(teamId: string): Promise<UsageResponse> {
+    return this.http.get<UsageResponse>(`/v0/teams/${teamId}/payments/usage`);
   }
 
-  async addCredits(orgId: string, amount: number): Promise<CreditUpdateResponse> {
-    return this.http.post<CreditUpdateResponse>(`/v0/orgs/${orgId}/payments/credits/add`, { amount });
+  async addCredits(teamId: string, amount: number): Promise<CreditUpdateResponse> {
+    return this.http.post<CreditUpdateResponse>(`/v0/teams/${teamId}/payments/credits/add`, { amount });
   }
 
-  async getCreditConfig(orgId: string): Promise<CreditConfig> {
-    return this.http.get<CreditConfig>(`/v0/orgs/${orgId}/payments/credits/config`);
+  async getCreditConfig(teamId: string): Promise<CreditConfig> {
+    return this.http.get<CreditConfig>(`/v0/teams/${teamId}/payments/credits/config`);
   }
 
-  async purchaseCredits(orgId: string, request: { credits: number; success_url: string; cancel_url: string }): Promise<{ checkout_url: string; session_id: string }> {
-    return this.http.post<{ checkout_url: string; session_id: string }>(`/v0/orgs/${orgId}/payments/credits/purchase`, request);
+  async purchaseCredits(teamId: string, request: { credits: number; success_url: string; cancel_url: string }): Promise<{ checkout_url: string; session_id: string }> {
+    return this.http.post<{ checkout_url: string; session_id: string }>(`/v0/teams/${teamId}/payments/credits/purchase`, request);
   }
 
-  async getUsageRange(orgId: string, request: UsageRangeRequest): Promise<UsageRangeResponse> {
+  async getUsageRange(teamId: string, request: UsageRangeRequest): Promise<UsageRangeResponse> {
     const queryParams = new URLSearchParams();
     if (request.start_date) queryParams.append('start_date', request.start_date);
     if (request.end_date) queryParams.append('end_date', request.end_date);
-    return this.http.get<UsageRangeResponse>(`/v0/orgs/${orgId}/payments/usage/range?${queryParams.toString()}`);
+    return this.http.get<UsageRangeResponse>(`/v0/teams/${teamId}/payments/usage/range?${queryParams.toString()}`);
   }
 
-  async createCheckoutSession(orgId: string, planId: string): Promise<PortalSessionResponse> {
-    return this.http.post<PortalSessionResponse>(`/v0/orgs/${orgId}/payments/checkout-session`, { plan_id: planId });
+  async createCheckoutSession(teamId: string, planId: string): Promise<PortalSessionResponse> {
+    return this.http.post<PortalSessionResponse>(`/v0/teams/${teamId}/payments/checkout-session`, { plan_id: planId });
   }
 
   /**

@@ -1,10 +1,10 @@
 import { start, dump, sleep, OUT, base, clickText } from './probe-lib.ts';
 
-const ORG = '6afe2e5ec0d7f78066bd49dd';
+const TEAM = '6afe2e5ec0d7f78066bd49dd';
 const { browser, page } = await start();
 
 // Tag editing from the document list.
-await page.goto(`${base}/orgs/${ORG}/docs`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/${TEAM}/docs`, { waitUntil: 'networkidle0' });
 await sleep(1000);
 await page.type('input[placeholder="Search documents..."]', 'first_notice', { delay: 30 });
 await sleep(1500);
@@ -21,7 +21,7 @@ console.log('--- tag dialog\n' + (await dump(page)).split('\n').filter((l) => !/
 await page.keyboard.press('Escape');
 
 // Knowledge base page.
-await page.goto(`${base}/orgs/${ORG}/knowledge-bases`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/${TEAM}/knowledge-bases`, { waitUntil: 'networkidle0' });
 await clickText(page, 'a', 'Policy Library');
 await sleep(2000);
 await page.screenshot({ path: `${OUT}/k1-kb.png` });

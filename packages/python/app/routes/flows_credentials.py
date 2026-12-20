@@ -1,4 +1,4 @@
-"""Org-scoped flow credentials API — see ``docs/docrouter_credentials.md`` §5."""
+"""Team-scoped flow credentials API — see ``docs/docrouter_credentials.md`` §5."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from analytiq_data.flows.credential_fields import (
     merge_credential_fields_update,
 )
 from app.licensing_deps import require_feature
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ class CredentialKindSummary(BaseModel):
     oauth_redirect_uri: str | None = None
     #: Kind defines ``pre_auth`` (session / token bootstrap before inject).
     has_pre_auth: bool = False
-    #: Gated by organization ``experimental_features`` in list/create UI.
+    #: Gated by team ``experimental_features`` in list/create UI.
     experimental: bool = False
 
 
@@ -64,7 +64,7 @@ class UpdateCredentialRequest(BaseModel):
 
 class CredentialHeader(BaseModel):
     credential_id: str
-    organization_id: str
+    team_id: str
     kind_key: str
     name: str
     public_fields: dict[str, Any]
@@ -87,7 +87,7 @@ class TestCredentialResponse(BaseModel):
     error: str | None = None
 
 
-_DUPLICATE_NAME_DETAIL = "A credential with this name already exists for this organization."
+_DUPLICATE_NAME_DETAIL = "A credential with this name already exists for this team."
 
 
 def _format_credential_test_http_error(resp: httpx.Response) -> str:
@@ -114,12 +114,12 @@ def _format_credential_test_http_error(resp: httpx.Response) -> str:
     return text[:500]
 
 
-async def _org_experimental_features_enabled(db, organization_id: str) -> bool:
+async def _team_experimental_features_enabled(db, team_id: str) -> bool:
     try:
-        oid = ObjectId(organization_id)
+        oid = ObjectId(team_id)
     except Exception:
         return False
-    doc = await db.organizations.find_one({"_id": oid}, {"experimental_features": 1})
+    doc = await db.teams.find_one({"_id": oid}, {"experimental_features": 1})
     if not doc:
         return False
     return bool(doc.get("experimental_features"))
@@ -168,7 +168,7 @@ def _normalize_credential_name(name: str) -> str:
 
 async def _credential_name_taken(
     db,
-    organization_id: str,
+    team_id: str,
     name: str,
     *,
     exclude_id: ObjectId | None = None,
@@ -176,7 +176,7 @@ async def _credential_name_taken(
     norm = _normalize_credential_name(name)
     if not norm:
         return False
-    q: dict[str, Any] = {"organization_id": organization_id, "name": norm}
+    q: dict[str, Any] = {"team_id": team_id, "name": norm}
     if exclude_id is not None:
         q["_id"] = {"$ne": exclude_id}
     doc = await db.credentials.find_one(q)
@@ -208,7 +208,7 @@ def _to_header(doc: dict[str, Any], kind: dict[str, Any]) -> CredentialHeader:
     ua = doc["updated_at"]
     return CredentialHeader(
         credential_id=str(doc["_id"]),
-        organization_id=doc["organization_id"],
+        team_id=doc["team_id"],
         kind_key=doc["kind_key"],
         name=doc["name"],
         public_fields=public_fields,
@@ -220,14 +220,14 @@ def _to_header(doc: dict[str, Any], kind: dict[str, Any]) -> CredentialHeader:
     )
 
 
-@flow_credentials_router.get("/v0/orgs/{organization_id}/credential-kinds")
+@flow_credentials_router.get("/v0/teams/{team_id}/credential-kinds")
 async def list_credential_kinds(
-    organization_id: str,
-    current_user: User = Depends(require_org_config_read),
+    team_id: str,
+    current_user: User = Depends(require_team_config_read),
 ) -> list[CredentialKindSummary]:
     _ = current_user
     db = ad.common.get_async_db()
-    show_exp = await _org_experimental_features_enabled(db, organization_id)
+    show_exp = await _team_experimental_features_enabled(db, team_id)
     result: list[CredentialKindSummary] = []
     for kind in ad.flows.list_credential_kinds():
         if kind.get("experimental") and not show_exp:
@@ -268,13 +268,13 @@ async def list_credential_kinds(
 
 
 @flow_credentials_router.post(
-    "/v0/orgs/{organization_id}/credentials",
+    "/v0/teams/{team_id}/credentials",
     response_model=CredentialHeader,
 )
 async def create_credential(
-    organization_id: str,
+    team_id: str,
     req: CreateCredentialRequest,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ) -> CredentialHeader:
     try:
         kind = ad.flows.get_credential_kind(req.kind_key)
@@ -282,10 +282,10 @@ async def create_credential(
         raise HTTPException(status_code=400, detail=f"Unknown credential kind: {req.kind_key}") from None
 
     db = ad.common.get_async_db()
-    if kind.get("experimental") and not await _org_experimental_features_enabled(db, organization_id):
+    if kind.get("experimental") and not await _team_experimental_features_enabled(db, team_id):
         raise HTTPException(
             status_code=403,
-            detail="Experimental credential types are disabled for this organization. Enable 'Show experimental features' in organization settings.",
+            detail="Experimental credential types are disabled for this team. Enable 'Show experimental features' in team settings.",
         )
 
     schema = credential_validation_schema(kind)
@@ -303,12 +303,12 @@ async def create_credential(
 
     encrypted = ad.crypto.encrypt_secret(json.dumps(fields))
     now = datetime.now(UTC)
-    if await _credential_name_taken(db, organization_id, norm_name):
+    if await _credential_name_taken(db, team_id, norm_name):
         raise HTTPException(status_code=409, detail=_DUPLICATE_NAME_DETAIL)
     try:
         res = await db.credentials.insert_one(
             {
-                "organization_id": organization_id,
+                "team_id": team_id,
                 "kind_key": req.kind_key,
                 "name": norm_name,
                 "encrypted_payload": encrypted,
@@ -327,19 +327,19 @@ async def create_credential(
 
 
 @flow_credentials_router.get(
-    "/v0/orgs/{organization_id}/credentials",
+    "/v0/teams/{team_id}/credentials",
     response_model=ListCredentialsResponse,
 )
 async def list_credentials(
-    organization_id: str,
+    team_id: str,
     credential_kind: str | None = Query(None, description="Filter by kind key"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ) -> ListCredentialsResponse:
     _ = current_user
     db = ad.common.get_async_db()
-    query: dict[str, Any] = {"organization_id": organization_id}
+    query: dict[str, Any] = {"team_id": team_id}
     if credential_kind:
         query["kind_key"] = credential_kind
     total = await db.credentials.count_documents(query)
@@ -361,13 +361,13 @@ async def list_credentials(
 
 
 @flow_credentials_router.get(
-    "/v0/orgs/{organization_id}/credentials/{credential_id}",
+    "/v0/teams/{team_id}/credentials/{credential_id}",
     response_model=CredentialHeader,
 )
 async def get_credential(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ) -> CredentialHeader:
     _ = current_user
     db = ad.common.get_async_db()
@@ -375,7 +375,7 @@ async def get_credential(
         oid = ObjectId(credential_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid credential id") from None
-    doc = await db.credentials.find_one({"_id": oid, "organization_id": organization_id})
+    doc = await db.credentials.find_one({"_id": oid, "team_id": team_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Credential not found")
     try:
@@ -386,21 +386,21 @@ async def get_credential(
 
 
 @flow_credentials_router.put(
-    "/v0/orgs/{organization_id}/credentials/{credential_id}",
+    "/v0/teams/{team_id}/credentials/{credential_id}",
     response_model=CredentialHeader,
 )
 async def update_credential(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     req: UpdateCredentialRequest,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ) -> CredentialHeader:
     db = ad.common.get_async_db()
     try:
         oid = ObjectId(credential_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid credential id") from None
-    doc = await db.credentials.find_one({"_id": oid, "organization_id": organization_id})
+    doc = await db.credentials.find_one({"_id": oid, "team_id": team_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Credential not found")
     try:
@@ -436,7 +436,7 @@ async def update_credential(
     norm_name = _normalize_credential_name(req.name)
     if not norm_name:
         raise HTTPException(status_code=422, detail="Credential name cannot be empty")
-    if await _credential_name_taken(db, organization_id, norm_name, exclude_id=oid):
+    if await _credential_name_taken(db, team_id, norm_name, exclude_id=oid):
         raise HTTPException(status_code=409, detail=_DUPLICATE_NAME_DETAIL)
 
     encrypted = ad.crypto.encrypt_secret(json.dumps(fields))
@@ -462,13 +462,13 @@ async def update_credential(
 
 
 @flow_credentials_router.delete(
-    "/v0/orgs/{organization_id}/credentials/{credential_id}",
+    "/v0/teams/{team_id}/credentials/{credential_id}",
     status_code=204,
 )
 async def delete_credential(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ) -> None:
     _ = current_user
     db = ad.common.get_async_db()
@@ -476,19 +476,19 @@ async def delete_credential(
         oid = ObjectId(credential_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid credential id") from None
-    res = await db.credentials.delete_one({"_id": oid, "organization_id": organization_id})
+    res = await db.credentials.delete_one({"_id": oid, "team_id": team_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Credential not found")
 
 
 @flow_credentials_router.post(
-    "/v0/orgs/{organization_id}/credentials/{credential_id}/test",
+    "/v0/teams/{team_id}/credentials/{credential_id}/test",
     response_model=TestCredentialResponse,
 )
 async def test_credential(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ) -> TestCredentialResponse:
     _ = current_user
     from jinja2 import Environment, Undefined
@@ -498,7 +498,7 @@ async def test_credential(
         oid = ObjectId(credential_id)
     except Exception:
         return TestCredentialResponse(ok=False, error="Invalid credential id")
-    doc = await db.credentials.find_one({"_id": oid, "organization_id": organization_id})
+    doc = await db.credentials.find_one({"_id": oid, "team_id": team_id})
     if not doc:
         return TestCredentialResponse(ok=False, error="Credential not found")
     try:
@@ -521,7 +521,7 @@ async def test_credential(
         from analytiq_data.flows.credential_runtime import apply_runtime_credential_updates
 
         fields = await apply_runtime_credential_updates(
-            organization_id, credential_id, kind, fields
+            team_id, credential_id, kind, fields
         )
     except Exception as e:
         logger.warning("credential runtime refresh before test failed: %s", e)
@@ -576,14 +576,14 @@ async def test_credential(
 
 
 @flow_credentials_router.post(
-    "/v0/orgs/{organization_id}/credentials/{credential_id}/oauth/initiate",
+    "/v0/teams/{team_id}/credentials/{credential_id}/oauth/initiate",
     response_model=OAuthInitiateResponse,
 )
 async def oauth_initiate_flow_credential(
-    organization_id: str,
+    team_id: str,
     credential_id: str,
     body: OAuthInitiateRequest | None = None,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ) -> OAuthInitiateResponse:
     from analytiq_data.flows.credential_runtime import (
         build_oauth_authorization_url,
@@ -601,7 +601,7 @@ async def oauth_initiate_flow_credential(
         oid = ObjectId(credential_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid credential id") from None
-    doc = await db.credentials.find_one({"_id": oid, "organization_id": organization_id})
+    doc = await db.credentials.find_one({"_id": oid, "team_id": team_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Credential not found")
     try:
@@ -656,7 +656,7 @@ async def oauth_initiate_flow_credential(
             pkce_challenge = pkce_code_challenge_s256(pkce_verifier)
 
         state_nonce = await store_flow_oauth_authorization_state(
-            organization_id=organization_id,
+            team_id=team_id,
             credential_id=credential_id,
             user_id=current_user.user_id,
             oauth_grant_type=gt,
@@ -712,9 +712,9 @@ async def flow_oauth_callback(
 
     use_popup = _popup_mode(pending)
 
-    org_id = str(pending.get("organization_id") or "")
+    team_id = str(pending.get("team_id") or "")
     cred_id = str(pending.get("credential_id") or "")
-    if not org_id or not cred_id:
+    if not team_id or not cred_id:
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
@@ -728,16 +728,16 @@ async def flow_oauth_callback(
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
-            oauth_callback_redirect_error(org_id, "invalid credential", credential_id=cred_id)
+            oauth_callback_redirect_error(team_id, "invalid credential", credential_id=cred_id)
         )
 
-    doc = await db.credentials.find_one({"_id": oid, "organization_id": org_id})
+    doc = await db.credentials.find_one({"_id": oid, "team_id": team_id})
     if not doc:
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
             oauth_callback_redirect_error(
-                org_id, "credential_not_found", credential_id=cred_id
+                team_id, "credential_not_found", credential_id=cred_id
             )
         )
 
@@ -747,7 +747,7 @@ async def flow_oauth_callback(
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
-            oauth_callback_redirect_error(org_id, "unknown_kind", credential_id=cred_id)
+            oauth_callback_redirect_error(team_id, "unknown_kind", credential_id=cred_id)
         )
 
     raw = doc.get("encrypted_payload")
@@ -759,7 +759,7 @@ async def flow_oauth_callback(
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
-            oauth_callback_redirect_error(org_id, f"decrypt: {e}", credential_id=cred_id)
+            oauth_callback_redirect_error(team_id, f"decrypt: {e}", credential_id=cred_id)
         )
 
     fields = apply_credential_kind_defaults(kind, fields)
@@ -778,7 +778,7 @@ async def flow_oauth_callback(
             return _popup_redirect(success=False)
         return RedirectResponse(
             oauth_callback_redirect_error(
-                org_id,
+                team_id,
                 "OAuth PKCE verifier missing from server session",
                 credential_id=cred_id,
             )
@@ -790,16 +790,16 @@ async def flow_oauth_callback(
 
     try:
         await exchange_authorization_code(
-            org_id, cred_id, fields, code, pkce_verifier=verifier_for_exchange
+            team_id, cred_id, fields, code, pkce_verifier=verifier_for_exchange
         )
     except Exception as e:
         logger.warning("oauth token exchange failed: %s", e)
         if use_popup:
             return _popup_redirect(success=False)
         return RedirectResponse(
-            oauth_callback_redirect_error(org_id, str(e), credential_id=cred_id)
+            oauth_callback_redirect_error(team_id, str(e), credential_id=cred_id)
         )
 
     if use_popup:
         return _popup_redirect(success=True)
-    return RedirectResponse(oauth_callback_redirect_success(org_id, cred_id))
+    return RedirectResponse(oauth_callback_redirect_success(team_id, cred_id))

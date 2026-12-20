@@ -14,7 +14,7 @@ from analytiq_data.docrouter_flows.nodes.ocr_node import DocRouterOcrNode
 
 def _ctx(*, analytiq_client: object | None = None) -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
@@ -84,10 +84,10 @@ async def test_execute_passes_textract_feature_types() -> None:
 @pytest.mark.asyncio
 async def test_run_flow_ocr_on_pdf_textract_records_spus(monkeypatch) -> None:
     from analytiq_data.docrouter_flows import services as flow_services
-    from analytiq_data.ocr.ocr_config import USD_TEXTRACT_TABLES_PER_PAGE, merge_org_ocr_config
+    from analytiq_data.ocr.ocr_config import USD_TEXTRACT_TABLES_PER_PAGE, merge_team_ocr_config
 
-    async def fake_fetch_org_ocr_config(_client, _org_id):
-        return merge_org_ocr_config({"mode": "pymupdf"})
+    async def fake_fetch_team_ocr_config(_client, _team_id):
+        return merge_team_ocr_config({"mode": "pymupdf"})
 
     async def fake_textract(*_a, feature_types=None, **_k):
         assert feature_types == ["TABLES"]
@@ -97,8 +97,8 @@ async def test_run_flow_ocr_on_pdf_textract_records_spus(monkeypatch) -> None:
 
     monkeypatch.setattr(
         ad.ocr.ocr_config,
-        "fetch_org_ocr_config",
-        fake_fetch_org_ocr_config,
+        "fetch_team_ocr_config",
+        fake_fetch_team_ocr_config,
     )
     monkeypatch.setattr(ad.ocr, "ocr_pages_plain_text_list", lambda _payload: [])
     with (
@@ -109,7 +109,7 @@ async def test_run_flow_ocr_on_pdf_textract_records_spus(monkeypatch) -> None:
     ):
         await flow_services.run_flow_ocr_on_pdf(
             None,
-            "org1",
+            "team1",
             b"%PDF-1.4",
             ocr_provider="textract",
             execution_id="exec1",
@@ -351,7 +351,7 @@ async def test_execute_preserves_multiple_input_items() -> None:
         for i in range(2)
     ]
 
-    async def _fake_ocr(_client, _org, pdf_bytes, *, ocr_provider, execution_id, textract_feature_types=None):
+    async def _fake_ocr(_client, _team, pdf_bytes, *, ocr_provider, execution_id, textract_feature_types=None):
         return ({"pages": [{"index": 0, "markdown": pdf_bytes.decode()}]}, [pdf_bytes.decode()])
 
     with patch(

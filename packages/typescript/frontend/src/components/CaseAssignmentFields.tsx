@@ -10,7 +10,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useDebounced } from '@/lib/useDebounced'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { caseDisplayName } from '@/utils/caseDisplayName'
 import { toastActionError } from '@/utils/toastActionError'
 import { toast } from 'sonner'
@@ -20,7 +20,7 @@ const CASE_SEARCH_LIMIT = 25
 export type CaseAssignMode = 'none' | 'search' | 'create'
 
 type CaseAssignmentFieldsProps = {
-  organizationId: string
+  teamId: string
   caseId: string
   onCaseIdChange: (value: string) => void
   disabled?: boolean
@@ -30,14 +30,14 @@ type CaseAssignmentFieldsProps = {
 }
 
 export function CaseAssignmentFields({
-  organizationId,
+  teamId,
   caseId,
   onCaseIdChange,
   disabled = false,
   allowNameLookup = true,
   onAssignModeChange,
 }: CaseAssignmentFieldsProps) {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [mode, setMode] = useState<CaseAssignMode>(() => (caseId.trim() ? 'search' : 'none'))
   const [searchQuery, setSearchQuery] = useState('')
   const [newCaseName, setNewCaseName] = useState('')
@@ -69,7 +69,7 @@ export function CaseAssignmentFields({
     let cancelled = false
     void (async () => {
       try {
-        const row = await docRouterOrgApi.getCase({ caseId: caseId.trim() })
+        const row = await docRouterTeamApi.getCase({ caseId: caseId.trim() })
         if (!cancelled) setSelectedCase(row)
       } catch {
         if (!cancelled) setSelectedCase(null)
@@ -78,7 +78,7 @@ export function CaseAssignmentFields({
     return () => {
       cancelled = true
     }
-  }, [caseId, docRouterOrgApi])
+  }, [caseId, docRouterTeamApi])
 
   const loadSearch = useCallback(async () => {
     if (!allowNameLookup || mode !== 'search' || !debouncedSearch) {
@@ -89,7 +89,7 @@ export function CaseAssignmentFields({
     setSearchLoading(true)
     setSearchError(null)
     try {
-      const res = await docRouterOrgApi.listCases({
+      const res = await docRouterTeamApi.listCases({
         caseIdSearch: debouncedSearch,
         limit: CASE_SEARCH_LIMIT,
       })
@@ -101,7 +101,7 @@ export function CaseAssignmentFields({
     } finally {
       setSearchLoading(false)
     }
-  }, [allowNameLookup, debouncedSearch, docRouterOrgApi, mode])
+  }, [allowNameLookup, debouncedSearch, docRouterTeamApi, mode])
 
   useEffect(() => {
     void loadSearch()
@@ -125,7 +125,7 @@ export function CaseAssignmentFields({
     }
     setCreateLoading(true)
     try {
-      const created = await docRouterOrgApi.createCase({ body: { name: trimmed } })
+      const created = await docRouterTeamApi.createCase({ body: { name: trimmed } })
       onCaseIdChange(created.case_id)
       setSelectedCase(created)
       setNewCaseName(trimmed)

@@ -111,13 +111,13 @@ DocRouter maintains schema versions automatically:
 
 ### Listing Available Models
 
-To see which LLM models are available for your organization, call the `list_llm_models` tool:
+To see which LLM models are available for your team, call the `list_llm_models` tool:
 
 ```
 list_llm_models()
 ```
 
-This returns an array of enabled model names that can be used when creating or updating prompts. Only models that are enabled in your organization's LLM provider settings will be returned.
+This returns an array of enabled model names that can be used when creating or updating prompts. Only models that are enabled in your team's LLM provider settings will be returned.
 
 ### Model selection policy (for extraction prompts)
 
@@ -134,9 +134,9 @@ If no model is specified, DocRouter uses the **default model**, set by a system 
 
 ### Model Configuration
 
-AI model providers must be configured in your organization settings:
+AI model providers must be configured in your team settings:
 
-1. Navigate to Organization Settings → LLM Providers
+1. Navigate to Team Settings → LLM Providers
 2. Add API keys for the providers you want to use
 3. Enable/disable specific models
 4. Only enabled models are available for use in prompts
@@ -150,12 +150,12 @@ AI model providers must be configured in your organization settings:
 Tags are labels that help organize and route documents to the appropriate prompts. They enable:
 
 - **Automatic processing**: Documents with matching tags trigger specific prompts
-- **Organization**: Group related prompts and documents
+- **Team**: Group related prompts and documents
 - **Workflow automation**: Route documents based on type or category
 
 ### How Tags Work
 
-1. **Create tags** in your organization (e.g., "invoice", "receipt", "contract")
+1. **Create tags** in your team (e.g., "invoice", "receipt", "contract")
 2. **Assign tags to prompts** - Select one or more tags when creating a prompt
 3. **Upload documents with tags** - Tag documents during upload or later
 4. **Automatic execution** - When a document is uploaded with a tag, all prompts with that tag are automatically executed
@@ -265,7 +265,7 @@ All methods support the same prompt operations: create, list, retrieve, update, 
 
 #### list_llm_models
 
-Before creating or updating a prompt, check which LLM models are available for your organization:
+Before creating or updating a prompt, check which LLM models are available for your team:
 
 ```
 list_llm_models()
@@ -598,7 +598,7 @@ DocRouter maintains prompt versioning:
 
 ### Retrieving results with a stable ID
 
-`GET /v0/orgs/{organization_id}/llm/result/{document_id}` accepts a `prompt_id`
+`GET /v0/teams/{team_id}/llm/result/{document_id}` accepts a `prompt_id`
 query parameter. When supplied, it returns the latest available result for that
 stable prompt, regardless of which version produced it — `prompt_revid` and
 `prompt_revid_fallback` are ignored. This lets integrations persist a single
@@ -607,7 +607,7 @@ which revision was used:
 
 ```bash
 # Stable: always returns whatever result the document has for this prompt
-curl "$API/v0/orgs/$ORG/llm/result/$DOC?prompt_id=$PROMPT_ID" \
+curl "$API/v0/teams/$TEAM/llm/result/$DOC?prompt_id=$PROMPT_ID" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

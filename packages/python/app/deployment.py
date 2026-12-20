@@ -2,10 +2,10 @@
 
 ``DEPLOYMENT_MODE`` (environment):
 
-- unset / ``default``: hosted or self-managed installs. Organizations start as ``individual`` and
-  move to ``team`` / ``enterprise``; SPU usage is limited by credits and Stripe subscriptions.
+- unset / ``default``: hosted or self-managed installs. Teams start as ``individual`` and
+  move to ``business`` / ``enterprise``; SPU usage is limited by credits and Stripe subscriptions.
 - ``aws-marketplace``: the AWS Marketplace AMI (docs/aws_marketplace_ami_plan.md). The buyer pays
-  AWS per instance hour, so there are no credits or plans: every organization is ``enterprise``
+  AWS per instance hour, so there are no credits or plans: every team is ``enterprise``
   (unlimited SPUs; usage is still recorded).
 """
 
@@ -33,26 +33,26 @@ def is_aws_marketplace() -> bool:
     return deployment_mode() == AWS_MARKETPLACE
 
 
-def default_org_type() -> str:
-    """Type of organizations created for new users and by default in the API."""
+def default_team_type() -> str:
+    """Type of teams created for new users and by default in the API."""
     return "enterprise" if is_aws_marketplace() else "individual"
 
 
-def allowed_org_types() -> list[str]:
-    return ["enterprise"] if is_aws_marketplace() else ["individual", "team", "enterprise"]
+def allowed_team_types() -> list[str]:
+    return ["enterprise"] if is_aws_marketplace() else ["individual", "business", "enterprise"]
 
 
-async def ensure_org_types(db) -> int:
-    """In AWS Marketplace mode, make every organization ``enterprise`` (startup).
+async def ensure_team_types(db) -> int:
+    """In AWS Marketplace mode, make every team ``enterprise`` (startup).
 
-    Covers organizations created by earlier versions and databases restored from other installs.
-    Returns the number of organizations changed.
+    Covers teams created by earlier versions and databases restored from other installs.
+    Returns the number of teams changed.
     """
     if not is_aws_marketplace():
         return 0
-    result = await db.organizations.update_many(
+    result = await db.teams.update_many(
         {"type": {"$ne": "enterprise"}}, {"$set": {"type": "enterprise"}}
     )
     if result.modified_count:
-        logger.info(f"AWS Marketplace mode: {result.modified_count} organization(s) set to enterprise")
+        logger.info(f"AWS Marketplace mode: {result.modified_count} team(s) set to enterprise")
     return result.modified_count

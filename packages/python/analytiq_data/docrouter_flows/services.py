@@ -47,23 +47,23 @@ def normalize_textract_feature_types(values: list[str] | None) -> list[str]:
     return out
 
 
-async def get_document(analytiq_client, org_id: str, doc_id: str) -> dict:
-    """Load a document and verify it belongs to `org_id`."""
+async def get_document(analytiq_client, team_id: str, doc_id: str) -> dict:
+    """Load a document and verify it belongs to `team_id`."""
 
     doc = await ad.common.doc.get_doc(analytiq_client, doc_id)
     if not doc:
         raise ValueError(f"Document not found: {doc_id}")
-    if doc.get("organization_id") != org_id:
-        raise ValueError("Document does not belong to organization")
+    if doc.get("team_id") != team_id:
+        raise ValueError("Document does not belong to team")
     doc["_id"] = str(doc["_id"])
     return doc
 
 
-async def run_ocr(analytiq_client, org_id: str, doc_id: str) -> dict:
+async def run_ocr(analytiq_client, team_id: str, doc_id: str) -> dict:
     """
     Ensure OCR exists for the document and return a small status payload.
 
-    Runs organization-configured OCR (Textract/Mistral/LLM/PyMuPDF) and persists
+    Runs team-configured OCR (Textract/Mistral/LLM/PyMuPDF) and persists
     OCR JSON + derived text using existing DocRouter helpers.
     """
 
@@ -71,7 +71,7 @@ async def run_ocr(analytiq_client, org_id: str, doc_id: str) -> dict:
     if existing is not None:
         return {"document_id": doc_id, "ocr": "exists"}
 
-    doc = await get_document(analytiq_client, org_id, doc_id)
+    doc = await get_document(analytiq_client, team_id, doc_id)
     pdf_file_name = doc.get("pdf_file_name")
     if not pdf_file_name:
         raise ValueError("Document missing pdf_file_name")
@@ -80,16 +80,16 @@ async def run_ocr(analytiq_client, org_id: str, doc_id: str) -> dict:
     if pdf_bytes is None:
         raise ValueError("PDF blob not found")
 
-    cfg = await ad.ocr.ocr_config.fetch_org_ocr_config(analytiq_client, org_id)
+    cfg = await ad.ocr.ocr_config.fetch_team_ocr_config(analytiq_client, team_id)
     payload = await ad.ocr.ocr_runners.run_document_ocr(
         analytiq_client,
         pdf_bytes,
-        org_id=org_id,
+        team_id=team_id,
         document_id=doc_id,
         cfg=cfg,
     )
 
-    metadata = ad.ocr.ocr_blob_metadata(cfg, org_id=org_id)
+    metadata = ad.ocr.ocr_blob_metadata(cfg, team_id=team_id)
     await ad.ocr.save_ocr_json(analytiq_client, doc_id, payload, metadata=metadata, encoding="json")
     await ad.ocr.save_ocr_text_from_json(
         analytiq_client,
@@ -97,7 +97,7 @@ async def run_ocr(analytiq_client, org_id: str, doc_id: str) -> dict:
         payload,
         metadata=metadata,
         force=True,
-        org_id=org_id,
+        team_id=team_id,
         ocr_type=cfg.mode if cfg.mode != "mistral_vertex" else "mistral",
     )
     await ad.common.doc.update_doc_state(analytiq_client, doc_id, ad.common.doc.DOCUMENT_STATE_OCR_COMPLETED)
@@ -106,7 +106,7 @@ async def run_ocr(analytiq_client, org_id: str, doc_id: str) -> dict:
 
 async def run_flow_ocr_on_pdf(
     analytiq_client,
-    org_id: str,
+    team_id: str,
     pdf_bytes: bytes,
     *,
     ocr_provider: str,
@@ -126,7 +126,7 @@ async def run_flow_ocr_on_pdf(
     if provider not in OCR_PROVIDER_CHOICES:
         raise ValueError(f"Unsupported ocr_provider: {ocr_provider!r}")
 
-    cfg = await ad.ocr.ocr_config.fetch_org_ocr_config(analytiq_client, org_id)
+    cfg = await ad.ocr.ocr_config.fetch_team_ocr_config(analytiq_client, team_id)
     cfg_updates: dict[str, Any] = {}
     if cfg.mode != provider:
         cfg_updates["mode"] = provider
@@ -142,7 +142,7 @@ async def run_flow_ocr_on_pdf(
     payload = await ad.ocr.ocr_runners.run_document_ocr(
         analytiq_client,
         pdf_bytes,
-        org_id=org_id,
+        team_id=team_id,
         document_id=exec_id,
         cfg=cfg,
         textract_priority=textract_priority,
@@ -193,7 +193,7 @@ def _build_flow_llm_messages(
 
 async def run_flow_llm_run(
     analytiq_client,
-    org_id: str,
+    team_id: str,
     *,
     prompt_id: str,
     item_json: dict[str, Any],
@@ -212,15 +212,15 @@ async def run_flow_llm_run(
     ocr_text = "\n".join(ocr_pages) if ocr_pages else None
     messages = _build_flow_llm_messages(instruction, item_json, ocr_text)
 
-    llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid, org_id)
+    llm_model = await ad.llm.get_llm_model(analytiq_client, prompt_revid, team_id)
     if not ad.llm.is_chat_model(llm_model) and not ad.llm.is_supported_model(llm_model):
-        llm_model = await ad.llm.default_model(org_id)
+        llm_model = await ad.llm.default_model(team_id)
     if ad.llm.get_llm_model_provider(llm_model) is None:
-        llm_model = await ad.llm.default_model(org_id)
+        llm_model = await ad.llm.default_model(team_id)
 
     num_pages = len(ocr_pages) if ocr_pages else 1
     llm_min_spus = ad.payments.spu_llm_min_for_page_count(num_pages)
-    await ad.payments.check_spu_limits(org_id, llm_min_spus)
+    await ad.payments.check_spu_limits(team_id, llm_min_spus)
 
     async def _complete(model: str):
         provider = ad.llm.get_llm_model_provider(model)
@@ -240,7 +240,7 @@ async def run_flow_llm_run(
         llm_provider, response_format, response = await _complete(llm_model)
     except Exception as e:
         # The vendor says the model is gone (retired, invalid identifier): retry once on the default model.
-        default = await ad.llm.default_model(org_id) if ad.llm.is_model_gone_error(e) else None
+        default = await ad.llm.default_model(team_id) if ad.llm.is_model_gone_error(e) else None
         if default is None or default == llm_model:
             raise
         logger.warning(f"flow prompt {prompt_revid}: model {llm_model} is no longer available ({e}); "
@@ -261,7 +261,7 @@ async def run_flow_llm_run(
     total_tokens = total_prompt_tokens + total_completion_tokens
     spus_to_charge = ad.payments.compute_spu_to_charge(total_cost, min_spu=llm_min_spus)
     await ad.payments.record_spu_usage(
-        org_id,
+        team_id,
         spus_to_charge,
         llm_provider=llm_provider,
         llm_model=llm_model,
@@ -297,19 +297,19 @@ async def run_flow_llm_run(
     return resp_dict
 
 
-async def set_tags(analytiq_client, org_id: str, doc_id: str, tags: list[str]) -> None:
-    """Replace the document tag list after validating tag ids belong to `org_id`."""
+async def set_tags(analytiq_client, team_id: str, doc_id: str, tags: list[str]) -> None:
+    """Replace the document tag list after validating tag ids belong to `team_id`."""
 
     db = ad.common.get_async_db(analytiq_client)
     if tags:
         existing = await db.tags.find(
-            {"_id": {"$in": [ObjectId(t) for t in tags]}, "organization_id": org_id}
+            {"_id": {"$in": [ObjectId(t) for t in tags]}, "team_id": team_id}
         ).to_list(length=None)
         if len(existing) != len(set(tags)):
-            raise ValueError("One or more tag ids are invalid for organization")
+            raise ValueError("One or more tag ids are invalid for team")
 
     await db.docs.update_one(
-        {"_id": ObjectId(doc_id), "organization_id": org_id},
+        {"_id": ObjectId(doc_id), "team_id": team_id},
         {"$set": {"tag_ids": list(tags), "updated_at": datetime.now(UTC)}},
     )
 

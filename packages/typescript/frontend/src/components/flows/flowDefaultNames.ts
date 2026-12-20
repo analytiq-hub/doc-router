@@ -1,6 +1,6 @@
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 
-/** Dynamic route `/orgs/.../flows/[flowId]` before persistence (no `POST /flows` yet). */
+/** Dynamic route `/teams/.../flows/[flowId]` before persistence (no `POST /flows` yet). */
 export const NEW_FLOW_URL_SEGMENT = 'new';
 
 /**
@@ -32,7 +32,7 @@ export function nextSequentialDisplayName(takenLower: ReadonlySet<string>, baseD
   return `${base} ${Date.now()}`;
 }
 
-export async function loadFlowNamesTakenLower(api: DocRouterOrgApi): Promise<Set<string>> {
+export async function loadFlowNamesTakenLower(api: DocRouterTeamApi): Promise<Set<string>> {
   const taken = new Set<string>();
   let offset = 0;
   const limit = 200;
@@ -45,7 +45,7 @@ export async function loadFlowNamesTakenLower(api: DocRouterOrgApi): Promise<Set
   return taken;
 }
 
-export async function loadCredentialNamesTakenLower(api: DocRouterOrgApi): Promise<Set<string>> {
+export async function loadCredentialNamesTakenLower(api: DocRouterTeamApi): Promise<Set<string>> {
   const taken = new Set<string>();
   let offset = 0;
   const limit = 200;

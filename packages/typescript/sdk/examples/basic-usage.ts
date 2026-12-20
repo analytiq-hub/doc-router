@@ -1,4 +1,4 @@
-import { DocRouter, DocRouterAccount, DocRouterOrg } from '../src';
+import { DocRouter, DocRouterAccount, DocRouterTeam } from '../src';
 
 // Example 1: Using DocRouterAccount for server-to-server operations
 async function accountExample() {
@@ -7,37 +7,37 @@ async function accountExample() {
     accountToken: 'your-account-token-here'
   });
 
-  // List all organizations
-  const orgs = await client.organizations.list();
-  console.log('Organizations:', orgs);
+  // List all teams
+  const teams = await client.teams.list();
+  console.log('Teams:', teams);
 
-  // Create a new organization
-  const newOrg = await client.organizations.create({
-    name: 'My New Organization',
-    type: 'team'
+  // Create a new team
+  const newTeam = await client.teams.create({
+    name: 'My New Team',
+    type: 'business'
   });
-  console.log('Created organization:', newOrg);
+  console.log('Created team:', newTeam);
 
-  // Create an organization token
-  const token = await client.tokens.createOrganizationToken({
+  // Create a team token
+  const token = await client.tokens.createTeamToken({
     name: 'My App Token',
     lifetime: 86400 // 24 hours
-  }, newOrg.id);
+  }, newTeam.id);
   console.log('Created token:', token);
 }
 
-// Example 2: Using DocRouterOrg for organization-scoped operations
-async function orgExample() {
-  const client = new DocRouterOrg({
+// Example 2: Using DocRouterTeam for team-scoped operations
+async function teamExample() {
+  const client = new DocRouterTeam({
     baseURL: 'https://api.docrouter.com',
-    orgToken: 'your-org-token-here',
-    organizationId: 'org-123'
+    teamToken: 'your-team-token-here',
+    teamId: 'team-123'
   });
 
   // Upload a document
   const fileBuffer = new ArrayBuffer(1024); // Your file content
   const result = await client.documents.upload({
-    organizationId: 'org-123',
+    teamId: 'team-123',
     documents: [
       {
         name: 'document.pdf',
@@ -54,7 +54,7 @@ async function orgExample() {
 
   // Run LLM on a document
   const llmResult = await client.llm.run({
-    organizationId: 'org-123',
+    teamId: 'team-123',
     documentId: result.documents[0].id,
     promptRevId: 'prompt-123',
     force: false
@@ -84,9 +84,9 @@ async function browserExample() {
     }
   });
 
-  // List organizations
-  const orgs = await client.organizations.list();
-  console.log('Organizations:', orgs);
+  // List teams
+  const teams = await client.teams.list();
+  console.log('Teams:', teams);
 }
 
 // Example 4: Error handling
@@ -101,7 +101,7 @@ async function errorHandlingExample() {
   });
 
   try {
-    await client.organizations.list();
+    await client.teams.list();
   } catch (error) {
     if (error.status === 401) {
       console.log('Unauthorized - token may be invalid');
@@ -124,15 +124,15 @@ async function tokenProviderExample() {
   });
 
   // The client will automatically use the token provider for each request
-  const orgs = await client.organizations.list();
-  console.log('Organizations:', orgs);
+  const teams = await client.teams.list();
+  console.log('Teams:', teams);
 }
 
 // Run examples
 if (require.main === module) {
   // Uncomment to run specific examples
   // accountExample().catch(console.error);
-  // orgExample().catch(console.error);
+  // teamExample().catch(console.error);
   // browserExample().catch(console.error);
   // errorHandlingExample().catch(console.error);
   // tokenProviderExample().catch(console.error);

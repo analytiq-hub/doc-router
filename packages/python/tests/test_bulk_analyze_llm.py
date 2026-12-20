@@ -4,7 +4,7 @@ from datetime import datetime, UTC
 
 import analytiq_data as ad
 from analytiq_data.llm.bulk_analyze import _needs_execution, bulk_analyze_executions
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 async def _seed_bulk_analyze_fixtures(test_db):
@@ -18,7 +18,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
 
     await test_db.prompts.insert_one({
         "_id": ObjectId(prompt_id),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "name": "Invoice Extract",
     })
 
@@ -27,7 +27,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
             "_id": rev_v1_id,
             "prompt_id": prompt_id,
             "prompt_version": 1,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "tag_ids": [tag_id],
             "name": "Invoice Extract",
             "content": "v1",
@@ -39,7 +39,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
             "_id": rev_v2_id,
             "prompt_id": prompt_id,
             "prompt_version": 2,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "tag_ids": [tag_id],
             "name": "Invoice Extract",
             "content": "v2",
@@ -53,7 +53,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
     await test_db.docs.insert_many([
         {
             "_id": doc_missing,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "missing.pdf",
             "tag_ids": [tag_id],
             "upload_date": now,
@@ -62,7 +62,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
         },
         {
             "_id": doc_outdated,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "outdated.pdf",
             "tag_ids": [tag_id],
             "upload_date": now,
@@ -71,7 +71,7 @@ async def _seed_bulk_analyze_fixtures(test_db):
         },
         {
             "_id": doc_current,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "user_file_name": "current.pdf",
             "tag_ids": [tag_id],
             "upload_date": now,
@@ -128,8 +128,8 @@ async def _seed_multi_prompt_fixtures(test_db):
     now = datetime.now(UTC)
 
     await test_db.prompts.insert_many([
-        {"_id": ObjectId(prompt_a_id), "organization_id": TEST_ORG_ID, "name": "Extract Header"},
-        {"_id": ObjectId(prompt_b_id), "organization_id": TEST_ORG_ID, "name": "Extract Line Items"},
+        {"_id": ObjectId(prompt_a_id), "team_id": TEST_TEAM_ID, "name": "Extract Header"},
+        {"_id": ObjectId(prompt_b_id), "team_id": TEST_TEAM_ID, "name": "Extract Line Items"},
     ])
 
     await test_db.prompt_revisions.insert_many([
@@ -137,7 +137,7 @@ async def _seed_multi_prompt_fixtures(test_db):
             "_id": rev_a_id,
             "prompt_id": prompt_a_id,
             "prompt_version": 1,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "tag_ids": [tag_id],
             "name": "Extract Header",
             "content": "header",
@@ -149,7 +149,7 @@ async def _seed_multi_prompt_fixtures(test_db):
             "_id": rev_b_id,
             "prompt_id": prompt_b_id,
             "prompt_version": 1,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "tag_ids": [tag_id],
             "name": "Extract Line Items",
             "content": "lines",
@@ -161,7 +161,7 @@ async def _seed_multi_prompt_fixtures(test_db):
 
     await test_db.docs.insert_one({
         "_id": doc_id,
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "user_file_name": "multi-prompt.pdf",
         "tag_ids": [tag_id],
         "upload_date": now,
@@ -186,7 +186,7 @@ async def test_bulk_analyze_executions_multiple_prompts(test_db, mock_auth, setu
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         fixtures["tag_id"],
         "outdated",
         tag_ids=[fixtures["tag_id"]],
@@ -219,7 +219,7 @@ async def test_bulk_analyze_executions_outdated(test_db, mock_auth, setup_test_m
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         fixtures["tag_id"],
         "outdated",
         tag_ids=[fixtures["tag_id"]],
@@ -241,7 +241,7 @@ async def test_bulk_analyze_executions_missing(test_db, mock_auth, setup_test_mo
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         fixtures["tag_id"],
         "missing",
         tag_ids=[fixtures["tag_id"]],
@@ -258,7 +258,7 @@ async def test_bulk_analyze_executions_all(test_db, mock_auth, setup_test_models
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         fixtures["tag_id"],
         "all",
         tag_ids=[fixtures["tag_id"]],
@@ -272,7 +272,7 @@ async def test_bulk_analyze_llm_api(test_db, mock_auth, setup_test_models):
     fixtures = await _seed_bulk_analyze_fixtures(test_db)
 
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/llm/bulk-analyze",
+        f"/v0/teams/{TEST_TEAM_ID}/llm/bulk-analyze",
         json={
             "tag_id": fixtures["tag_id"],
             "mode": "outdated",
@@ -313,7 +313,7 @@ async def test_bulk_analyze_executions_no_prompts_for_tag(test_db, mock_auth, se
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         empty_tag_id,
         "outdated",
     )
@@ -328,7 +328,7 @@ async def test_bulk_analyze_executions_no_matching_documents(test_db, mock_auth,
 
     result = await bulk_analyze_executions(
         analytiq_client,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         fixtures["tag_id"],
         "outdated",
         tag_ids=[fixtures["tag_id"]],
@@ -341,7 +341,7 @@ async def test_bulk_analyze_executions_no_matching_documents(test_db, mock_auth,
 def _post_bulk_analyze(tag_id: str, mode: str, tag_ids: list[str] | None = None):
     document_filters: dict = {"tag_ids": tag_ids or [tag_id]}
     return client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/llm/bulk-analyze",
+        f"/v0/teams/{TEST_TEAM_ID}/llm/bulk-analyze",
         json={
             "tag_id": tag_id,
             "mode": mode,

@@ -1,5 +1,5 @@
 """
-Benchmark upload and GET /v0/orgs/{org}/documents/{id}.
+Benchmark upload and GET /v0/teams/{team}/documents/{id}.
 
 Three tests, all using synthetic PDF-shaped blobs (and optionally a real PDF):
   1. JSON upload (base64 body)  + JSON GET (base64 response)
@@ -29,7 +29,7 @@ from typing import Any
 
 import pytest
 
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 _DEFAULT_REAL_PDF = Path(
     "/Users/andrei/Downloads/"
@@ -194,7 +194,7 @@ def _upload_json(i: int, blob: bytes, label: str) -> tuple[int, Any, float]:
     fname = f"bench-{label}.pdf" if _parallel_count() == 1 else f"bench-{label}-{i}.pdf"
     t0 = time.perf_counter()
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{"name": fname, "content": b64, "tag_ids": [], "metadata": {"benchmark": "json"}}]},
         headers=get_auth_headers(),
     )
@@ -205,7 +205,7 @@ def _upload_multipart(i: int, blob: bytes, label: str) -> tuple[int, Any, float]
     fname = f"bench-{label}.pdf" if _parallel_count() == 1 else f"bench-{label}-{i}.pdf"
     t0 = time.perf_counter()
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/multipart",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/multipart",
         files=[("file", (fname, blob, "application/pdf"))],
         data={"name": fname, "tag_ids": "[]", "metadata": '{"benchmark":"multipart"}'},
         headers={"Authorization": "Bearer test_token"},
@@ -221,7 +221,7 @@ def _get_json(idx_doc: tuple[int, str]) -> tuple[int, Any, float]:
     idx, doc_id = idx_doc
     t0 = time.perf_counter()
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}",
         params={"file_type": "pdf"},
         headers=get_auth_headers(),
     )
@@ -232,7 +232,7 @@ def _get_file(idx_doc: tuple[int, str]) -> tuple[int, Any, float]:
     idx, doc_id = idx_doc
     t0 = time.perf_counter()
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}/file",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}/file",
         params={"file_type": "pdf"},
         headers=get_auth_headers(),
     )
@@ -296,7 +296,7 @@ def test_get_document_pdf_roundtrip_real_file(mock_auth, test_db, capsys) -> Non
 
     t_up0 = time.perf_counter()
     up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/multipart",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/multipart",
         files=[("file", (pdf_path.name, raw, "application/pdf"))],
         data={"name": pdf_path.name, "tag_ids": "[]", "metadata": "{}"},
         headers={"Authorization": "Bearer test_token"},
@@ -307,7 +307,7 @@ def test_get_document_pdf_roundtrip_real_file(mock_auth, test_db, capsys) -> Non
 
     t_get0 = time.perf_counter()
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/documents/{doc_id}/file",
+        f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}/file",
         params={"file_type": "pdf"},
         headers=get_auth_headers(),
     )

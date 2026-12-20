@@ -38,9 +38,9 @@ On the instance:
 | `docrouter-disk-grow` | After the root volume was enlarged (EC2 console, Volumes, Modify volume): grows the partition (`growpart`) and filesystem (`resize2fs` / `xfs_growfs`) online; does nothing if there is no free space. No AWS calls |
 
 The overlay sets `DEPLOYMENT_MODE=aws-marketplace` (a fixed value, not from `.env`): every
-organization is Enterprise, SPU usage is not limited by credits (it is still recorded), there are
+team is Enterprise, SPU usage is not limited by credits (it is still recorded), there are
 no plans or credit purchases, and the Billing page says usage is billed through AWS Marketplace.
-Startup converts any other organization type to Enterprise (for example after restoring a backup
+Startup converts any other team type to Enterprise (for example after restoring a backup
 from another install).
 
 **AWS services (Textract OCR, Bedrock, Amazon SES):** attach an IAM role to the instance and, in

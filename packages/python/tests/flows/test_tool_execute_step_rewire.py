@@ -116,7 +116,7 @@ async def test_tool_test_execute_step_records_tool_node_run_data() -> None:
         arguments={"q": "hello"},
     )
     ctx = ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="ex1",
         flow_id="flow1",
         flow_revid="rev1",

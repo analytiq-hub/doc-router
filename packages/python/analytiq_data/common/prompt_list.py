@@ -27,9 +27,9 @@ _TAG_ID_FIELDS = {"tag_ids"}
 _REF_NAME_FIELDS = {"schema_id": "schemas"}
 
 
-async def list_prompts_for_org(
+async def list_prompts_for_team(
     db: Any,
-    organization_id: str,
+    team_id: str,
     *,
     skip: int,
     limit: int,
@@ -40,26 +40,26 @@ async def list_prompts_for_org(
     pre_grid_stages: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """
-    Returns (prompt_revision_docs_with_prompt_revid_str, total_count) for one org page.
+    Returns (prompt_revision_docs_with_prompt_revid_str, total_count) for one team page.
     Each doc includes ``name`` from ``prompts`` (via aggregation).
     """
-    prompts_query: dict[str, Any] = {"organization_id": organization_id}
+    prompts_query: dict[str, Any] = {"team_id": team_id}
     if name_search:
         prompts_query["name"] = {"$regex": name_search, "$options": "i"}
 
-    org_prompts = await db.prompts.find(prompts_query, {"_id": 1, "name": 1}).to_list(None)
-    if not org_prompts:
+    team_prompts = await db.prompts.find(prompts_query, {"_id": 1, "name": 1}).to_list(None)
+    if not team_prompts:
         return [], 0
 
-    prompt_id_to_name = {str(p["_id"]): p.get("name") or "" for p in org_prompts}
+    prompt_id_to_name = {str(p["_id"]): p.get("name") or "" for p in team_prompts}
 
     pipeline: list[dict[str, Any]] = [
         {
             "$match": {
-                # Org scope comes from ``prompts`` above; do not require
-                # ``organization_id`` on revisions (migration removed it from
+                # Team scope comes from ``prompts`` above; do not require
+                # ``team_id`` on revisions (migration removed it from
                 # many legacy rows, and newer versions may omit it inconsistently).
-                "prompt_id": {"$in": [str(p["_id"]) for p in org_prompts]},
+                "prompt_id": {"$in": [str(p["_id"]) for p in team_prompts]},
             }
         },
         {"$sort": {"prompt_version": -1, "_id": -1}},
@@ -71,7 +71,7 @@ async def list_prompts_for_org(
                 "let": {"pidStr": "$prompt_id"},
                 "pipeline": [
                     {"$match": {"$expr": {"$eq": [{"$toString": "$_id"}, "$$pidStr"]}}},
-                    {"$match": {"organization_id": organization_id}},
+                    {"$match": {"team_id": team_id}},
                     {"$project": {"name": 1}},
                 ],
                 "as": "_pn",
@@ -90,7 +90,7 @@ async def list_prompts_for_org(
 
     grid_match = await build_filter_match(
         filter_model, _FIELD_MAP,
-        db=db, organization_id=organization_id,
+        db=db, team_id=team_id,
         datetime_fields=_DATETIME_FIELDS,
         tag_id_fields=_TAG_ID_FIELDS,
         ref_name_fields=_REF_NAME_FIELDS,

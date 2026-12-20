@@ -14,7 +14,7 @@ async def process_llm_msg(analytiq_client, msg, force: bool = False):
     attempts = msg.get("attempts", 0)
 
     document_id = msg["msg"]["document_id"]
-    org_id = None
+    team_id = None
     
     try:
         doc = await ad.common.doc.get_doc(analytiq_client, document_id)
@@ -23,7 +23,7 @@ async def process_llm_msg(analytiq_client, msg, force: bool = False):
             await ad.queue.delete_msg(analytiq_client, "llm", msg_id)
             return
 
-        org_id = doc.get("organization_id")
+        team_id = doc.get("team_id")
 
         # Update state to LLM processing
         await ad.common.doc.update_doc_state(
@@ -52,18 +52,18 @@ async def process_llm_msg(analytiq_client, msg, force: bool = False):
                     ad.common.doc.DOCUMENT_STATE_LLM_FAILED,
                 )
                 try:
-                    if org_id:
+                    if team_id:
                         err_payload = {"stage": "llm", "message": err_msg}
                         await ad.webhooks.enqueue_event(
                             analytiq_client,
-                            organization_id=org_id,
+                            team_id=team_id,
                             event_type="llm.error",
                             document_id=document_id,
                             error=err_payload,
                         )
                         await ad.docrouter_flows.send_docrouter_error_event(
                             analytiq_client,
-                            organization_id=org_id,
+                            team_id=team_id,
                             event_type="llm.error",
                             document_id=document_id,
                             error=err_payload,
@@ -115,20 +115,20 @@ async def process_llm_msg(analytiq_client, msg, force: bool = False):
                 ad.common.doc.DOCUMENT_STATE_LLM_FAILED,
             )
 
-            # Optional per-org webhook: error
+            # Optional per-team webhook: error
             try:
-                if org_id:
+                if team_id:
                     err_payload = {"stage": "llm", "message": error_summary}
                     await ad.webhooks.enqueue_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="llm.error",
                         document_id=document_id,
                         error=err_payload,
                     )
                     await ad.docrouter_flows.send_docrouter_error_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="llm.error",
                         document_id=document_id,
                         error=err_payload,
@@ -178,20 +178,20 @@ async def process_llm_msg(analytiq_client, msg, force: bool = False):
             ad.common.doc.DOCUMENT_STATE_LLM_FAILED,
         )
 
-        # Optional per-org webhook: error
+        # Optional per-team webhook: error
         try:
-            if org_id:
+            if team_id:
                 err_payload = {"stage": "llm", "message": str(e)}
                 await ad.webhooks.enqueue_event(
                     analytiq_client,
-                    organization_id=org_id,
+                    team_id=team_id,
                     event_type="llm.error",
                     document_id=document_id,
                     error=err_payload,
                 )
                 await ad.docrouter_flows.send_docrouter_error_event(
                     analytiq_client,
-                    organization_id=org_id,
+                    team_id=team_id,
                     event_type="llm.error",
                     document_id=document_id,
                     error=err_payload,

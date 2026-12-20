@@ -40,7 +40,7 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
     msg_id_str = str(msg_id)
     attempts = msg.get("attempts", 0)
     document_id = None
-    org_id = None
+    team_id = None
 
     try:
         document_id = msg["msg"]["document_id"]
@@ -51,8 +51,8 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             logger.error(f"Document {document_id} not found. Skipping OCR.")
             await ad.queue.delete_msg(analytiq_client, "ocr", msg_id_str)
             return
-        org_id = doc.get("organization_id")
-        logger.info(f"Processing OCR msg: document_id={document_id}, org_id={org_id}, force={force}, ocr_only={ocr_only}")
+        team_id = doc.get("team_id")
+        logger.info(f"Processing OCR msg: document_id={document_id}, team_id={team_id}, force={force}, ocr_only={ocr_only}")
 
         # Check if OCR is supported for this file
         if not ad.common.doc.ocr_supported(doc.get("user_file_name", "")):
@@ -69,11 +69,11 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             await ad.queue.delete_msg(analytiq_client, "ocr", msg_id_str)
             return
 
-        if not force and not ocr_only and org_id:
+        if not force and not ocr_only and team_id:
             upload_tags = [str(t) for t in (doc.get("tag_ids") or [])]
             if not await ad.ocr.document_needs_upload_ocr(
                 analytiq_client,
-                org_id,
+                team_id,
                 upload_tags,
                 doc.get("user_file_name", ""),
             ):
@@ -99,18 +99,18 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             if not doc or "mongo_file_name" not in doc:
                 logger.error(f"Document metadata for {document_id} not found or missing mongo_file_name. Skipping OCR.")
                 await ad.common.doc.update_doc_state(analytiq_client, document_id, ad.common.doc.DOCUMENT_STATE_OCR_FAILED)
-                if org_id:
+                if team_id:
                     err_payload = {"stage": "ocr", "message": "missing mongo_file_name"}
                     await ad.webhooks.enqueue_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
                     )
                     await ad.docrouter_flows.send_docrouter_error_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
@@ -130,18 +130,18 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             if pdf_file_name is None:
                 logger.error(f"Document metadata for {document_id} not found or missing pdf_file_name. Skipping OCR.")
                 await ad.common.doc.update_doc_state(analytiq_client, document_id, ad.common.doc.DOCUMENT_STATE_OCR_FAILED)
-                if org_id:
+                if team_id:
                     err_payload = {"stage": "ocr", "message": "missing pdf_file_name"}
                     await ad.webhooks.enqueue_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
                     )
                     await ad.docrouter_flows.send_docrouter_error_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
@@ -159,18 +159,18 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             if file is None:
                 logger.error(f"File for {document_id} not found. Skipping OCR.")
                 await ad.common.doc.update_doc_state(analytiq_client, document_id, ad.common.doc.DOCUMENT_STATE_OCR_FAILED)
-                if org_id:
+                if team_id:
                     err_payload = {"stage": "ocr", "message": "file not found"}
                     await ad.webhooks.enqueue_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
                     )
                     await ad.docrouter_flows.send_docrouter_error_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
@@ -184,12 +184,12 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                     )
                 return
 
-            # Run OCR (mode from org settings: textract, mistral, llm, or pymupdf)
-            ocr_cfg = await ad.ocr.fetch_org_ocr_config(analytiq_client, org_id)
+            # Run OCR (mode from team settings: textract, mistral, llm, or pymupdf)
+            ocr_cfg = await ad.ocr.fetch_team_ocr_config(analytiq_client, team_id)
             ocr_json = await ad.ocr.run_document_ocr(
                 analytiq_client,
                 file["blob"],
-                org_id=org_id,
+                team_id=team_id,
                 document_id=document_id,
                 cfg=ocr_cfg,
             )
@@ -203,14 +203,14 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             )
             logger.info(f"OCR list for {document_id} has been saved.")
 
-        ocr_cfg = await ad.ocr.fetch_org_ocr_config(analytiq_client, org_id)
+        ocr_cfg = await ad.ocr.fetch_team_ocr_config(analytiq_client, team_id)
         # Extract plain text blobs (Textract or pages-markdown)
         await ad.ocr.save_ocr_text_from_json(
             analytiq_client,
             document_id,
             ocr_json,
             force=force,
-            org_id=org_id,
+            team_id=team_id,
             ocr_type=ocr_cfg.mode,
             ocr_cfg=ocr_cfg,
         )
@@ -233,13 +233,13 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
     except Exception as e:
         if isinstance(e, SPUCreditException):
             logger.warning(
-                f"OCR skipped: insufficient SPU credits document_id={document_id} org_id={org_id} "
+                f"OCR skipped: insufficient SPU credits document_id={document_id} team_id={team_id} "
                 f"required={getattr(e, 'required_spus', None)} available={getattr(e, 'available_spus', None)}"
             )
             if document_id:
                 await ad.common.doc.update_doc_state(analytiq_client, document_id, ad.common.doc.DOCUMENT_STATE_OCR_FAILED)
             try:
-                if org_id and document_id:
+                if team_id and document_id:
                     err_payload = {
                         "stage": "ocr",
                         "message": "insufficient_spu_credits",
@@ -248,14 +248,14 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                     }
                     await ad.webhooks.enqueue_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
                     )
                     await ad.docrouter_flows.send_docrouter_error_event(
                         analytiq_client,
-                        organization_id=org_id,
+                        team_id=team_id,
                         event_type="document.error",
                         document_id=document_id,
                         error=err_payload,
@@ -267,26 +267,26 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
 
         aws_problem = ad.aws.classify_aws_error(e)
         hint = f" ({aws_problem})" if aws_problem else ""
-        logger.error(f"Error processing OCR msg: document_id={document_id}, org_id={org_id}, error={e}{hint}")
+        logger.error(f"Error processing OCR msg: document_id={document_id}, team_id={team_id}, error={e}{hint}")
         
         # Update state to OCR failed
         if document_id:
             await ad.common.doc.update_doc_state(analytiq_client, document_id, ad.common.doc.DOCUMENT_STATE_OCR_FAILED)
         try:
-            if org_id and document_id:
+            if team_id and document_id:
                 err_payload = {"stage": "ocr", "message": str(e)}
                 if aws_problem:
                     err_payload["hint"] = str(aws_problem)
                 await ad.webhooks.enqueue_event(
                     analytiq_client,
-                    organization_id=org_id,
+                    team_id=team_id,
                     event_type="document.error",
                     document_id=document_id,
                     error=err_payload,
                 )
                 await ad.docrouter_flows.send_docrouter_error_event(
                     analytiq_client,
-                    organization_id=org_id,
+                    team_id=team_id,
                     event_type="document.error",
                     document_id=document_id,
                     error=err_payload,
@@ -310,5 +310,5 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                 str(e),
             )
             logger.info(
-                f"Leaving OCR message {msg_id_str} in processing for retry after handler error (document_id={document_id}, org_id={org_id}, attempt {attempts} of {MAX_QUEUE_ATTEMPTS})"
+                f"Leaving OCR message {msg_id_str} in processing for retry after handler error (document_id={document_id}, team_id={team_id}, attempt {attempts} of {MAX_QUEUE_ATTEMPTS})"
             )

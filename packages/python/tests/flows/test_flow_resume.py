@@ -11,7 +11,7 @@ from bson import ObjectId
 import analytiq_data as ad
 from analytiq_data.flows import recovery as recovery_mod
 
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 _EXECUTE_COUNTS: dict[str, int] = {}
@@ -99,7 +99,7 @@ def _counting(nid: str, name: str) -> dict[str, Any]:
 
 def _ctx(**kwargs: Any) -> ad.flows.ExecutionContext:
     base = dict(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -136,7 +136,7 @@ async def _insert_stale_running_execution(
             "_id": exec_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": stale_hb,
@@ -225,7 +225,7 @@ async def test_enqueue_resume_execution(test_db) -> None:
             "_id": source_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "interrupted",
             "started_at": datetime.now(UTC),
@@ -262,7 +262,7 @@ async def test_enqueue_resume_rejects_already_resumed(test_db) -> None:
             "_id": source_oid,
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "interrupted",
             "started_at": datetime.now(UTC),
@@ -430,7 +430,7 @@ async def test_resume_execution_http(mock_auth, test_db) -> None:
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "interrupted",
             "started_at": datetime.now(UTC),
@@ -443,7 +443,7 @@ async def test_resume_execution_http(mock_auth, test_db) -> None:
     )
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/resume",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/resume",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text
@@ -467,7 +467,7 @@ async def test_resume_execution_http_rejects_running_source(mock_auth, test_db) 
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "running",
             "started_at": datetime.now(UTC),
@@ -480,7 +480,7 @@ async def test_resume_execution_http_rejects_running_source(mock_auth, test_db) 
     )
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/resume",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/resume",
         headers=get_auth_headers(),
     )
     assert r.status_code == 409, r.text
@@ -498,7 +498,7 @@ async def test_resume_execution_http_rejects_empty_checkpoints(mock_auth, test_d
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "interrupted",
             "started_at": datetime.now(UTC),
@@ -511,7 +511,7 @@ async def test_resume_execution_http_rejects_empty_checkpoints(mock_auth, test_d
     )
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/resume",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/resume",
         headers=get_auth_headers(),
     )
     assert r.status_code == 409, r.text
@@ -530,7 +530,7 @@ async def test_resume_execution_http_rejects_already_resumed(mock_auth, test_db)
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "interrupted",
             "started_at": datetime.now(UTC),
@@ -544,7 +544,7 @@ async def test_resume_execution_http_rejects_already_resumed(mock_auth, test_db)
     )
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/resume",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/resume",
         headers=get_auth_headers(),
     )
     assert r.status_code == 409, r.text
@@ -553,14 +553,14 @@ async def test_resume_execution_http_rejects_already_resumed(mock_auth, test_db)
 
 async def _create_flow_for_resume_http() -> tuple[str, str]:
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "resume http test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "resume http test",

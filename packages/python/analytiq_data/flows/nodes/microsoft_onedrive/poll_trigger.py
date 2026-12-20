@@ -19,7 +19,7 @@ from analytiq_data.flows.integrations.microsoft import (
     simplify_drive_item,
 )
 
-from .api import resolve_oauth_access_token_for_org
+from .api import resolve_oauth_access_token_for_team
 
 LAST_TIME_CHECKED_KEY = "last_time_checked"
 LAST_LINK_KEY = "last_link"
@@ -82,7 +82,7 @@ async def poll_microsoft_onedrive_trigger(
     start = str(context.get_static(LAST_TIME_CHECKED_KEY) or now)
     last_link = str(context.get_static(LAST_LINK_KEY) or GRAPH_DRIVE_DELTA_LATEST)
 
-    token = await resolve_oauth_access_token_for_org(context.organization_id, node)
+    token = await resolve_oauth_access_token_for_team(context.team_id, node)
     trace_id = context.node_id
 
     try:

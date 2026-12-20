@@ -127,7 +127,7 @@ def is_retryable_vector_index_error(exception: Exception) -> bool:
 async def set_kb_status_to_error(
     analytiq_client,
     kb_id: str,
-    organization_id: str,
+    team_id: str,
     error_message: str
 ) -> None:
     """
@@ -136,14 +136,14 @@ async def set_kb_status_to_error(
     Args:
         analytiq_client: The analytiq client
         kb_id: Knowledge base ID
-        organization_id: Organization ID
+        team_id: Team ID
         error_message: Error message to store
     """
     db = analytiq_client.mongodb_async[analytiq_client.env]
     
     try:
         await db.knowledge_bases.update_one(
-            {"_id": ObjectId(kb_id), "organization_id": organization_id},
+            {"_id": ObjectId(kb_id), "team_id": team_id},
             {
                 "$set": {
                     "status": "error",

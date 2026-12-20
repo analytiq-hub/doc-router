@@ -5,7 +5,7 @@ import { useDropzone } from 'react-dropzone'
 import { CloudUpload, Loader2, Plus, Trash2 } from 'lucide-react'
 import type { Tag } from '@docrouter/sdk'
 
-import { useInvalidateOrgLists, useOrgAllTags } from '@/api/orgQueries'
+import { useInvalidateTeamLists, useTeamAllTags } from '@/api/teamQueries'
 import { CaseAssignmentFields } from './CaseAssignmentFields'
 import { TagBadge } from '@/components/TagBadge'
 import { TagCheckboxList } from '@/components/TagCheckboxList'
@@ -13,17 +13,17 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { CAP_DOCUMENTS_WRITE } from '@/utils/orgCapabilities'
-import { DocRouterOrgApi } from '@/utils/api'
+import { CAP_DOCUMENTS_WRITE } from '@/utils/teamCapabilities'
+import { DocRouterTeamApi } from '@/utils/api'
 import { randomUUID } from '@/utils/uuid'
 import { toast } from 'sonner'
 import { toastActionError } from '@/utils/toastActionError'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
 import { useRouter } from '@/utils/appRouter'
 import { docsListPath } from '@/utils/documentsRoutes'
 
 interface DocumentUploadProps {
-  organizationId: string
+  teamId: string
   defaultCaseId?: string
 }
 
@@ -32,15 +32,15 @@ interface PendingUploadFile {
   file: File
 }
 
-const DocumentUpload: React.FC<DocumentUploadProps> = ({ organizationId, defaultCaseId }) => {
+const DocumentUpload: React.FC<DocumentUploadProps> = ({ teamId, defaultCaseId }) => {
   const router = useRouter()
-  const invalidate = useInvalidateOrgLists(organizationId)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
-  const { hasCapability: canUpload, loading: capabilitiesLoading } = useOrgCapability(
-    organizationId,
+  const invalidate = useInvalidateTeamLists(teamId)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
+  const { hasCapability: canUpload, loading: capabilitiesLoading } = useTeamCapability(
+    teamId,
     CAP_DOCUMENTS_WRITE,
   )
-  const { data: availableTags = [] } = useOrgAllTags(organizationId, canUpload || capabilitiesLoading)
+  const { data: availableTags = [] } = useTeamAllTags(teamId, canUpload || capabilitiesLoading)
 
   const [files, setFiles] = useState<PendingUploadFile[]>([])
   const [uploading, setUploading] = useState(false)
@@ -100,7 +100,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({ organizationId, default
     try {
       await Promise.all(
         files.map(({ file }) =>
-          docRouterOrgApi.uploadDocumentMultipart({
+          docRouterTeamApi.uploadDocumentMultipart({
             name: file.name,
             file,
             tag_ids: selectedTags,
@@ -112,7 +112,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({ organizationId, default
 
       invalidate.documents()
       const assignedCaseId = caseId.trim() || defaultCaseId
-      router.push(docsListPath(organizationId, assignedCaseId))
+      router.push(docsListPath(teamId, assignedCaseId))
     } catch (error) {
       console.error('Error uploading files:', error)
       toastActionError('Upload failed', error)
@@ -180,7 +180,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({ organizationId, default
   if (!capabilitiesLoading && !canUpload) {
     return (
       <div className="mx-auto max-w-3xl p-4 text-muted-foreground">
-        You do not have permission to upload documents. Contact an organization admin if you need upload access.
+        You do not have permission to upload documents. Contact a team admin if you need upload access.
       </div>
     )
   }
@@ -276,7 +276,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({ organizationId, default
 
             <div className="space-y-6">
               <CaseAssignmentFields
-                organizationId={organizationId}
+                teamId={teamId}
                 caseId={caseId}
                 onCaseIdChange={setCaseId}
               />

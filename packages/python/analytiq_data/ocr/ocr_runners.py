@@ -1,7 +1,7 @@
 """
-Run OCR for a document PDF blob using organization OCR settings.
+Run OCR for a document PDF blob using team OCR settings.
 
-``OrgOcrConfig.mode`` selects Textract, native Mistral OCR, LLM OCR, or PyMuPDF.
+``TeamOcrConfig.mode`` selects Textract, native Mistral OCR, LLM OCR, or PyMuPDF.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import analytiq_data as ad
 
 from analytiq_data.aws import textract as textract_mod
 from analytiq_data.ocr.ocr_config import (
-    OrgOcrConfig,
+    TeamOcrConfig,
     max_reserved_spu_for_ocr_config,
     mistral_ocr_usd_cost,
     ocr_spu_charge,
@@ -58,9 +58,9 @@ async def run_document_ocr(
     analytiq_client,
     pdf_bytes: bytes,
     *,
-    org_id: str,
+    team_id: str,
     document_id: str,
-    cfg: OrgOcrConfig,
+    cfg: TeamOcrConfig,
     textract_priority: textract_mod.TextractPriority = "high",
 ) -> dict[str, Any]:
     """
@@ -75,7 +75,7 @@ async def run_document_ocr(
         max_reserved_spu_for_ocr_config, cfg, pdf_bytes=pdf_bytes
     )
     if reserved > 0:
-        await ad.payments.check_spu_limits(org_id, reserved)
+        await ad.payments.check_spu_limits(team_id, reserved)
 
     if cfg.mode == "textract":
         try:
@@ -84,12 +84,12 @@ async def run_document_ocr(
                 pdf_bytes,
                 feature_types=list(cfg.textract.feature_types),
                 document_id=document_id,
-                org_id=org_id,
+                team_id=team_id,
                 priority=textract_priority,
             )
         except Exception as e:
             logger.error(
-                f"OCR engine textract failed for org_id={org_id} document_id={document_id}: {e}"
+                f"OCR engine textract failed for team_id={team_id} document_id={document_id}: {e}"
             )
             raise
         if not isinstance(tr, dict) or not tr:
@@ -102,7 +102,7 @@ async def run_document_ocr(
         )
         if spus > 0:
             await ad.payments.record_spu_usage(
-                org_id=org_id,
+                team_id=team_id,
                 spus=spus,
                 llm_provider="ocr",
                 llm_model="ocr",
@@ -110,7 +110,7 @@ async def run_document_ocr(
                 actual_cost=usd,
             )
         logger.info(
-            f"OCR textract finished org_id={org_id} document_id={document_id} "
+            f"OCR textract finished team_id={team_id} document_id={document_id} "
             f"pages={n_pages} features={len(cfg.textract.feature_types)} "
             f"usd={usd:.6f} spus={spus}"
         )
@@ -125,7 +125,7 @@ async def run_document_ocr(
             payload = await mistral_ocr_pdf(pdf_bytes, api_key=api_key)
         except Exception as e:
             logger.error(
-                f"OCR engine mistral failed for org_id={org_id} document_id={document_id}: {e}"
+                f"OCR engine mistral failed for team_id={team_id} document_id={document_id}: {e}"
             )
             raise
         n_pages = _mistral_page_count(payload)
@@ -133,7 +133,7 @@ async def run_document_ocr(
         spus = ocr_spu_charge(n_pages, usd)
         if spus > 0:
             await ad.payments.record_spu_usage(
-                org_id=org_id,
+                team_id=team_id,
                 spus=spus,
                 llm_provider="ocr",
                 llm_model="mistral-ocr",
@@ -141,7 +141,7 @@ async def run_document_ocr(
                 actual_cost=usd,
             )
         logger.info(
-            f"OCR mistral finished org_id={org_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
+            f"OCR mistral finished team_id={team_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
         )
         return payload
 
@@ -154,7 +154,7 @@ async def run_document_ocr(
             payload = await mistral_vertex_ocr_pdf(pdf_bytes, service_account_json=service_account_json)
         except Exception as e:
             logger.error(
-                f"OCR engine mistral_vertex failed for org_id={org_id} document_id={document_id}: {e}"
+                f"OCR engine mistral_vertex failed for team_id={team_id} document_id={document_id}: {e}"
             )
             raise
         n_pages = _mistral_page_count(payload)
@@ -162,7 +162,7 @@ async def run_document_ocr(
         spus = ocr_spu_charge(n_pages, usd)
         if spus > 0:
             await ad.payments.record_spu_usage(
-                org_id=org_id,
+                team_id=team_id,
                 spus=spus,
                 llm_provider="ocr",
                 llm_model="mistral-vertex-ocr",
@@ -170,7 +170,7 @@ async def run_document_ocr(
                 actual_cost=usd,
             )
         logger.info(
-            f"OCR mistral_vertex finished org_id={org_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
+            f"OCR mistral_vertex finished team_id={team_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
         )
         return payload
 
@@ -186,7 +186,7 @@ async def run_document_ocr(
             )
         except Exception as e:
             logger.error(
-                f"OCR engine llm failed for org_id={org_id} document_id={document_id}: {e}"
+                f"OCR engine llm failed for team_id={team_id} document_id={document_id}: {e}"
             )
             raise
         n_pages = _llm_page_count(payload, pdf_bytes)
@@ -194,7 +194,7 @@ async def run_document_ocr(
         spus = ocr_spu_charge(n_pages, usd)
         if spus > 0:
             await ad.payments.record_spu_usage(
-                org_id=org_id,
+                team_id=team_id,
                 spus=spus,
                 llm_provider="ocr",
                 llm_model=cfg.llm.model or "llm-ocr",
@@ -202,7 +202,7 @@ async def run_document_ocr(
                 actual_cost=usd,
             )
         logger.info(
-            f"OCR llm finished org_id={org_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
+            f"OCR llm finished team_id={team_id} document_id={document_id} pages={n_pages} usd={usd:.6f} spus={spus}"
         )
         return payload
 
@@ -213,12 +213,12 @@ async def run_document_ocr(
             payload = await asyncio.to_thread(extract_pymupdf_pdf, pdf_bytes)
         except Exception as e:
             logger.error(
-                f"OCR engine pymupdf failed for org_id={org_id} document_id={document_id}: {e}"
+                f"OCR engine pymupdf failed for team_id={team_id} document_id={document_id}: {e}"
             )
             raise
         n_pages = _mistral_page_count(payload)
         logger.info(
-            f"OCR pymupdf finished org_id={org_id} document_id={document_id} pages={n_pages} spus=0"
+            f"OCR pymupdf finished team_id={team_id} document_id={document_id} pages={n_pages} spus=0"
         )
         return payload
 

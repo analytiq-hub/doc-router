@@ -29,24 +29,24 @@ def _doc_sort_key(d: dict) -> tuple:
 
 async def list_case_member_docs(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
 ) -> list[dict]:
     """All member documents sorted by upload date ascending (oldest first)."""
     db = analytiq_client.mongodb_async[analytiq_client.env]
     cursor = db.docs.find(
-        {"organization_id": organization_id, "case_id": case_id},
+        {"team_id": team_id, "case_id": case_id},
     ).sort([("upload_date", 1), ("_id", 1)])
     return await cursor.to_list(length=None)
 
 
 async def list_case_documents_for_llm(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
 ) -> list[dict]:
     """Member documents for a case LLM run (max ``CASE_LLM_MAX_DOCUMENTS``)."""
-    docs = await list_case_member_docs(analytiq_client, organization_id, case_id)
+    docs = await list_case_member_docs(analytiq_client, team_id, case_id)
     if len(docs) > CASE_LLM_MAX_DOCUMENTS:
         raise ValueError(
             f"Case has more than {CASE_LLM_MAX_DOCUMENTS} documents; "
@@ -55,12 +55,12 @@ async def list_case_documents_for_llm(
     return docs
 
 
-async def resolve_latest_prompt_revid(analytiq_client, organization_id: str, prompt_id: str) -> dict:
+async def resolve_latest_prompt_revid(analytiq_client, team_id: str, prompt_id: str) -> dict:
     if not ad.common.is_valid_object_id(prompt_id):
         raise LookupError("prompt_not_found")
     db = analytiq_client.mongodb_async[analytiq_client.env]
     prompt = await db.prompts.find_one(
-        {"_id": ObjectId(prompt_id), "organization_id": organization_id},
+        {"_id": ObjectId(prompt_id), "team_id": team_id},
     )
     if not prompt:
         raise LookupError("prompt_not_found")
@@ -83,24 +83,24 @@ def _prompt_shares_case_tag(case: dict, prompt_revision: dict) -> bool:
 
 async def enqueue_case_llm_run(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str,
 ) -> str:
     """Validate and enqueue a case LLM job. Returns queue message id."""
-    case = await ad.common.get_case(analytiq_client, organization_id, case_id)
+    case = await ad.common.get_case(analytiq_client, team_id, case_id)
     if not case:
         raise LookupError("case_not_found")
     if case.get("deleting_at"):
         raise LookupError("case_deleting")
 
-    rev = await resolve_latest_prompt_revid(analytiq_client, organization_id, prompt_id)
+    rev = await resolve_latest_prompt_revid(analytiq_client, team_id, prompt_id)
     case_tags = case.get("tag_ids") or []
     if not case_tags:
         raise LookupError("case_has_no_tags")
     if not _prompt_shares_case_tag(case, rev):
         raise LookupError("prompt_tag_mismatch")
-    docs = await list_case_documents_for_llm(analytiq_client, organization_id, case_id)
+    docs = await list_case_documents_for_llm(analytiq_client, team_id, case_id)
     if not docs:
         raise ValueError("Case has no documents")
 
@@ -108,7 +108,7 @@ async def enqueue_case_llm_run(
         analytiq_client,
         "case_llm",
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "case_id": case_id,
             "prompt_id": prompt_id,
         },
@@ -118,15 +118,15 @@ async def enqueue_case_llm_run(
 
 async def run_case_llm_from_queue(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str,
 ) -> None:
     """Worker entry: run latest prompt revision over case documents."""
-    rev = await resolve_latest_prompt_revid(analytiq_client, organization_id, prompt_id)
+    rev = await resolve_latest_prompt_revid(analytiq_client, team_id, prompt_id)
     prompt_revid = str(rev["_id"])
 
-    docs = await list_case_documents_for_llm(analytiq_client, organization_id, case_id)
+    docs = await list_case_documents_for_llm(analytiq_client, team_id, case_id)
     if not docs:
         raise ValueError(f"Case {case_id} has no documents for LLM run")
 
@@ -147,7 +147,7 @@ async def run_case_llm_from_queue(
         force=True,
         ordered_documents=docs,
         case_persist={
-            "organization_id": organization_id,
+            "team_id": team_id,
             "case_id": case_id,
             "prompt_id": prompt_id,
             "document_ids": document_ids,
@@ -158,7 +158,7 @@ async def run_case_llm_from_queue(
 async def save_case_llm_run(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str,
     prompt_revid: str,
@@ -172,7 +172,7 @@ async def save_case_llm_run(
     coll = _case_llm_runs_coll(analytiq_client)
     now = datetime.now(UTC)
     element: dict[str, Any] = {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "case_id": case_id,
         "prompt_id": prompt_id,
         "prompt_revid": prompt_revid,
@@ -191,7 +191,7 @@ async def save_case_llm_run(
     result = await coll.insert_one(element)
     run_id = str(result.inserted_id)
     logger.info(
-        f"Saved case LLM run {run_id} org={organization_id} case={case_id} "
+        f"Saved case LLM run {run_id} team={team_id} case={case_id} "
         f"prompt_id={prompt_id} status={status} docs={len(document_ids)}"
     )
     return run_id
@@ -199,14 +199,14 @@ async def save_case_llm_run(
 
 async def get_latest_case_llm_run(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str,
 ) -> dict | None:
     coll = _case_llm_runs_coll(analytiq_client)
     return await coll.find_one(
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "case_id": case_id,
             "prompt_id": prompt_id,
             "status": "completed",
@@ -217,11 +217,11 @@ async def get_latest_case_llm_run(
 
 async def delete_case_llm_runs(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
 ) -> int:
     coll = _case_llm_runs_coll(analytiq_client)
-    result = await coll.delete_many({"organization_id": organization_id, "case_id": case_id})
+    result = await coll.delete_many({"team_id": team_id, "case_id": case_id})
     return result.deleted_count
 
 
@@ -253,18 +253,18 @@ def compute_case_run_stale(
 
 async def build_case_results_payload(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     case_id: str,
     prompt_id: str,
 ) -> dict[str, Any]:
-    rev = await resolve_latest_prompt_revid(analytiq_client, organization_id, prompt_id)
+    rev = await resolve_latest_prompt_revid(analytiq_client, team_id, prompt_id)
     latest_revid = str(rev["_id"])
 
-    member_docs = await list_case_member_docs(analytiq_client, organization_id, case_id)
+    member_docs = await list_case_member_docs(analytiq_client, team_id, case_id)
     current_document_ids = [str(d["_id"]) for d in member_docs]
 
     latest_run = await get_latest_case_llm_run(
-        analytiq_client, organization_id, case_id, prompt_id
+        analytiq_client, team_id, case_id, prompt_id
     )
     stale, stale_reasons = compute_case_run_stale(
         latest_run,

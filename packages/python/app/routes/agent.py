@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import analytiq_data as ad
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 logger = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ class ToolsMetadata(BaseModel):
 
 async def _resolve_mentions(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     mentions: list[dict],
 ) -> list[dict]:
     """Resolve mention refs to full content for system message."""
@@ -104,7 +104,7 @@ async def _resolve_mentions(
             rev = await db.schema_revisions.find_one({"_id": ObjectId(mid)})
             if rev:
                 schema_doc = await db.schemas.find_one(
-                    {"_id": ObjectId(rev["schema_id"]), "organization_id": organization_id}
+                    {"_id": ObjectId(rev["schema_id"]), "team_id": team_id}
                 )
                 name = schema_doc["name"] if schema_doc else "Unknown"
                 content = json.dumps(rev.get("response_format", {}), indent=2)
@@ -117,7 +117,7 @@ async def _resolve_mentions(
             resolved.append({"type": "prompt", "name": name, "content": content or "(not found)"})
         elif typ == "tag":
             tag = await db.tags.find_one(
-                {"_id": ObjectId(mid), "organization_id": organization_id}
+                {"_id": ObjectId(mid), "team_id": team_id}
             )
             if tag:
                 name = tag.get("name", "")
@@ -128,14 +128,14 @@ async def _resolve_mentions(
 
 async def _require_document_thread(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     document_id: str,
     thread_id: str,
     user_id: str,
 ) -> None:
     """Ensure the thread exists and belongs to this document."""
     t = await ad.agent.agent_threads.get_thread_scoped(
-        analytiq_client, thread_id, organization_id, user_id, document_id=document_id
+        analytiq_client, thread_id, team_id, user_id, document_id=document_id
     )
     if not t:
         raise HTTPException(status_code=404, detail="Thread not found")
@@ -143,7 +143,7 @@ async def _require_document_thread(
 
 async def _append_assistant_to_thread(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     request: ChatRequest,
     messages: list[dict],
     result: dict,
@@ -162,7 +162,7 @@ async def _append_assistant_to_thread(
     await ad.agent.agent_threads.append_turn(
         analytiq_client,
         request.thread_id,
-        organization_id,
+        team_id,
         current_user.user_id,
         [user_msg, assistant_msg],
         extraction=extraction,
@@ -170,12 +170,12 @@ async def _append_assistant_to_thread(
     )
 
 
-@agent_router.post("/v0/orgs/{organization_id}/documents/{document_id}/chat")
+@agent_router.post("/v0/teams/{team_id}/documents/{document_id}/chat")
 async def post_chat(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     request: ChatRequest = Body(...),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """
     Start or continue a chat turn. If the agent returns tool calls and auto_approve is false,
@@ -188,15 +188,15 @@ async def post_chat(
             detail="Embedding models are not allowed for the chat agent. Please select a chat model.",
         )
     analytiq_client = ad.common.get_analytiq_client()
-    doc = await ad.common.doc.get_doc(analytiq_client, document_id, organization_id)
+    doc = await ad.common.doc.get_doc(analytiq_client, document_id, team_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     if request.thread_id:
         await _require_document_thread(
-            analytiq_client, organization_id, document_id, request.thread_id, current_user.user_id
+            analytiq_client, team_id, document_id, request.thread_id, current_user.user_id
         )
     mentions_data = [m.model_dump() for m in request.mentions]
-    resolved = await _resolve_mentions(analytiq_client, organization_id, mentions_data)
+    resolved = await _resolve_mentions(analytiq_client, team_id, mentions_data)
     messages = [m.model_dump() for m in request.messages]
     auto_approved = set(request.auto_approved_tools) if request.auto_approved_tools is not None else None
 
@@ -214,7 +214,7 @@ async def post_chat(
             try:
                 result = await ad.agent.run_agent_turn(
                     analytiq_client=analytiq_client,
-                    organization_id=organization_id,
+                    team_id=team_id,
                     document_id=document_id,
                     user_id=current_user.user_id,
                     messages=messages,
@@ -265,7 +265,7 @@ async def post_chat(
                         # Persist user + assistant to thread (even when turn_id present, so user message is saved for title)
                         if request.thread_id and messages:
                             await _append_assistant_to_thread(
-                                analytiq_client, organization_id, request, messages, payload, current_user
+                                analytiq_client, team_id, request, messages, payload, current_user
                             )
                         yield f"data: {json.dumps({'type': 'done', 'result': payload})}\n\n"
                         break
@@ -284,7 +284,7 @@ async def post_chat(
 
     result = await ad.agent.run_agent_turn(
         analytiq_client=analytiq_client,
-        organization_id=organization_id,
+        team_id=team_id,
         document_id=document_id,
         user_id=current_user.user_id,
         messages=messages,
@@ -298,28 +298,28 @@ async def post_chat(
 
     if request.thread_id and messages:
         await _append_assistant_to_thread(
-            analytiq_client, organization_id, request, messages, result, current_user
+            analytiq_client, team_id, request, messages, result, current_user
         )
     return result
 
 
-@agent_router.post("/v0/orgs/{organization_id}/documents/{document_id}/chat/approve")
+@agent_router.post("/v0/teams/{team_id}/documents/{document_id}/chat/approve")
 async def post_chat_approve(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     request: ApproveRequest = Body(...),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Submit approvals/rejections for pending tool calls; continues the agent turn."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     if request.thread_id:
         await _require_document_thread(
             ad.common.get_analytiq_client(),
-            organization_id,
+            team_id,
             document_id,
             request.thread_id,
             current_user.user_id,
@@ -344,7 +344,7 @@ async def post_chat_approve(
         await ad.agent.agent_threads.append_turn(
             analytiq_client,
             request.thread_id,
-            organization_id,
+            team_id,
             current_user.user_id,
             [assistant_msg],
             extraction=extraction,
@@ -353,23 +353,23 @@ async def post_chat_approve(
 
 
 @agent_router.get(
-    "/v0/orgs/{organization_id}/documents/{document_id}/chat/tools",
+    "/v0/teams/{team_id}/documents/{document_id}/chat/tools",
     response_model=ToolsMetadata,
 )
 async def get_chat_tools(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Get tool metadata: read-only vs read-write. Read-only tools never require approval."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     db = ad.common.get_async_db()
-    ctx = await ad.org_permissions.load_org_member_context(
-        db, organization_id, current_user.user_id
+    ctx = await ad.team_permissions.load_team_member_context(
+        db, team_id, current_user.user_id
     )
     caps = ctx.capabilities if ctx else frozenset()
     read_only, read_write = ad.agent.tool_registry.filter_tools_metadata(caps)
@@ -377,48 +377,48 @@ async def get_chat_tools(
 
 
 @agent_router.get(
-    "/v0/orgs/{organization_id}/documents/{document_id}/chat/threads",
+    "/v0/teams/{team_id}/documents/{document_id}/chat/threads",
     response_model=list[ThreadSummary],
 )
 async def list_threads(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     limit: int = Query(50, ge=1, le=100),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """List chat threads for the document, most recent first."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     items = await ad.agent.agent_threads.list_threads(
-        ad.common.get_analytiq_client(), organization_id, current_user.user_id, limit=limit,
+        ad.common.get_analytiq_client(), team_id, current_user.user_id, limit=limit,
         document_id=document_id,
     )
     return [ThreadSummary(**x) for x in items]
 
 
 @agent_router.post(
-    "/v0/orgs/{organization_id}/documents/{document_id}/chat/threads",
+    "/v0/teams/{team_id}/documents/{document_id}/chat/threads",
     response_model=CreateThreadResponse,
 )
 async def create_thread(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     body: CreateThreadBody | None = Body(None),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Create a new chat thread for the document."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     title = body.title if body else None
     thread_id = await ad.agent.agent_threads.create_thread(
         ad.common.get_analytiq_client(),
-        organization_id,
+        team_id,
         current_user.user_id,
         title=title,
         document_id=document_id,
@@ -427,25 +427,25 @@ async def create_thread(
 
 
 @agent_router.get(
-    "/v0/orgs/{organization_id}/documents/{document_id}/chat/threads/{thread_id}",
+    "/v0/teams/{team_id}/documents/{document_id}/chat/threads/{thread_id}",
     response_model=ThreadDetail,
 )
 async def get_thread(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     thread_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Get a thread with full messages and extraction."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     thread_doc = await ad.agent.agent_threads.get_thread_scoped(
         ad.common.get_analytiq_client(),
         thread_id,
-        organization_id,
+        team_id,
         current_user.user_id,
         document_id=document_id,
     )
@@ -455,24 +455,24 @@ async def get_thread(
 
 
 @agent_router.delete(
-    "/v0/orgs/{organization_id}/documents/{document_id}/chat/threads/{thread_id}",
+    "/v0/teams/{team_id}/documents/{document_id}/chat/threads/{thread_id}",
 )
 async def delete_thread(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     thread_id: str,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Delete a chat thread."""
     doc = await ad.common.doc.get_doc(
-        ad.common.get_analytiq_client(), document_id, organization_id
+        ad.common.get_analytiq_client(), document_id, team_id
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     deleted = await ad.agent.agent_threads.delete_thread(
         ad.common.get_analytiq_client(),
         thread_id,
-        organization_id,
+        team_id,
         current_user.user_id,
         document_id=document_id,
     )

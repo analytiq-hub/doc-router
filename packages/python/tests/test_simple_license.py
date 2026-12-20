@@ -160,15 +160,15 @@ async def test_expired_disables_api(test_db, mock_auth, license_keypair):
     assert status.status_code == 200
     assert status.json()["mode"] == "expired"
 
-    # Org list is not allowlisted → 403
-    blocked = client.get("/v0/account/organizations", headers=get_auth_headers())
+    # Team list is not allowlisted → 403
+    blocked = client.get("/v0/account/teams", headers=get_auth_headers())
     assert blocked.status_code == 403
     assert blocked.json()["detail"]["code"] == "LICENSE_EXPIRED"
 
 
 @pytest.mark.asyncio
 async def test_feature_gates(test_db, mock_auth, license_keypair):
-    from tests.conftest_utils import TEST_ORG_ID
+    from tests.conftest_utils import TEST_TEAM_ID
 
     _, priv_pem, _ = license_keypair
     token = issue_token(priv_pem, make_claims(features=["documents"]))
@@ -176,10 +176,10 @@ async def test_feature_gates(test_db, mock_auth, license_keypair):
 
     headers = get_auth_headers()
 
-    docs = client.get(f"/v0/orgs/{TEST_ORG_ID}/documents", headers=headers)
+    docs = client.get(f"/v0/teams/{TEST_TEAM_ID}/documents", headers=headers)
     assert docs.status_code == 200
 
-    flows = client.get(f"/v0/orgs/{TEST_ORG_ID}/flows", headers=headers)
+    flows = client.get(f"/v0/teams/{TEST_TEAM_ID}/flows", headers=headers)
     assert flows.status_code == 403
     assert flows.json()["detail"]["code"] == "FEATURE_NOT_LICENSED"
 
@@ -205,8 +205,8 @@ def test_allowlist_paths():
     assert is_path_allowlisted("/v0/account/license")
     assert is_path_allowlisted("/v0/account/license/status")
     assert is_path_allowlisted("/v0/account/auth/login")
-    assert not is_path_allowlisted("/v0/account/organizations")
-    assert not is_path_allowlisted("/v0/orgs/abc/documents")
+    assert not is_path_allowlisted("/v0/account/teams")
+    assert not is_path_allowlisted("/v0/teams/abc/documents")
     assert is_path_allowlisted("/fastapi/openapi.json")
     assert is_path_allowlisted("/fastapi/docs")
 

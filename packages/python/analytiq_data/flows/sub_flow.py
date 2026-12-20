@@ -30,7 +30,7 @@ class SubFlowRunResult(NamedTuple):
 async def load_active_subflow_revision(
     db: Any,
     *,
-    organization_id: str,
+    team_id: str,
     target_flow_id: str,
     require_callable_as_tool: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], str]:
@@ -41,7 +41,7 @@ async def load_active_subflow_revision(
     except Exception as e:
         raise SubFlowError("Invalid target flow id") from e
 
-    flow_doc = await db.flows.find_one({"_id": flow_oid, "organization_id": organization_id})
+    flow_doc = await db.flows.find_one({"_id": flow_oid, "team_id": team_id})
     if not flow_doc:
         raise SubFlowError("Target flow not found")
     if require_callable_as_tool and not flow_doc.get("callable_as_tool"):
@@ -102,7 +102,7 @@ async def run_nested_subflow(
     db = ad.common.get_async_db(client)
     _flow_doc, revision, rev_id = await load_active_subflow_revision(
         db,
-        organization_id=parent_ctx.organization_id,
+        team_id=parent_ctx.team_id,
         target_flow_id=target_flow_id,
         require_callable_as_tool=require_callable_as_tool,
     )
@@ -110,7 +110,7 @@ async def run_nested_subflow(
 
     sub_exec_id = str(ObjectId())
     sub_ctx = ad.flows.ExecutionContext(
-        organization_id=parent_ctx.organization_id,
+        team_id=parent_ctx.team_id,
         execution_id=sub_exec_id,
         flow_id=target_flow_id,
         flow_revid=rev_id,

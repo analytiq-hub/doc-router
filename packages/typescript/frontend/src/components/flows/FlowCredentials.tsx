@@ -80,12 +80,12 @@ function FlowModal({
 }
 
 const FlowCredentials: React.FC<{
-  organizationId: string;
+  teamId: string;
   /** Open the new-credential dialog (header Create credential, or legacy `newCredential` / `bootstrapCredential` in URL). */
   autoBootstrapCredential?: boolean;
   onAutoBootstrapCredentialHandled?: () => void;
-}> = ({ organizationId, autoBootstrapCredential, onAutoBootstrapCredentialHandled }) => {
-  const api = useFlowApi(organizationId);
+}> = ({ teamId, autoBootstrapCredential, onAutoBootstrapCredentialHandled }) => {
+  const api = useFlowApi(teamId);
   const [kinds, setKinds] = useState<FlowCredentialKindSummary[]>([]);
   const [items, setItems] = useState<FlowCredentialHeader[]>([]);
   const [total, setTotal] = useState(0);

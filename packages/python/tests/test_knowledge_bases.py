@@ -9,7 +9,7 @@ import os
 import logging
 from unittest.mock import AsyncMock, patch
 
-from .conftest_utils import client, TEST_ORG_ID, get_auth_headers
+from .conftest_utils import client, TEST_TEAM_ID, get_auth_headers
 from .kb_test_helpers import create_mock_embedding_response
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def _create_kb(name="Test KB", **overrides):
         **overrides,
     }
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
         json=payload,
         headers=get_auth_headers(),
     )
@@ -52,7 +52,7 @@ def _create_kb(name="Test KB", **overrides):
 
 def _delete_kb(kb_id):
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
         headers=get_auth_headers(),
     )
 
@@ -86,12 +86,12 @@ async def test_kb_lifecycle(mock_embedding, _mock_model_info, _mock_idx, test_db
 
     try:
         # List
-        lr = client.get(f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases", headers=get_auth_headers())
+        lr = client.get(f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases", headers=get_auth_headers())
         assert lr.status_code == 200
         assert any(k["kb_id"] == kb_id for k in lr.json()["knowledge_bases"])
 
         # Get (BackgroundTasks from create have finished under TestClient, so status is active)
-        gr = client.get(f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers())
+        gr = client.get(f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers())
         assert gr.status_code == 200
         assert gr.json()["status"] == "active"
         assert gr.json()["embedding_model"] == "text-embedding-3-small"
@@ -99,7 +99,7 @@ async def test_kb_lifecycle(mock_embedding, _mock_model_info, _mock_idx, test_db
 
         # Update
         ur = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
             json={
                 "name": "Updated Invoice KB",
                 "description": "Updated description",
@@ -117,13 +117,13 @@ async def test_kb_lifecycle(mock_embedding, _mock_model_info, _mock_idx, test_db
         assert updated["embedding_model"] == "text-embedding-3-small"  # immutable
 
         # Delete
-        dr = client.delete(f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers())
+        dr = client.delete(f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers())
         assert dr.status_code == 200
         assert dr.json()["message"] == "Knowledge base deleted successfully"
 
         # Verify gone
         assert client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers()
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}", headers=get_auth_headers()
         ).status_code == 404
     finally:
         _delete_kb(kb_id)
@@ -141,7 +141,7 @@ async def test_kb_create_validation(test_db, mock_auth, setup_test_models):
     ]
     for payload in cases:
         r = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
             json=payload,
             headers=get_auth_headers(),
         )
@@ -165,7 +165,7 @@ async def test_kb_list_pagination(mock_embedding, _mock_model_info, _mock_idx, t
 
         # Paginate
         lr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases?skip=0&limit=2",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases?skip=0&limit=2",
             headers=get_auth_headers(),
         )
         assert lr.status_code == 200
@@ -174,7 +174,7 @@ async def test_kb_list_pagination(mock_embedding, _mock_model_info, _mock_idx, t
 
         # Name search
         sr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases?name_search=KB 1",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases?name_search=KB 1",
             headers=get_auth_headers(),
         )
         assert sr.status_code == 200
@@ -198,7 +198,7 @@ async def test_kb_documents_list(mock_embedding, _mock_model_info, _mock_idx, te
 
     try:
         lr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/documents",
             headers=get_auth_headers(),
         )
         assert lr.status_code == 200
@@ -222,7 +222,7 @@ async def test_kb_search(mock_embedding, _mock_model_info, _mock_idx, test_db, m
 
     try:
         sr = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/search",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/search",
             json={"query": "test query", "top_k": 5},
             headers=get_auth_headers(),
         )
@@ -246,14 +246,14 @@ async def test_kb_chat_thread_crud(mock_embedding, _mock_model_info, _mock_idx, 
     kb_id = r.json()["kb_id"]
     try:
         lr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/chat/threads",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/chat/threads",
             headers=get_auth_headers(),
         )
         assert lr.status_code == 200
         assert lr.json() == []
 
         cr = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/chat/threads",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/chat/threads",
             json={},
             headers=get_auth_headers(),
         )
@@ -261,7 +261,7 @@ async def test_kb_chat_thread_crud(mock_embedding, _mock_model_info, _mock_idx, 
         thread_id = cr.json()["thread_id"]
 
         lr2 = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/chat/threads",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/chat/threads",
             headers=get_auth_headers(),
         )
         assert lr2.status_code == 200
@@ -269,7 +269,7 @@ async def test_kb_chat_thread_crud(mock_embedding, _mock_model_info, _mock_idx, 
         assert lr2.json()[0]["id"] == thread_id
 
         gr = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
             headers=get_auth_headers(),
         )
         assert gr.status_code == 200
@@ -278,7 +278,7 @@ async def test_kb_chat_thread_crud(mock_embedding, _mock_model_info, _mock_idx, 
         assert body["messages"] == []
 
         dr = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
             headers=get_auth_headers(),
         )
         assert dr.status_code == 200
@@ -297,7 +297,7 @@ async def test_kb_not_found_errors(test_db, mock_auth, setup_test_models):
         ("delete", {}),
     ]:
         r = getattr(client, method)(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{fake}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{fake}",
             headers=get_auth_headers(),
             **kwargs,
         )
@@ -324,7 +324,7 @@ async def test_kb_immutable_fields(mock_embedding, _mock_model_info, _mock_idx, 
 
     try:
         ur = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
             json={
                 "name": "Updated Name",
                 "chunker_type": "token",

@@ -19,7 +19,7 @@ export function TagCheckboxList({
   selectedIds,
   onChange,
   disabled = false,
-  emptyLabel = 'No tags in this organization.',
+  emptyLabel = 'No tags in this team.',
 }: TagCheckboxListProps) {
   const toggle = (id: string, checked: boolean) => {
     onChange(checked ? [...selectedIds, id] : selectedIds.filter((x) => x !== id))

@@ -40,7 +40,7 @@ Plan to save **all completed item output** when a batch node (OCR, LLM, etc.) fi
 | `FlowLogsPanel.tsx` | Uses `resumeExecutionLabel` |
 | `DocumentBulkRunFlows.tsx` | Rerun mode radio (force / incomplete only), sessionStorage |
 | `PDFFlowsSidebar.tsx` | Uses same sessionStorage rerun mode |
-| `sdk/docrouter-org.ts` | `rerunFlowForDocument(..., { mode })` |
+| `sdk/docrouter-team.ts` | `rerunFlowForDocument(..., { mode })` |
 
 ### Tests
 

@@ -53,36 +53,36 @@ class FlowItem:
 
 
 class BinaryAccessError(PermissionError):
-    """A ``storage_id`` does not belong to the run's organization (or names an unknown bucket)."""
+    """A ``storage_id`` does not belong to the run's team (or names an unknown bucket)."""
 
 
-async def assert_storage_id_in_org(analytiq_client: Any, storage_id: str, organization_id: str) -> None:
+async def assert_storage_id_in_team(analytiq_client: Any, storage_id: str, team_id: str) -> None:
     """
-    Raise ``BinaryAccessError`` unless ``storage_id`` (``<bucket>:<key>``) belongs to ``organization_id``.
+    Raise ``BinaryAccessError`` unless ``storage_id`` (``<bucket>:<key>``) belongs to ``team_id``.
 
     Item ``storage_id`` values are data that flow nodes (Code, Set, expressions, pinned data) can
     write, so readers must not trust them. Allowed:
 
-    - ``files:<key>``: a ``docs`` record of the organization has that ``pdf_file_name`` or
+    - ``files:<key>``: a ``docs`` record of the team has that ``pdf_file_name`` or
       ``mongo_file_name``.
-    - ``flow_blobs:<execution_id>/...``: that execution belongs to the organization.
-    - ``flow_pins:pin/<flow_revid>/...``: that revision's flow belongs to the organization.
+    - ``flow_blobs:<execution_id>/...``: that execution belongs to the team.
+    - ``flow_pins:pin/<flow_revid>/...``: that revision's flow belongs to the team.
     """
     from bson import ObjectId
     from bson.errors import InvalidId
 
     import analytiq_data as ad
 
-    if not organization_id:
-        raise BinaryAccessError("Reading a stored file requires the run's organization")
+    if not team_id:
+        raise BinaryAccessError("Reading a stored file requires the run's team")
     bucket, _, key = storage_id.partition(":")
     db = ad.common.get_async_db(analytiq_client)
-    denied = BinaryAccessError(f"Stored file {storage_id!r} does not belong to this organization")
+    denied = BinaryAccessError(f"Stored file {storage_id!r} does not belong to this team")
 
     if bucket == "files":
         doc = await db.docs.find_one(
             {
-                "organization_id": organization_id,
+                "team_id": team_id,
                 "$or": [{"pdf_file_name": key}, {"mongo_file_name": key}],
             },
             {"_id": 1},
@@ -97,7 +97,7 @@ async def assert_storage_id_in_org(analytiq_client: Any, storage_id: str, organi
         except (InvalidId, TypeError):
             raise denied from None
         ex = await db.flow_executions.find_one(
-            {"_id": exec_oid, "organization_id": organization_id}, {"_id": 1}
+            {"_id": exec_oid, "team_id": team_id}, {"_id": 1}
         )
         if not ex:
             raise denied
@@ -118,7 +118,7 @@ async def assert_storage_id_in_org(analytiq_client: Any, storage_id: str, organi
         except (InvalidId, TypeError):
             raise denied from None
         flow = await db.flows.find_one(
-            {"_id": flow_oid, "organization_id": organization_id}, {"_id": 1}
+            {"_id": flow_oid, "team_id": team_id}, {"_id": 1}
         )
         if not flow:
             raise denied
@@ -127,12 +127,12 @@ async def assert_storage_id_in_org(analytiq_client: Any, storage_id: str, organi
     raise denied
 
 
-async def get_binary_stream(ref: BinaryRef, analytiq_client: Any, *, organization_id: str) -> bytes:
+async def get_binary_stream(ref: BinaryRef, analytiq_client: Any, *, team_id: str) -> bytes:
     """
     Return the bytes for a ``BinaryRef``: from in-memory ``data`` or GridFS via ``storage_id``.
 
     ``storage_id`` must be ``\"<bucket>:<key>\"`` (e.g. ``files:abc.pdf`` or ``flow_blobs:exec/n/0/p``)
-    and must belong to ``organization_id`` (the run's organization; see ``assert_storage_id_in_org``).
+    and must belong to ``team_id`` (the run's team; see ``assert_storage_id_in_team``).
     Callers should prefer this over reading ``ref.data`` directly so both buckets work uniformly.
     """
     if ref.data is not None:
@@ -149,7 +149,7 @@ async def get_binary_stream(ref: BinaryRef, analytiq_client: Any, *, organizatio
     bucket, key = parts[0], parts[1]
     import analytiq_data as ad
 
-    await assert_storage_id_in_org(analytiq_client, sid, organization_id)
+    await assert_storage_id_in_team(analytiq_client, sid, team_id)
     result = await ad.mongodb.blob.get_blob_async(analytiq_client, bucket=bucket, key=key)
     if not result:
         raise ValueError(f"Binary blob not found for storage_id={sid!r}")

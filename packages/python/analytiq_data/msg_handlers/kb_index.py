@@ -46,23 +46,23 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
             await ad.queue.delete_msg(analytiq_client, "kb_index", str(msg_id))
             return
 
-        # Get document to find organization_id
+        # Get document to find team_id
         doc = await ad.common.doc.get_doc(analytiq_client, document_id)
         if not doc:
             logger.error(f"Document {document_id} not found. Skipping KB indexing.")
             await ad.queue.delete_msg(analytiq_client, "kb_index", str(msg_id))
             return
 
-        organization_id = doc.get("organization_id")
-        if not organization_id:
-            logger.error(f"Document {document_id} missing organization_id. Skipping KB indexing.")
+        team_id = doc.get("team_id")
+        if not team_id:
+            logger.error(f"Document {document_id} missing team_id. Skipping KB indexing.")
             await ad.queue.delete_msg(analytiq_client, "kb_index", str(msg_id))
             return
 
         if action == "remove":
             # Remove document from specific KB or all KBs
             if kb_id:
-                await remove_document_from_kb(analytiq_client, kb_id, document_id, organization_id)
+                await remove_document_from_kb(analytiq_client, kb_id, document_id, team_id)
             else:
                 # Remove from all KBs (find all KBs this document is in)
                 db = analytiq_client.mongodb_async[analytiq_client.env]
@@ -72,14 +72,14 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
                         analytiq_client,
                         str(entry["kb_id"]),
                         document_id,
-                        organization_id
+                        team_id
                     )
         else:
             # Index document
             if kb_id:
                 # Index into specific KB
                 try:
-                    await index_document_in_kb(analytiq_client, kb_id, document_id, organization_id)
+                    await index_document_in_kb(analytiq_client, kb_id, document_id, team_id)
                 except Exception as e:
                     # Error handling (including setting KB status to error) is done in index_document_in_kb
                     # Re-raise to mark message as failed
@@ -99,7 +99,7 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
                     logger.info(f"Document {document_id} has no tags. Removing from all KBs.")
                     for kb_id in existing_kb_ids:
                         try:
-                            await remove_document_from_kb(analytiq_client, kb_id, document_id, organization_id)
+                            await remove_document_from_kb(analytiq_client, kb_id, document_id, team_id)
                         except Exception as e:
                             logger.error(f"Error removing document {document_id} from KB {kb_id}: {e}")
                     await ad.queue.delete_msg(analytiq_client, "kb_index", str(msg_id))
@@ -107,7 +107,7 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
 
                 # Find KBs that match any of the document's tags
                 matching_kbs = await db.knowledge_bases.find({
-                    "organization_id": organization_id,
+                    "team_id": team_id,
                     "status": {"$in": ["indexing", "active"]},  # Only index into active KBs
                     "tag_ids": {"$in": doc_tag_ids}  # KB must have at least one matching tag
                 }).to_list(length=None)
@@ -118,7 +118,7 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
                 kb_ids_to_remove = existing_kb_ids - matching_kb_ids
                 for kb_id in kb_ids_to_remove:
                     try:
-                        await remove_document_from_kb(analytiq_client, kb_id, document_id, organization_id)
+                        await remove_document_from_kb(analytiq_client, kb_id, document_id, team_id)
                         logger.info(f"Removed document {document_id} from KB {kb_id} due to tag mismatch")
                     except Exception as e:
                         logger.error(f"Error removing document {document_id} from KB {kb_id}: {e}")
@@ -135,7 +135,7 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
                             analytiq_client,
                             str(kb["_id"]),
                             document_id,
-                            organization_id
+                            team_id
                         )
                     except Exception as e:
                         logger.error(f"Error indexing document {document_id} into KB {kb['_id']}: {e}")
@@ -146,7 +146,7 @@ async def process_kb_index_msg(analytiq_client, msg, force: bool = False):
                                 await set_kb_status_to_error(
                                     analytiq_client,
                                     str(kb["_id"]),
-                                    organization_id,
+                                    team_id,
                                     error_msg
                                 )
                             except Exception as status_error:

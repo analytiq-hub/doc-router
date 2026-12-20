@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 import app.routes.flows as flows_routes
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _std_manual_node() -> dict:
@@ -32,7 +32,7 @@ async def test_post_flow_with_graph_returns_revision_and_appears_in_list(test_db
     """POST /flows with nodes persists rev 1; default list includes the flow."""
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={
             "name": "Atomic create graph",
             "nodes": [_std_manual_node()],
@@ -49,7 +49,7 @@ async def test_post_flow_with_graph_returns_revision_and_appears_in_list(test_db
     assert body["revision"]["flow_id"] == flow_id
 
     r_list = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         params={"limit": 200, "offset": 0},
         headers=get_auth_headers(),
     )
@@ -58,7 +58,7 @@ async def test_post_flow_with_graph_returns_revision_and_appears_in_list(test_db
     assert flow_id in listed
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 200, r_del.text
@@ -69,7 +69,7 @@ async def test_post_flow_with_empty_graph_rolls_back_and_returns_400(test_db, mo
     """Atomic create must not persist a header when the first revision has no trigger."""
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={
             "name": "Empty canvas",
             "nodes": [],
@@ -81,7 +81,7 @@ async def test_post_flow_with_empty_graph_rolls_back_and_returns_400(test_db, mo
     )
     assert r.status_code == 400, r.text
     assert "trigger" in (r.json().get("detail") or "").lower()
-    assert await test_db.flows.count_documents({"organization_id": TEST_ORG_ID, "name": "Empty canvas"}) == 0
+    assert await test_db.flows.count_documents({"team_id": TEST_TEAM_ID, "name": "Empty canvas"}) == 0
 
 
 @pytest.mark.asyncio
@@ -92,7 +92,7 @@ async def test_post_flow_with_graph_roll_back_header_on_save_failure(test_db, mo
     with patch.object(flows_routes, "save_revision", side_effect=RuntimeError("simulated infra failure")):
         # The app answers unhandled errors with a 500 (app.main.unhandled_errors_as_500).
         r = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/flows",
+            f"/v0/teams/{TEST_TEAM_ID}/flows",
             json={
                 "name": fname,
                 "nodes": [_std_manual_node()],
@@ -103,7 +103,7 @@ async def test_post_flow_with_graph_roll_back_header_on_save_failure(test_db, mo
             headers=get_auth_headers(),
         )
         assert r.status_code == 500, r.text
-    assert await test_db.flows.count_documents({"organization_id": TEST_ORG_ID, "name": fname}) == 0
+    assert await test_db.flows.count_documents({"team_id": TEST_TEAM_ID, "name": fname}) == 0
 
 
 @pytest.mark.asyncio
@@ -111,7 +111,7 @@ async def test_post_flow_name_only_still_supported(test_db, mock_auth):
     """Programmatic callers can POST name-only (no revision yet)."""
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Header only POST"},
         headers=get_auth_headers(),
     )
@@ -121,7 +121,7 @@ async def test_post_flow_name_only_still_supported(test_db, mock_auth):
     assert body.get("revision") is None
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 200, r_del.text

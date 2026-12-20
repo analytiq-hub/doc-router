@@ -18,13 +18,13 @@ def _db(context: dict):
 
 async def list_llm_models(context: dict, params: dict) -> dict[str, Any]:
     """Enabled LLM model names, and the default model that prompts without a model use."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
 
-    model_names = await ad.llm.enabled_models(org_id)
+    model_names = await ad.llm.enabled_models(team_id)
     try:
-        default = await ad.llm.default_model(org_id)
+        default = await ad.llm.default_model(team_id)
     except ad.llm.NoLLMModelError:
         default = None
     # Prompts normally omit "model" and run on the default model.

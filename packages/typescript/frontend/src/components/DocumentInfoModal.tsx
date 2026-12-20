@@ -11,7 +11,7 @@ interface DocumentInfoModalProps {
   isOpen: boolean
   onClose: () => void
   document: Document
-  organizationId: string
+  teamId: string
   availableTags?: Tag[]
 }
 
@@ -19,7 +19,7 @@ const DocumentInfoModal: React.FC<DocumentInfoModalProps> = ({
   isOpen,
   onClose,
   document,
-  organizationId,
+  teamId,
   availableTags = [],
 }) => {
   const [uploadedByUserId, setUploadedByUserId] = useState<string | null>(null)
@@ -100,7 +100,7 @@ const DocumentInfoModal: React.FC<DocumentInfoModalProps> = ({
           label: 'Case',
           value: document.case_id ? (
             <Link
-              to={`/orgs/${organizationId}/cases/${encodeURIComponent(document.case_id)}`}
+              to={`/teams/${teamId}/cases/${encodeURIComponent(document.case_id)}`}
               className="text-primary hover:underline"
             >
               {document.case_id}

@@ -9,7 +9,7 @@ import {
   useMemo,
 } from 'react';
 import type { BulkAnalyzeOCRResponse, Tag } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { DocumentListSearchParameters } from '@/utils/documentListQuery';
 import { toast } from 'sonner';
 import SingleTagSelector from './SingleTagSelector';
@@ -80,7 +80,7 @@ interface OcrExecution {
 }
 
 interface DocumentBulkRunOCRProps {
-  organizationId: string;
+  teamId: string;
   searchParameters: DocumentListSearchParameters;
   totalDocuments: number;
   disabled?: boolean;
@@ -105,7 +105,7 @@ export interface DocumentBulkRunOCRRef {
 }
 
 async function readBaselineOcrDate(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   documentId: string,
 ): Promise<string | null> {
   try {
@@ -137,7 +137,7 @@ function isOcrRunComplete(
 }
 
 async function waitForOcrCompletion(
-  api: DocRouterOrgApi,
+  api: DocRouterTeamApi,
   documentId: string,
   shouldStop: () => boolean,
   baselineOcrDate: string | null,
@@ -180,8 +180,8 @@ async function waitForOcrCompletion(
 }
 
 export const DocumentBulkRunOCR = forwardRef<DocumentBulkRunOCRRef, DocumentBulkRunOCRProps>(
-  ({ organizationId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
-    const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  ({ teamId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
+    const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
     const [selectedTag, setSelectedTag] = useState<Tag | null>(null);
     const [executionMode, setExecutionMode] = useState<ExecutionMode>('outdated');
     const [parallelRuns, setParallelRuns] = useState(readParallelRunsFromSession);
@@ -296,7 +296,7 @@ export const DocumentBulkRunOCR = forwardRef<DocumentBulkRunOCRRef, DocumentBulk
       setIsAnalysisCancelled(false);
 
       try {
-        const response: BulkAnalyzeOCRResponse = await docRouterOrgApi.bulkAnalyzeOCR({
+        const response: BulkAnalyzeOCRResponse = await docRouterTeamApi.bulkAnalyzeOCR({
           tagId: selectedTag?.id,
           mode: executionMode,
           documentFilters: buildDocumentFilters(),
@@ -331,7 +331,7 @@ export const DocumentBulkRunOCR = forwardRef<DocumentBulkRunOCRRef, DocumentBulk
           analysisAbortController.current = null;
         }
       }
-    }, [selectedTag, executionMode, buildDocumentFilters, docRouterOrgApi]);
+    }, [selectedTag, executionMode, buildDocumentFilters, docRouterTeamApi]);
 
     useEffect(() => {
       void analyzeExecutions();
@@ -420,16 +420,16 @@ export const DocumentBulkRunOCR = forwardRef<DocumentBulkRunOCRRef, DocumentBulk
 
             try {
               const baselineOcrDate = await readBaselineOcrDate(
-                docRouterOrgApi,
+                docRouterTeamApi,
                 execution.documentId,
               );
-              await docRouterOrgApi.runOCR({
+              await docRouterTeamApi.runOCR({
                 documentId: execution.documentId,
                 force: executionMode !== 'missing',
                 ocrOnly: true,
               });
               await waitForOcrCompletion(
-                docRouterOrgApi,
+                docRouterTeamApi,
                 execution.documentId,
                 () => isCancelledRef.current,
                 baselineOcrDate,
@@ -510,7 +510,7 @@ export const DocumentBulkRunOCR = forwardRef<DocumentBulkRunOCRRef, DocumentBulk
             <div className="space-y-2">
               {(
                 [
-                  ['outdated', 'Run when missing or outdated', 'Queue when OCR is absent or org OCR settings changed since the stored run'],
+                  ['outdated', 'Run when missing or outdated', 'Queue when OCR is absent or team OCR settings changed since the stored run'],
                   ['missing', 'Run only when completely missing', 'Queue only when no OCR result exists'],
                   ['all', 'Run on all matching documents', 'Re-run OCR on every matching document (force)'],
                 ] as const

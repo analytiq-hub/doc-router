@@ -10,7 +10,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import Editor from '@monaco-editor/react';
 import type { Edge } from 'reactflow';
 import type { FlowBinaryRef, FlowNode, FlowNodeType, FlowPinData, FlowPinItem, FlowPinNodeOutput } from '@docrouter/sdk';
-import { fastApiBrowserBase, type DocRouterOrgApi } from '@/utils/api';
+import { fastApiBrowserBase, type DocRouterTeamApi } from '@/utils/api';
 import { FlowNodeParameterFields, FlowNodeSettingsFields } from './flowNodeConfigFields';
 import { FlowNodeCredentialSlots } from './flowNodeCredentialSlots';
 import { parameterSchemaUsesCredentialAuthenticationWidget } from './flowSchemaParameterUtils';
@@ -105,7 +105,7 @@ const WebhookUrlHeader: React.FC<{
   node: FlowNode;
   readOnly: boolean;
   onChange: (patch: Partial<FlowNode>) => void;
-  organizationId?: string | null;
+  teamId?: string | null;
   testListenActive?: boolean;
   testListenBusy?: boolean;
   testListeningLeaf?: string | null;
@@ -115,7 +115,7 @@ const WebhookUrlHeader: React.FC<{
   node,
   readOnly,
   onChange,
-  organizationId = null,
+  teamId = null,
   testListenActive = false,
   testListenBusy = false,
   testListeningLeaf = null,
@@ -155,12 +155,12 @@ const WebhookUrlHeader: React.FC<{
       : `${origin}${fastApiBaseRaw.startsWith('/') ? '' : '/'}${fastApiBaseRaw}`.replace(/\/$/, '');
     const s = (leaf || '').trim();
     if (!fastApiBase || !s) return '';
-    const org = (organizationId || '').trim();
-    if (!org) return '';
+    const team = (teamId || '').trim();
+    if (!team) return '';
     return mode === 'test'
-      ? `${fastApiBase}/v0/orgs/${org}/flows/webhook-test/${s}`
-      : `${fastApiBase}/v0/orgs/${org}/flows/webhook/${s}`;
-  }, [leaf, mode, organizationId]);
+      ? `${fastApiBase}/v0/teams/${team}/flows/webhook-test/${s}`
+      : `${fastApiBase}/v0/teams/${team}/flows/webhook/${s}`;
+  }, [leaf, mode, teamId]);
 
   const trimmedLeaf = (leaf || '').trim();
   const listeningHere =
@@ -437,8 +437,8 @@ const FlowNodeConfigModal: React.FC<{
   /** Run this node with upstream reuse (editor test `runData` as seed). */
   onExecuteStep?: () => void | Promise<void>;
   executeStepBusy?: boolean;
-  /** When set, credential slot pickers load saved org credentials. */
-  flowOrgApi?: DocRouterOrgApi | null;
+  /** When set, credential slot pickers load saved team credentials. */
+  flowTeamApi?: DocRouterTeamApi | null;
   /** Begin listening on `/webhook-test/{leaf}` for this editor snapshot. */
   onStartWebhookTestListen?: (leaf: string) => void | Promise<void>;
   /** Tear down `/webhook-test/{leaf}` listener snapshot. */
@@ -475,7 +475,7 @@ const FlowNodeConfigModal: React.FC<{
   readOnly = false,
   onExecuteStep,
   executeStepBusy = false,
-  flowOrgApi = null,
+  flowTeamApi = null,
   onStartWebhookTestListen,
   onStopWebhookTestListen,
   webhookTestListening = false,
@@ -544,7 +544,7 @@ const FlowNodeConfigModal: React.FC<{
       x != null && typeof x === 'object' && !Array.isArray(x) ? ({ ...x } as Record<string, unknown>) : {},
     );
     return {
-      flowOrgApi,
+      flowTeamApi,
       runData: runDataMergedWithPins(runData, typedPinData),
       inputItems,
       previewItemIndex: expressionPreviewItemIndex,
@@ -562,7 +562,7 @@ const FlowNodeConfigModal: React.FC<{
     };
   }, [
     node,
-    flowOrgApi,
+    flowTeamApi,
     runData,
     typedPinData,
     inputPreview.slots,
@@ -720,7 +720,7 @@ const FlowNodeConfigModal: React.FC<{
       const input = e.currentTarget;
       const file = input.files?.[0];
       if (!file) return;
-      if (!flowOrgApi || !flowId || !flowRevidForPins) {
+      if (!flowTeamApi || !flowId || !flowRevidForPins) {
         input.value = '';
         return;
       }
@@ -742,8 +742,8 @@ const FlowNodeConfigModal: React.FC<{
       const ac = new AbortController();
       pinBinaryUploadAbortRef.current = ac;
       try {
-        const ref = await flowOrgApi.getHttpClient().postFormData<FlowBinaryRef>(
-          `/v0/orgs/${flowOrgApi.organizationId}/flows/${flowId}/revisions/${flowRevidForPins}/pins/binary`,
+        const ref = await flowTeamApi.getHttpClient().postFormData<FlowBinaryRef>(
+          `/v0/teams/${flowTeamApi.teamId}/flows/${flowId}/revisions/${flowRevidForPins}/pins/binary`,
           fd,
           {
             signal: ac.signal,
@@ -774,7 +774,7 @@ const FlowNodeConfigModal: React.FC<{
         input.value = '';
       }
     },
-    [flowOrgApi, flowId, flowRevidForPins, node?.id, pinEditBinaryAddProp],
+    [flowTeamApi, flowId, flowRevidForPins, node?.id, pinEditBinaryAddProp],
   );
 
   const hasPin = Boolean(pinnedForNode);
@@ -1135,7 +1135,7 @@ const FlowNodeConfigModal: React.FC<{
                               node={node}
                               readOnly={readOnly}
                               onChange={onChange}
-                              organizationId={flowOrgApi?.organizationId ?? null}
+                              teamId={flowTeamApi?.teamId ?? null}
                               testListenActive={webhookTestListening}
                               testListenBusy={webhookTestListenBusy}
                               testListeningLeaf={webhookTestListeningLeaf}
@@ -1149,7 +1149,7 @@ const FlowNodeConfigModal: React.FC<{
                             <FlowNodeCredentialSlots
                               key={`${node.id}-${nodeType?.key ?? ''}-cred`}
                               placement="top"
-                              flowOrgApi={flowOrgApi}
+                              flowTeamApi={flowTeamApi}
                               node={node}
                               nodeType={nodeType}
                               onChange={onChange}
@@ -1164,7 +1164,7 @@ const FlowNodeConfigModal: React.FC<{
                               onChange={onChange}
                               expressionPreview={expressionPreview}
                               soleInboundParentNodeId={soleInboundParentNodeId}
-                              flowOrgApi={flowOrgApi}
+                              flowTeamApi={flowTeamApi}
                               edges={edges}
                               allNodes={allNodes}
                               currentFlowId={flowId}
@@ -1427,7 +1427,7 @@ const FlowNodeConfigModal: React.FC<{
                 </TabsContent>
                 <TabsContent value="binary">
                     <div className="rounded border border-gray-200 p-3">
-                      {!flowOrgApi || !flowId || !flowRevidForPins ? (
+                      {!flowTeamApi || !flowId || !flowRevidForPins ? (
                         <div className="text-sm text-gray-600">
                           Binary pin uploads need a saved revision context. Save the flow, then reopen this modal to upload pinned binaries.
                         </div>
@@ -1503,7 +1503,7 @@ const FlowNodeConfigModal: React.FC<{
                                                 className="text-primary-700 hover:underline"
                                                 href={
                                                   r.storage_id
-                                                    ? `/fastapi/v0/orgs/${flowOrgApi.organizationId}/flows/${flowId}/revisions/${flowRevidForPins}/pins/blob?storage_id=${encodeURIComponent(r.storage_id)}&action=view`
+                                                    ? `/fastapi/v0/teams/${flowTeamApi.teamId}/flows/${flowId}/revisions/${flowRevidForPins}/pins/blob?storage_id=${encodeURIComponent(r.storage_id)}&action=view`
                                                     : undefined
                                                 }
                                                 target="_blank"

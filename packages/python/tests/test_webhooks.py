@@ -26,7 +26,7 @@ from analytiq_data.webhooks.dispatch import (
 from analytiq_data.msg_handlers.webhook import process_webhook_msg
 
 # Import shared test utilities
-from .conftest_utils import client, TEST_ORG_ID, get_auth_headers
+from .conftest_utils import client, TEST_TEAM_ID, get_auth_headers
 
 pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 
@@ -36,9 +36,9 @@ logger = logging.getLogger(__name__)
 assert os.environ["ENV"] == "pytest"
 
 
-def _assert_webhook_create_location(response, organization_id: str, endpoint_id: str) -> None:
+def _assert_webhook_create_location(response, team_id: str, endpoint_id: str) -> None:
     assert response.headers.get("location") == (
-        f"/fastapi/v0/orgs/{organization_id}/webhooks/{endpoint_id}"
+        f"/fastapi/v0/teams/{team_id}/webhooks/{endpoint_id}"
     )
 
 
@@ -85,7 +85,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
 
     # Create endpoint
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json=payload,
         headers=get_auth_headers(),
     )
@@ -93,7 +93,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
     data = response.json()
 
     endpoint_id = data["id"]
-    _assert_webhook_create_location(response, TEST_ORG_ID, endpoint_id)
+    _assert_webhook_create_location(response, TEST_TEAM_ID, endpoint_id)
     assert data["name"] == payload["name"]
     assert data["enabled"] is True
     assert data["url"] == payload["url"]
@@ -105,7 +105,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
 
     # List endpoints
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         headers=get_auth_headers(),
     )
     assert list_response.status_code == 200, list_response.json()
@@ -115,7 +115,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
 
     # Get single endpoint
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}",
         headers=get_auth_headers(),
     )
     assert get_response.status_code == 200, get_response.json()
@@ -124,7 +124,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
     assert get_data["url"] == payload["url"]
 
     # Check persistence in webhook_endpoints collection
-    doc = await test_db.webhook_endpoints.find_one({"organization_id": TEST_ORG_ID})
+    doc = await test_db.webhook_endpoints.find_one({"team_id": TEST_TEAM_ID})
     assert doc is not None
     assert doc["url"] == payload["url"]
     assert doc["auth_type"] == "header"
@@ -137,7 +137,7 @@ async def test_webhook_endpoint_create_and_get(test_db, mock_auth):
 async def test_webhook_create_enabled_requires_url(test_db, mock_auth):
     """Enabled endpoints must have a non-empty URL."""
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json={
             "enabled": True,
             "url": None,
@@ -152,7 +152,7 @@ async def test_webhook_create_enabled_requires_url(test_db, mock_auth):
 @pytest.mark.asyncio
 async def test_webhook_get_invalid_id_returns_404(test_db, mock_auth):
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/not-a-valid-object-id",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/not-a-valid-object-id",
         headers=get_auth_headers(),
     )
     assert response.status_code == 404
@@ -169,16 +169,16 @@ async def test_webhook_endpoint_update_clears_display_name(test_db, mock_auth):
         "auth_type": "hmac",
     }
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json=create_payload,
         headers=get_auth_headers(),
     )
     assert create_response.status_code == 201, create_response.json()
     endpoint_id = create_response.json()["id"]
-    _assert_webhook_create_location(create_response, TEST_ORG_ID, endpoint_id)
+    _assert_webhook_create_location(create_response, TEST_TEAM_ID, endpoint_id)
 
     clear_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}",
         json={"name": None},
         headers=get_auth_headers(),
     )
@@ -206,13 +206,13 @@ async def test_webhook_endpoint_update_secret_and_header(test_db, mock_auth):
         "auth_header_value": "supersecret",
     }
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json=create_payload,
         headers=get_auth_headers(),
     )
     assert create_response.status_code == 201, create_response.json()
     endpoint_id = create_response.json()["id"]
-    _assert_webhook_create_location(create_response, TEST_ORG_ID, endpoint_id)
+    _assert_webhook_create_location(create_response, TEST_TEAM_ID, endpoint_id)
 
     regen_secret = "whs_regenerated_secret_value"
     with patch("analytiq_data.webhooks.generate_webhook_secret", return_value=regen_secret):
@@ -223,7 +223,7 @@ async def test_webhook_endpoint_update_secret_and_header(test_db, mock_auth):
             "secret": "",
         }
         response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}",
             json=update_payload,
             headers=get_auth_headers(),
         )
@@ -312,10 +312,10 @@ async def test_send_delivery_retries_on_exception():
 async def test_enqueue_event_fanout_multiple_endpoints(test_db, mock_auth):
     logger.info("test_enqueue_event_fanout_multiple_endpoints() start")
 
-    # Insert two endpoints for the same org
+    # Insert two endpoints for the same team
     ep1_id = await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/hook1",
             "events": ["llm.completed"],
@@ -326,7 +326,7 @@ async def test_enqueue_event_fanout_multiple_endpoints(test_db, mock_auth):
     )
     ep2_id = await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/hook2",
             "events": ["llm.completed"],
@@ -345,7 +345,7 @@ async def test_enqueue_event_fanout_multiple_endpoints(test_db, mock_auth):
         analytiq_client = object()
         delivery_id = await ad.webhooks.enqueue_event(
             analytiq_client,
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             event_type="llm.completed",
             document_id=None,
             prompt=None,
@@ -355,7 +355,7 @@ async def test_enqueue_event_fanout_multiple_endpoints(test_db, mock_auth):
 
     assert delivery_id is not None
 
-    deliveries = await test_db[DELIVERIES_COLLECTION].find({"organization_id": TEST_ORG_ID}).to_list(length=None)
+    deliveries = await test_db[DELIVERIES_COLLECTION].find({"team_id": TEST_TEAM_ID}).to_list(length=None)
     assert len(deliveries) == 2
 
     event_ids = {d["event_id"] for d in deliveries}
@@ -383,17 +383,17 @@ async def test_webhook_endpoint_delete(test_db, mock_auth):
         "auth_type": "hmac",
     }
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json=create_payload,
         headers=get_auth_headers(),
     )
     assert create_response.status_code == 201, create_response.json()
     endpoint_id = create_response.json()["id"]
-    _assert_webhook_create_location(create_response, TEST_ORG_ID, endpoint_id)
+    _assert_webhook_create_location(create_response, TEST_TEAM_ID, endpoint_id)
 
     # Delete it
     delete_response = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}",
         headers=get_auth_headers(),
     )
     assert delete_response.status_code == 204
@@ -403,7 +403,7 @@ async def test_webhook_endpoint_delete(test_db, mock_auth):
 
     # 404 on get
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}",
         headers=get_auth_headers(),
     )
     assert get_response.status_code == 404
@@ -423,18 +423,18 @@ async def test_webhook_endpoint_test_route_enqueues_single_delivery(test_db, moc
         "auth_type": "hmac",
     }
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks",
         json=create_payload,
         headers=get_auth_headers(),
     )
     assert create_response.status_code == 201, create_response.json()
     endpoint_id = create_response.json()["id"]
-    _assert_webhook_create_location(create_response, TEST_ORG_ID, endpoint_id)
+    _assert_webhook_create_location(create_response, TEST_TEAM_ID, endpoint_id)
 
     # Patch queue send to avoid needing worker
     with patch("analytiq_data.webhooks.dispatch.ad.queue.send_msg", new_callable=AsyncMock) as mock_send_msg:
         resp = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/webhooks/{endpoint_id}/test",
+            f"/v0/teams/{TEST_TEAM_ID}/webhooks/{endpoint_id}/test",
             headers=get_auth_headers(),
         )
 
@@ -447,7 +447,7 @@ async def test_webhook_endpoint_test_route_enqueues_single_delivery(test_db, moc
     delivery = await test_db[DELIVERIES_COLLECTION].find_one({"_id": ObjectId(delivery_id)})
     assert delivery is not None
     assert delivery["event_type"] == "webhook.test"
-    assert delivery["organization_id"] == TEST_ORG_ID
+    assert delivery["team_id"] == TEST_TEAM_ID
     assert delivery.get("webhook_id") == endpoint_id
 
     # One queue message sent
@@ -463,7 +463,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
     # Create two endpoints
     ep1 = await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/hook1",
             "events": ["document.uploaded"],
@@ -474,7 +474,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
     )
     ep2 = await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/hook2",
             "events": ["document.uploaded"],
@@ -489,7 +489,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
     d1 = {
         "event_id": "evt1",
         "event_type": "document.uploaded",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "webhook_id": str(ep1.inserted_id),
         "status": "delivered",
         "attempts": 1,
@@ -502,7 +502,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
     d2 = {
         "event_id": "evt2",
         "event_type": "document.uploaded",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "webhook_id": str(ep2.inserted_id),
         "status": "failed",
         "attempts": 2,
@@ -516,7 +516,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
 
     # Without filter: both
     res_all = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries",
         headers=get_auth_headers(),
     )
     assert res_all.status_code == 200, res_all.json()
@@ -526,7 +526,7 @@ async def test_list_deliveries_with_and_without_webhook_filter(test_db, mock_aut
 
     # Filter by ep1
     res_ep1 = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries",
         params={"webhook_id": str(ep1.inserted_id)},
         headers=get_auth_headers(),
     )
@@ -547,7 +547,7 @@ async def test_get_delivery_and_retry(test_db, mock_auth):
     delivery_doc = {
         "event_id": "evt_retry",
         "event_type": "document.error",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "failed",
         "attempts": 1,
         "max_attempts": 3,
@@ -562,7 +562,7 @@ async def test_get_delivery_and_retry(test_db, mock_auth):
 
     # Get delivery
     res_get = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{delivery_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{delivery_id}",
         headers=get_auth_headers(),
     )
     assert res_get.status_code == 200, res_get.json()
@@ -573,7 +573,7 @@ async def test_get_delivery_and_retry(test_db, mock_auth):
     # Retry
     with patch("analytiq_data.webhooks.dispatch.ad.queue.send_msg", new_callable=AsyncMock) as mock_send_msg:
         res_retry = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{delivery_id}/retry",
+            f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{delivery_id}/retry",
             headers=get_auth_headers(),
         )
 
@@ -1038,7 +1038,7 @@ async def test_mark_delivered(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "processing",
         "attempts": 1,
         "created_at": datetime.now(UTC),
@@ -1076,7 +1076,7 @@ async def test_mark_failed(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "processing",
         "attempts": 10,
         "max_attempts": 10,
@@ -1114,7 +1114,7 @@ async def test_mark_retry_schedules_next_attempt(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "processing",
         "attempts": 2,
         "max_attempts": 10,
@@ -1156,7 +1156,7 @@ async def test_mark_retry_fails_after_max_attempts(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "processing",
         "attempts": 10,
         "max_attempts": 10,
@@ -1193,10 +1193,10 @@ async def test_enqueue_event_creates_delivery_single_endpoint(test_db, mock_auth
     """Test enqueue_event creates a delivery record for a single endpoint and sends queue message"""
     logger.info("test_enqueue_event_creates_delivery_single_endpoint() start")
 
-    # Set up a single webhook endpoint for the organization
+    # Set up a single webhook endpoint for the team
     await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/webhook",
             "events": None,
@@ -1213,7 +1213,7 @@ async def test_enqueue_event_creates_delivery_single_endpoint(test_db, mock_auth
         with patch("analytiq_data.webhooks.dispatch.ad.queue.send_msg", new_callable=AsyncMock) as mock_send:
             delivery_id = await ad.webhooks.enqueue_event(
                 analytiq_client,
-                organization_id=TEST_ORG_ID,
+                team_id=TEST_TEAM_ID,
                 event_type="webhook.test",
                 document_id=None,
             )
@@ -1225,7 +1225,7 @@ async def test_enqueue_event_creates_delivery_single_endpoint(test_db, mock_auth
     delivery = await test_db[DELIVERIES_COLLECTION].find_one({"_id": ObjectId(delivery_id)})
     assert delivery is not None
     assert delivery["event_type"] == "webhook.test"
-    assert delivery["organization_id"] == TEST_ORG_ID
+    assert delivery["team_id"] == TEST_TEAM_ID
     assert delivery["status"] == "pending"
     assert delivery["target_url"] == "https://example.com/webhook"
 
@@ -1240,7 +1240,7 @@ async def test_enqueue_event_returns_none_when_disabled(test_db, mock_auth):
     # Set up a disabled endpoint
     await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": False,
             "url": "https://example.com/webhook",
             "events": None,
@@ -1255,7 +1255,7 @@ async def test_enqueue_event_returns_none_when_disabled(test_db, mock_auth):
     with patch("analytiq_data.webhooks.dispatch.ad.common.get_async_db", return_value=test_db):
         delivery_id = await ad.webhooks.enqueue_event(
             analytiq_client,
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             event_type="document.uploaded",
             document_id=None,
         )
@@ -1273,7 +1273,7 @@ async def test_enqueue_event_filters_by_event_type(test_db, mock_auth):
     # Set up endpoint with limited events
     await test_db.webhook_endpoints.insert_one(
         {
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "enabled": True,
             "url": "https://example.com/webhook",
             "events": ["document.uploaded"],  # Only document.uploaded
@@ -1289,7 +1289,7 @@ async def test_enqueue_event_filters_by_event_type(test_db, mock_auth):
         # This should be filtered out
         delivery_id = await ad.webhooks.enqueue_event(
             analytiq_client,
-            organization_id=TEST_ORG_ID,
+            team_id=TEST_TEAM_ID,
             event_type="llm.completed",
             document_id=None,
         )
@@ -1310,7 +1310,7 @@ async def test_claim_delivery_by_id(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "pending",
         "attempts": 0,
         "next_attempt_at": now - timedelta(seconds=1),  # Due in the past
@@ -1341,7 +1341,7 @@ async def test_claim_delivery_by_id_not_due(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_test",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "pending",
         "attempts": 0,
         "next_attempt_at": now + timedelta(hours=1),  # Due in the future
@@ -1375,7 +1375,7 @@ async def test_claim_next_due_delivery(test_db, mock_auth):
             "_id": delivery1_id,
             "event_id": "evt_1",
             "event_type": "webhook.test",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "pending",
             "attempts": 0,
             "next_attempt_at": now - timedelta(minutes=5),  # Due 5 min ago
@@ -1386,7 +1386,7 @@ async def test_claim_next_due_delivery(test_db, mock_auth):
             "_id": delivery2_id,
             "event_id": "evt_2",
             "event_type": "webhook.test",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "pending",
             "attempts": 0,
             "next_attempt_at": now - timedelta(minutes=1),  # Due 1 min ago
@@ -1426,7 +1426,7 @@ async def test_list_webhook_deliveries(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": "evt_1",
             "event_type": "document.uploaded",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "delivered",
             "attempts": 1,
             "max_attempts": 10,
@@ -1437,7 +1437,7 @@ async def test_list_webhook_deliveries(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": "evt_2",
             "event_type": "llm.completed",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "failed",
             "attempts": 10,
             "max_attempts": 10,
@@ -1447,7 +1447,7 @@ async def test_list_webhook_deliveries(test_db, mock_auth):
     ])
 
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries",
         headers=get_auth_headers(),
     )
 
@@ -1474,7 +1474,7 @@ async def test_list_webhook_deliveries_with_filters(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": "evt_1",
             "event_type": "document.uploaded",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "delivered",
             "attempts": 1,
             "max_attempts": 10,
@@ -1485,7 +1485,7 @@ async def test_list_webhook_deliveries_with_filters(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": "evt_2",
             "event_type": "llm.completed",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "failed",
             "attempts": 10,
             "max_attempts": 10,
@@ -1496,7 +1496,7 @@ async def test_list_webhook_deliveries_with_filters(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": "evt_3",
             "event_type": "document.uploaded",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "failed",
             "attempts": 10,
             "max_attempts": 10,
@@ -1507,7 +1507,7 @@ async def test_list_webhook_deliveries_with_filters(test_db, mock_auth):
 
     # Filter by status
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries?status=failed",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries?status=failed",
         headers=get_auth_headers(),
     )
     assert response.status_code == 200
@@ -1517,7 +1517,7 @@ async def test_list_webhook_deliveries_with_filters(test_db, mock_auth):
 
     # Filter by event_type
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries?event_type=document.uploaded",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries?event_type=document.uploaded",
         headers=get_auth_headers(),
     )
     assert response.status_code == 200
@@ -1541,7 +1541,7 @@ async def test_list_webhook_deliveries_pagination(test_db, mock_auth):
             "_id": ObjectId(),
             "event_id": f"evt_{i}",
             "event_type": "webhook.test",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "status": "delivered",
             "attempts": 1,
             "max_attempts": 10,
@@ -1551,7 +1551,7 @@ async def test_list_webhook_deliveries_pagination(test_db, mock_auth):
 
     # Get first page
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries?skip=0&limit=2",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries?skip=0&limit=2",
         headers=get_auth_headers(),
     )
     assert response.status_code == 200
@@ -1562,7 +1562,7 @@ async def test_list_webhook_deliveries_pagination(test_db, mock_auth):
 
     # Get second page
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries?skip=2&limit=2",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries?skip=2&limit=2",
         headers=get_auth_headers(),
     )
     assert response.status_code == 200
@@ -1590,7 +1590,7 @@ async def test_get_webhook_delivery_details(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_detail",
         "event_type": "document.uploaded",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "document_id": "doc_123",
         "status": "delivered",
         "attempts": 1,
@@ -1605,7 +1605,7 @@ async def test_get_webhook_delivery_details(test_db, mock_auth):
     })
 
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{delivery_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{delivery_id}",
         headers=get_auth_headers(),
     )
 
@@ -1627,7 +1627,7 @@ async def test_get_webhook_delivery_not_found(test_db, mock_auth):
 
     fake_id = ObjectId()
     response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{fake_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{fake_id}",
         headers=get_auth_headers(),
     )
 
@@ -1648,7 +1648,7 @@ async def test_retry_webhook_delivery(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_retry",
         "event_type": "document.uploaded",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "failed",
         "attempts": 10,
         "max_attempts": 10,
@@ -1658,7 +1658,7 @@ async def test_retry_webhook_delivery(test_db, mock_auth):
 
     with patch("analytiq_data.queue.send_msg", new_callable=AsyncMock):
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{delivery_id}/retry",
+            f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{delivery_id}/retry",
             headers=get_auth_headers(),
         )
 
@@ -1681,7 +1681,7 @@ async def test_retry_webhook_delivery_not_found(test_db, mock_auth):
 
     fake_id = ObjectId()
     response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/webhooks/deliveries/{fake_id}/retry",
+        f"/v0/teams/{TEST_TEAM_ID}/webhooks/deliveries/{fake_id}/retry",
         headers=get_auth_headers(),
     )
 
@@ -1707,7 +1707,7 @@ async def test_process_webhook_msg_success(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_msg",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "pending",
         "attempts": 0,
         "max_attempts": 10,
@@ -1787,7 +1787,7 @@ async def test_process_webhook_msg_delivery_not_claimed(test_db, mock_auth):
         "_id": delivery_id,
         "event_id": "evt_msg",
         "event_type": "webhook.test",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "status": "processing",
         "attempts": 1,
         "max_attempts": 10,

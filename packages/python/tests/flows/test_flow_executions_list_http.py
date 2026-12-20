@@ -1,4 +1,4 @@
-"""HTTP tests for org-wide execution list (summary payloads)."""
+"""HTTP tests for team-wide execution list (summary payloads)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _std_manual_node() -> dict:
@@ -33,14 +33,14 @@ def _std_manual_node() -> dict:
 @pytest_asyncio.fixture
 async def flow_with_heavy_execution(mock_auth, test_db):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "execution list summary test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "execution list summary test",
@@ -62,7 +62,7 @@ async def flow_with_heavy_execution(mock_auth, test_db):
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "success",
             "started_at": datetime.now(UTC),
@@ -87,7 +87,7 @@ async def test_list_executions_returns_summary_without_run_data(flow_with_heavy_
     flow_id, exec_id = flow_with_heavy_execution
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/executions",
+        f"/v0/teams/{TEST_TEAM_ID}/executions",
         params={"flow_id": flow_id, "limit": 20, "offset": 0},
         headers=get_auth_headers(),
     )
@@ -111,7 +111,7 @@ async def test_list_executions_includes_flow_name_when_joined(flow_with_heavy_ex
     flow_id, _exec_id = flow_with_heavy_execution
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/executions",
+        f"/v0/teams/{TEST_TEAM_ID}/executions",
         params={"limit": 50, "offset": 0},
         headers=get_auth_headers(),
     )

@@ -7,9 +7,9 @@ from app import limits
 from .conftest_utils import client, get_auth_headers
 
 
-def _list_orgs(params: dict | None = None):
+def _list_teams(params: dict | None = None):
     return client.get(
-        "/v0/account/organizations",
+        "/v0/account/teams",
         params=params or {},
         headers=get_auth_headers(),
     )
@@ -56,32 +56,32 @@ async def _seed_search_fixtures(test_db) -> dict[str, str]:
         },
     ])
 
-    acme_org_id = str(ObjectId())
-    beta_org_id = str(ObjectId())
-    literal_org_id = str(ObjectId())
+    acme_team_id = str(ObjectId())
+    beta_team_id = str(ObjectId())
+    literal_team_id = str(ObjectId())
 
-    await test_db.organizations.insert_many([
+    await test_db.teams.insert_many([
         {
-            "_id": ObjectId(acme_org_id),
+            "_id": ObjectId(acme_team_id),
             "name": "Acme Invoice Team",
             "members": [{"user_id": alice_id, "permission_group_ids": ["admin"]}],
-            "type": "team",
+            "type": "business",
             "created_at": now,
             "updated_at": now,
         },
         {
-            "_id": ObjectId(beta_org_id),
+            "_id": ObjectId(beta_team_id),
             "name": "Beta Corporation",
             "members": [{"user_id": bob_id, "permission_group_ids": ["builder"]}],
-            "type": "team",
+            "type": "business",
             "created_at": now,
             "updated_at": now,
         },
         {
-            "_id": ObjectId(literal_org_id),
-            "name": "Literal (.*) Org",
+            "_id": ObjectId(literal_team_id),
+            "name": "Literal (.*) Team",
             "members": [{"user_id": regex_user_id, "permission_group_ids": ["builder"]}],
-            "type": "team",
+            "type": "business",
             "created_at": now,
             "updated_at": now,
         },
@@ -91,9 +91,9 @@ async def _seed_search_fixtures(test_db) -> dict[str, str]:
         "alice_id": alice_id,
         "bob_id": bob_id,
         "regex_user_id": regex_user_id,
-        "acme_org_id": acme_org_id,
-        "beta_org_id": beta_org_id,
-        "literal_org_id": literal_org_id,
+        "acme_team_id": acme_team_id,
+        "beta_team_id": beta_team_id,
+        "literal_team_id": literal_team_id,
     }
 
 
@@ -103,72 +103,72 @@ async def search_fixtures(test_db):
 
 
 @pytest.mark.asyncio
-async def test_org_name_search_substring_case_insensitive(search_fixtures, mock_auth):
-    resp = _list_orgs({"name_search": "invoice"})
+async def test_team_name_search_substring_case_insensitive(search_fixtures, mock_auth):
+    resp = _list_teams({"name_search": "invoice"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    names = {org["name"] for org in data["organizations"]}
+    names = {team["name"] for team in data["teams"]}
     assert names == {"Acme Invoice Team"}
 
-    resp = _list_orgs({"name_search": "INVOICE"})
+    resp = _list_teams({"name_search": "INVOICE"})
     assert resp.status_code == 200, resp.text
     assert resp.json()["total_count"] == 1
 
 
 @pytest.mark.asyncio
-async def test_org_name_search_treats_regex_metacharacters_literally(search_fixtures, mock_auth):
-    resp = _list_orgs({"name_search": ".*"})
+async def test_team_name_search_treats_regex_metacharacters_literally(search_fixtures, mock_auth):
+    resp = _list_teams({"name_search": ".*"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    names = {org["name"] for org in data["organizations"]}
-    assert names == {"Literal (.*) Org"}
+    names = {team["name"] for team in data["teams"]}
+    assert names == {"Literal (.*) Team"}
 
 
 @pytest.mark.asyncio
-async def test_org_name_search_rejects_overlong_term(search_fixtures, mock_auth):
+async def test_team_name_search_rejects_overlong_term(search_fixtures, mock_auth):
     overlong = "a" * (limits.MAX_SEARCH_TERM_LENGTH + 1)
-    resp = _list_orgs({"name_search": overlong})
+    resp = _list_teams({"name_search": overlong})
     assert resp.status_code == 400
     assert f"maximum length of {limits.MAX_SEARCH_TERM_LENGTH}" in resp.json()["detail"]
 
 
 @pytest.mark.asyncio
-async def test_org_member_search_by_name_and_email(search_fixtures, mock_auth):
-    resp = _list_orgs({"member_search": "alice.search"})
+async def test_team_member_search_by_name_and_email(search_fixtures, mock_auth):
+    resp = _list_teams({"member_search": "alice.search"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert data["total_count"] == 1
-    assert data["organizations"][0]["name"] == "Acme Invoice Team"
+    assert data["teams"][0]["name"] == "Acme Invoice Team"
 
-    resp = _list_orgs({"member_search": "bob.member@"})
+    resp = _list_teams({"member_search": "bob.member@"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert data["total_count"] == 1
-    assert data["organizations"][0]["name"] == "Beta Corporation"
+    assert data["teams"][0]["name"] == "Beta Corporation"
 
 
 @pytest.mark.asyncio
-async def test_org_member_search_treats_regex_metacharacters_literally(search_fixtures, mock_auth):
-    resp = _list_orgs({"member_search": "(a+)+"})
+async def test_team_member_search_treats_regex_metacharacters_literally(search_fixtures, mock_auth):
+    resp = _list_teams({"member_search": "(a+)+"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
     assert data["total_count"] == 1
-    assert data["organizations"][0]["name"] == "Literal (.*) Org"
+    assert data["teams"][0]["name"] == "Literal (.*) Team"
 
 
 @pytest.mark.asyncio
-async def test_org_member_search_no_match_returns_empty(search_fixtures, mock_auth):
-    resp = _list_orgs({"member_search": "definitely-not-a-member"})
+async def test_team_member_search_no_match_returns_empty(search_fixtures, mock_auth):
+    resp = _list_teams({"member_search": "definitely-not-a-member"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["organizations"] == []
+    assert data["teams"] == []
     assert data["total_count"] == 0
 
 
 @pytest.mark.asyncio
-async def test_org_member_search_rejects_overlong_term(search_fixtures, mock_auth):
+async def test_team_member_search_rejects_overlong_term(search_fixtures, mock_auth):
     overlong = "a" * (limits.MAX_SEARCH_TERM_LENGTH + 1)
-    resp = _list_orgs({"member_search": overlong})
+    resp = _list_teams({"member_search": overlong})
     assert resp.status_code == 400
     assert f"maximum length of {limits.MAX_SEARCH_TERM_LENGTH}" in resp.json()["detail"]
 

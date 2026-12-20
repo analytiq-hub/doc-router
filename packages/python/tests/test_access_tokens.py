@@ -6,7 +6,7 @@ from datetime import datetime, UTC, timedelta
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers,
     get_token_headers,
 )
@@ -30,7 +30,7 @@ async def test_access_tokens(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             json=token_data,
             headers=get_auth_headers()
         )
@@ -47,7 +47,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 2: List access tokens to verify it was created
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             headers=get_auth_headers()
         )
         
@@ -73,7 +73,7 @@ async def test_access_tokens(test_db, mock_auth):
             
             # Call the list documents API using the token
             docs_response = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/documents",
+                f"/v0/teams/{TEST_TEAM_ID}/documents",
                 headers=token_headers
             )
             
@@ -89,7 +89,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 4: Delete the access token
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens/{token_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens/{token_id}",
             headers=get_auth_headers()
         )
         
@@ -97,7 +97,7 @@ async def test_access_tokens(test_db, mock_auth):
         
         # Step 5: List access tokens again to verify it was deleted
         list_after_delete_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
             headers=get_auth_headers()
         )
         
@@ -118,7 +118,7 @@ async def test_access_tokens(test_db, mock_auth):
             
             # This should fail with 401 Unauthorized since the token was deleted
             docs_response_with_deleted_token = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/documents",
+                f"/v0/teams/{TEST_TEAM_ID}/documents",
                 headers=deleted_token_headers
             )
             
@@ -162,7 +162,7 @@ async def test_account_access_tokens(test_db, mock_auth):
         assert token_result["name"] == "Test Account API Token"
         assert token_result["lifetime"] == 60
         assert "token" in token_result  # The actual token value
-        assert token_result["organization_id"] is None  # Should be None for account tokens
+        assert token_result["team_id"] is None  # Should be None for account tokens
         
         token_id = token_result["id"]
         api_token = token_result["token"]  # Store the actual token value
@@ -182,9 +182,9 @@ async def test_account_access_tokens(test_db, mock_auth):
         assert created_token is not None
         assert created_token["name"] == "Test Account API Token"
         assert created_token["lifetime"] == 60
-        assert created_token["organization_id"] is None
+        assert created_token["team_id"] is None
         
-        # Step 3: Test the token functionality by calling the list organizations API
+        # Step 3: Test the token functionality by calling the list teams API
         # Temporarily clear the mock authentication to test real token authentication
         from app.main import app
         original_overrides = app.dependency_overrides.copy()
@@ -194,20 +194,20 @@ async def test_account_access_tokens(test_db, mock_auth):
             # Create headers using the actual API token
             token_headers = get_token_headers(api_token)
             
-            # Call the list organizations API using the token
-            orgs_response = client.get(
-                f"/v0/account/organizations",
+            # Call the list teams API using the token
+            teams_response = client.get(
+                f"/v0/account/teams",
                 headers=token_headers
             )
             
-            # The API should return 200 and show organizations for the user
-            assert orgs_response.status_code == 200
-            orgs_data = orgs_response.json()
-            assert "organizations" in orgs_data
+            # The API should return 200 and show teams for the user
+            assert teams_response.status_code == 200
+            teams_data = teams_response.json()
+            assert "teams" in teams_data
             
-            # Verify that the test organization is in the list
-            test_org_found = any(org["id"] == TEST_ORG_ID for org in orgs_data["organizations"])
-            assert test_org_found, "Test organization should be visible with account token"
+            # Verify that the test team is in the list
+            test_team_found = any(team["id"] == TEST_TEAM_ID for team in teams_data["teams"])
+            assert test_team_found, "Test team should be visible with account token"
         finally:
             # Restore the mock authentication
             app.dependency_overrides = original_overrides
@@ -238,20 +238,20 @@ async def test_account_access_tokens(test_db, mock_auth):
         app.dependency_overrides.clear()
         
         try:
-            # Try to use the deleted token to call the list organizations API
+            # Try to use the deleted token to call the list teams API
             deleted_token_headers = get_token_headers(api_token)
             
             # This should fail with 401 Unauthorized since the token was deleted
-            orgs_response_with_deleted_token = client.get(
-                f"/v0/account/organizations",
+            teams_response_with_deleted_token = client.get(
+                f"/v0/account/teams",
                 headers=deleted_token_headers
             )
             
             # Verify that the API call fails with 401 Unauthorized
-            assert orgs_response_with_deleted_token.status_code == 401, "Deleted token should not be accepted"
+            assert teams_response_with_deleted_token.status_code == 401, "Deleted token should not be accepted"
             
             # Optionally check the error message
-            error_data = orgs_response_with_deleted_token.json()
+            error_data = teams_response_with_deleted_token.json()
             assert "detail" in error_data
             assert "Invalid authentication credentials" in error_data["detail"]
         finally:
@@ -264,26 +264,26 @@ async def test_account_access_tokens(test_db, mock_auth):
     logger.info(f"test_account_access_tokens() end")
 
 @pytest.mark.asyncio
-async def test_get_organization_from_token(test_db, mock_auth):
-    """Test the get_organization_from_token endpoint"""
-    logger.info(f"test_get_organization_from_token() start")
+async def test_get_team_from_token(test_db, mock_auth):
+    """Test the get_team_from_token endpoint"""
+    logger.info(f"test_get_team_from_token() start")
     
     try:
-        # Step 1: Create an organization-level access token
-        org_token_data = {
-            "name": "Test Org API Token",
+        # Step 1: Create a team-level access token
+        team_token_data = {
+            "name": "Test Team API Token",
             "lifetime": 30
         }
         
-        create_org_token_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
-            json=org_token_data,
+        create_team_token_response = client.post(
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
+            json=team_token_data,
             headers=get_auth_headers()
         )
         
-        assert create_org_token_response.status_code == 200
-        org_token_result = create_org_token_response.json()
-        org_api_token = org_token_result["token"]
+        assert create_team_token_response.status_code == 200
+        team_token_result = create_team_token_response.json()
+        team_api_token = team_token_result["token"]
         
         # Step 2: Create an account-level access token
         account_token_data = {
@@ -301,41 +301,41 @@ async def test_get_organization_from_token(test_db, mock_auth):
         account_token_result = create_account_token_response.json()
         account_api_token = account_token_result["token"]
         
-        # Step 3: Test resolving organization token to organization ID, name, and type
-        resolve_org_response = client.get(
-            f"/v0/account/token/organization?token={org_api_token}"
+        # Step 3: Test resolving team token to team ID, name, and type
+        resolve_team_response = client.get(
+            f"/v0/account/token/team?token={team_api_token}"
         )
 
-        assert resolve_org_response.status_code == 200
-        org_resolve_data = resolve_org_response.json()
-        assert "organization_id" in org_resolve_data
-        assert org_resolve_data["organization_id"] == TEST_ORG_ID
-        # Verify new organization_name field
-        assert "organization_name" in org_resolve_data
-        assert org_resolve_data["organization_name"] == "Test Organization"
-        # Verify new organization_type field
-        assert "organization_type" in org_resolve_data
-        assert org_resolve_data["organization_type"] == "team"
+        assert resolve_team_response.status_code == 200
+        team_resolve_data = resolve_team_response.json()
+        assert "team_id" in team_resolve_data
+        assert team_resolve_data["team_id"] == TEST_TEAM_ID
+        # Verify new team_name field
+        assert "team_name" in team_resolve_data
+        assert team_resolve_data["team_name"] == "Test Team"
+        # Verify new team_type field
+        assert "team_type" in team_resolve_data
+        assert team_resolve_data["team_type"] == "business"
 
-        # Step 4: Test resolving account token to organization ID (should return null for all fields)
+        # Step 4: Test resolving account token to team ID (should return null for all fields)
         resolve_account_response = client.get(
-            f"/v0/account/token/organization?token={account_api_token}"
+            f"/v0/account/token/team?token={account_api_token}"
         )
 
         assert resolve_account_response.status_code == 200
         account_resolve_data = resolve_account_response.json()
-        assert "organization_id" in account_resolve_data
-        assert account_resolve_data["organization_id"] is None
-        # Verify organization_name is null for account tokens
-        assert "organization_name" in account_resolve_data
-        assert account_resolve_data["organization_name"] is None
-        # Verify organization_type is null for account tokens
-        assert "organization_type" in account_resolve_data
-        assert account_resolve_data["organization_type"] is None
+        assert "team_id" in account_resolve_data
+        assert account_resolve_data["team_id"] is None
+        # Verify team_name is null for account tokens
+        assert "team_name" in account_resolve_data
+        assert account_resolve_data["team_name"] is None
+        # Verify team_type is null for account tokens
+        assert "team_type" in account_resolve_data
+        assert account_resolve_data["team_type"] is None
         
         # Step 5: Test with invalid token
         invalid_token_response = client.get(
-            f"/v0/account/token/organization?token=invalid_token_12345"
+            f"/v0/account/token/team?token=invalid_token_12345"
         )
         
         assert invalid_token_response.status_code == 401
@@ -345,28 +345,28 @@ async def test_get_organization_from_token(test_db, mock_auth):
         
         # Step 6: Test with empty token
         empty_token_response = client.get(
-            f"/v0/account/token/organization?token="
+            f"/v0/account/token/team?token="
         )
         
         assert empty_token_response.status_code == 401  # Invalid token for empty string
         
         # Step 7: Test with missing token parameter
         missing_token_response = client.get(
-            f"/v0/account/token/organization"
+            f"/v0/account/token/team"
         )
         
         assert missing_token_response.status_code == 422  # Validation error for missing required parameter
         
         # Step 8: Clean up - delete the tokens
-        org_token_id = org_token_result["id"]
+        team_token_id = team_token_result["id"]
         account_token_id = account_token_result["id"]
         
-        # Delete org token
-        delete_org_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/access_tokens/{org_token_id}",
+        # Delete team token
+        delete_team_response = client.delete(
+            f"/v0/teams/{TEST_TEAM_ID}/access_tokens/{team_token_id}",
             headers=get_auth_headers()
         )
-        assert delete_org_response.status_code == 200
+        assert delete_team_response.status_code == 200
         
         # Delete account token
         delete_account_response = client.delete(
@@ -376,20 +376,20 @@ async def test_get_organization_from_token(test_db, mock_auth):
         assert delete_account_response.status_code == 200
         
         # Step 9: Test that deleted tokens no longer resolve
-        deleted_org_response = client.get(
-            f"/v0/account/token/organization?token={org_api_token}"
+        deleted_team_response = client.get(
+            f"/v0/account/token/team?token={team_api_token}"
         )
-        assert deleted_org_response.status_code == 401
+        assert deleted_team_response.status_code == 401
         
         deleted_account_response = client.get(
-            f"/v0/account/token/organization?token={account_api_token}"
+            f"/v0/account/token/team?token={account_api_token}"
         )
         assert deleted_account_response.status_code == 401
         
     finally:
         pass  # mock_auth fixture handles cleanup
     
-    logger.info(f"test_get_organization_from_token() end")
+    logger.info(f"test_get_team_from_token() end")
 
 
 @pytest.mark.asyncio
@@ -401,7 +401,7 @@ async def test_expired_access_token_rejected(test_db, mock_auth):
     }
 
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+        f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
         json=token_data,
         headers=get_auth_headers(),
     )
@@ -422,7 +422,7 @@ async def test_expired_access_token_rejected(test_db, mock_auth):
 
     try:
         docs_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             headers=get_token_headers(api_token),
         )
         assert docs_response.status_code == 401

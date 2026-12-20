@@ -45,7 +45,7 @@ def test_attachment_binary_property_names_defaults_to_all_item_binaries() -> Non
 @pytest.mark.asyncio
 async def test_resolve_outbound_attachments_reads_item_binary() -> None:
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",

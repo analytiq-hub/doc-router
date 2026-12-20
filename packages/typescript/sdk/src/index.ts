@@ -1,6 +1,6 @@
 // Main SDK classes
 export { DocRouterAccount } from './docrouter-account';
-export { DocRouterOrg } from './docrouter-org';
+export { DocRouterTeam } from './docrouter-team';
 export { normalizeOcrBlocksPayload } from './ocr-blocks';
 
 // HTTP client (for advanced usage)

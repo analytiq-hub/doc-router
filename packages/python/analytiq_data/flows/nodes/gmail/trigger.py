@@ -46,7 +46,7 @@ class FlowsGmailTriggerNode:
             "slot": "gmailOAuth2",
             "label": "Credential to connect with",
             "required": True,
-            "docrouter_binding": "organization_credential_kind:gmailOAuth2",
+            "docrouter_binding": "team_credential_kind:gmailOAuth2",
         },
     ]
 

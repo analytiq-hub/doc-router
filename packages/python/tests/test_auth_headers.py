@@ -3,7 +3,7 @@ import pytest
 import logging
 
 from .conftest_utils import (
-    client, TEST_ORG_ID,
+    client, TEST_TEAM_ID,
     get_auth_headers,
 )
 
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 assert __import__("os").environ["ENV"] == "pytest"
 
-PROTECTED_URL = f"/v0/orgs/{TEST_ORG_ID}/documents"
+PROTECTED_URL = f"/v0/teams/{TEST_TEAM_ID}/documents"
 
 
 def _bearer_headers(token: str) -> dict:
@@ -26,10 +26,10 @@ def _api_key_headers(token: str) -> dict:
 
 @pytest.mark.asyncio
 async def test_bearer_token_accepted(test_db, mock_auth):
-    """Authorization: Bearer {token} is accepted for org-scoped endpoints."""
-    # Create an org-scoped token via mocked auth
+    """Authorization: Bearer {token} is accepted for team-scoped endpoints."""
+    # Create a team-scoped token via mocked auth
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+        f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
         json={"name": "bearer-test", "lifetime": 30},
         headers=get_auth_headers(),
     )
@@ -49,9 +49,9 @@ async def test_bearer_token_accepted(test_db, mock_auth):
 
 @pytest.mark.asyncio
 async def test_x_api_key_header_accepted(test_db, mock_auth):
-    """X-Api-Key: {token} is accepted for org-scoped endpoints."""
+    """X-Api-Key: {token} is accepted for team-scoped endpoints."""
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
+        f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
         json={"name": "xapikey-test", "lifetime": 30},
         headers=get_auth_headers(),
     )
@@ -124,12 +124,12 @@ async def test_bearer_and_x_api_key_for_account_endpoint(test_db, mock_auth):
     app.dependency_overrides.clear()
     try:
         bearer_resp = client.get(
-            "/v0/account/organizations", headers=_bearer_headers(api_token)
+            "/v0/account/teams", headers=_bearer_headers(api_token)
         )
         assert bearer_resp.status_code == 200, bearer_resp.text
 
         xkey_resp = client.get(
-            "/v0/account/organizations", headers=_api_key_headers(api_token)
+            "/v0/account/teams", headers=_api_key_headers(api_token)
         )
         assert xkey_resp.status_code == 200, xkey_resp.text
     finally:
@@ -137,11 +137,11 @@ async def test_bearer_and_x_api_key_for_account_endpoint(test_db, mock_auth):
 
 
 @pytest.mark.asyncio
-async def test_bearer_and_x_api_key_for_org_endpoint(test_db, mock_auth):
-    """Both auth methods work for org-level endpoints."""
+async def test_bearer_and_x_api_key_for_team_endpoint(test_db, mock_auth):
+    """Both auth methods work for team-level endpoints."""
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/access_tokens",
-        json={"name": "org-dual-auth-test", "lifetime": 30},
+        f"/v0/teams/{TEST_TEAM_ID}/access_tokens",
+        json={"name": "team-dual-auth-test", "lifetime": 30},
         headers=get_auth_headers(),
     )
     assert resp.status_code == 200

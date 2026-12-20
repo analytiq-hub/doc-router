@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 
 interface FormNameModalProps {
   isOpen: boolean;
@@ -7,7 +7,7 @@ interface FormNameModalProps {
   formName: string;
   onSubmit: (newName: string) => Promise<void>;
   isCloning?: boolean;
-  organizationId: string;
+  teamId: string;
 }
 
 const FormNameModal: React.FC<FormNameModalProps> = ({ 
@@ -16,9 +16,9 @@ const FormNameModal: React.FC<FormNameModalProps> = ({
   formName, 
   onSubmit,
   isCloning = false,
-  organizationId
+  teamId
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [newName, setNewName] = useState(formName);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +34,7 @@ const FormNameModal: React.FC<FormNameModalProps> = ({
     if (isOpen) {
       const fetchFormNames = async () => {
         try {
-          const response = await docRouterOrgApi.listForms({
+          const response = await docRouterTeamApi.listForms({
             skip: 0,
             limit: 100
           });
@@ -47,7 +47,7 @@ const FormNameModal: React.FC<FormNameModalProps> = ({
       
       fetchFormNames();
     }
-  }, [isOpen, docRouterOrgApi]);
+  }, [isOpen, docRouterTeamApi]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

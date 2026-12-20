@@ -7,7 +7,7 @@ from analytiq_data.agent.tool_capabilities import (
     tool_definitions_for_capabilities,
 )
 from analytiq_data.agent.tool_registry import execute_tool, filter_tools_metadata
-from analytiq_data.org_permissions import (
+from analytiq_data.team_permissions import (
     BUILTIN_OPERATOR,
     BUILTIN_VIEWER,
     CAPABILITY_CONFIG_WRITE,
@@ -57,24 +57,24 @@ def test_tool_definitions_filtered_to_allowed_names():
 
 
 @pytest.mark.asyncio
-async def test_execute_tool_denies_config_write_for_operator(org_and_users, test_db):
+async def test_execute_tool_denies_config_write_for_operator(team_and_users, test_db):
     import analytiq_data as ad
 
-    org_id = org_and_users["org_id"]
-    member_id = org_and_users["member"]["id"]
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(org_id), "members.user_id": member_id},
+    team_id = team_and_users["team_id"]
+    member_id = team_and_users["member"]["id"]
+    await test_db.teams.update_one(
+        {"_id": ObjectId(team_id), "members.user_id": member_id},
         {"$set": {"members.$.permission_group_ids": [BUILTIN_OPERATOR]}},
     )
-    ctx = await ad.org_permissions.load_org_member_context(
-        test_db, org_id, member_id
+    ctx = await ad.team_permissions.load_team_member_context(
+        test_db, team_id, member_id
     )
     assert ctx is not None
     assert CAPABILITY_CONFIG_WRITE not in ctx.capabilities
 
     context = {
         "analytiq_client": ad.common.get_analytiq_client(),
-        "organization_id": org_id,
+        "team_id": team_id,
         "document_id": "000000000000000000000001",
         "created_by": member_id,
         "capabilities": ctx.capabilities,
@@ -89,27 +89,27 @@ async def test_execute_tool_denies_config_write_for_operator(org_and_users, test
 
 
 @pytest.mark.asyncio
-async def test_chat_tools_endpoint_respects_operator(org_and_users, test_db):
+async def test_chat_tools_endpoint_respects_operator(team_and_users, test_db):
     from tests.conftest_utils import client, get_token_headers
 
-    org_id = org_and_users["org_id"]
-    member_id = org_and_users["member"]["id"]
+    team_id = team_and_users["team_id"]
+    member_id = team_and_users["member"]["id"]
     doc_id = str(ObjectId())
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(doc_id),
-            "organization_id": org_id,
+            "team_id": team_id,
             "user_file_name": "t.pdf",
             "upload_date": __import__("datetime").datetime.now(__import__("datetime").UTC),
         }
     )
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(org_id), "members.user_id": member_id},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(team_id), "members.user_id": member_id},
         {"$set": {"members.$.permission_group_ids": [BUILTIN_OPERATOR]}},
     )
     resp = client.get(
-        f"/v0/orgs/{org_id}/documents/{doc_id}/chat/tools",
-        headers=get_token_headers(org_and_users["member"]["token"]),
+        f"/v0/teams/{team_id}/documents/{doc_id}/chat/tools",
+        headers=get_token_headers(team_and_users["member"]["token"]),
     )
     assert resp.status_code == 200, resp.text
     data = resp.json()

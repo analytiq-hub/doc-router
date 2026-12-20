@@ -42,7 +42,7 @@ import {
   rewriteRfNodesDisplayRefsRemove,
   rewriteRfNodesDisplayRefsRename,
 } from './flowExpressionNodeRefs';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 import type { FlowExecutionBlobContext, FlowRevisionPinBlobContext } from './flowExecutionBlob';
 import FlowNodePalette from './FlowNodePalette';
 import {
@@ -72,7 +72,7 @@ import { inputHandleCount, inputPortType, outputPortType, portTypesCompatible, e
 import type { FlowConnectionType, FlowRfNodeData } from './flowRf';
 import { triggerReachabilityFromGraph } from './flowTriggerReachability';
 import { flowEditorPath, targetFlowIdFromFlowNode, targetFlowSubtitle } from './flowTargetFlow';
-import { useOrgFlowNameMap } from './useOrgFlowNameMap';
+import { useTeamFlowNameMap } from './useTeamFlowNameMap';
 import { flowNodeTypeFor, isValidFlowConnection } from './flowConnectionValidation';
 import { flowRunButtonCanvasClass, FLOW_EXECUTE_FLOW_LABEL, FLOW_NODE_PALETTE_WIDTH_PX } from './flowUiClasses';
 import { isFlowEditorEditableTarget, isFlowEditorUndoKey } from './flowGraphUndo';
@@ -349,8 +349,8 @@ const FlowEditor: React.FC<{
     seedRunData: Record<string, unknown>;
     toolTestRequest?: { tool_name: string; arguments: Record<string, unknown> };
   }) => void | Promise<void>;
-  /** Org API for flow credential pickers in the node modal. */
-  flowOrgApi?: DocRouterOrgApi | null;
+  /** Team API for flow credential pickers in the node modal. */
+  flowTeamApi?: DocRouterTeamApi | null;
   /** config.read without config.write — view graph, run tests, no structural edits. */
   viewOnly?: boolean;
 }> = ({
@@ -380,10 +380,10 @@ const FlowEditor: React.FC<{
   openConfigNodeId,
   onOpenConfigNodeIdChange,
   onExecuteStep,
-  flowOrgApi = null,
+  flowTeamApi = null,
   viewOnly = false,
 }) => {
-  const flowNameById = useOrgFlowNameMap(flowOrgApi);
+  const flowNameById = useTeamFlowNameMap(flowTeamApi);
   const [nodePaletteOpen, setNodePaletteOpen] = useState(false);
   const [paletteDrilledSection, setPaletteDrilledSection] = useState<FlowPaletteSectionId | null>(null);
   const [paletteDrilledNodeTypeKey, setPaletteDrilledNodeTypeKey] = useState<string | null>(null);
@@ -494,19 +494,19 @@ const FlowEditor: React.FC<{
 
   const flowBlobDownloadContext = useMemo((): FlowExecutionBlobContext | null => {
     const eid = executionForIo?.execution_id?.trim();
-    const oid = flowOrgApi?.organizationId?.trim();
+    const oid = flowTeamApi?.teamId?.trim();
     const fid = flowId?.trim();
     if (!eid || !oid || !fid) return null;
-    return { organizationId: oid, flowId: fid, executionId: eid };
-  }, [executionForIo?.execution_id, flowId, flowOrgApi?.organizationId]);
+    return { teamId: oid, flowId: fid, executionId: eid };
+  }, [executionForIo?.execution_id, flowId, flowTeamApi?.teamId]);
 
   const flowRevisionPinBlobContext = useMemo((): FlowRevisionPinBlobContext | null => {
     const revid = flowRevidForPins?.trim();
-    const oid = flowOrgApi?.organizationId?.trim();
+    const oid = flowTeamApi?.teamId?.trim();
     const fid = flowId?.trim();
     if (!revid || !oid || !fid) return null;
-    return { organizationId: oid, flowId: fid, flowRevid: revid };
-  }, [flowRevidForPins, flowId, flowOrgApi?.organizationId]);
+    return { teamId: oid, flowId: fid, flowRevid: revid };
+  }, [flowRevidForPins, flowId, flowTeamApi?.teamId]);
   const canvasEdges = useMemo(
     () => edgesWithRunDataItemCounts(toCanvasEdges(edges), runData, pinData ?? undefined),
     [edges, runData, pinData],
@@ -1189,13 +1189,13 @@ const FlowEditor: React.FC<{
         setConfigModalNodeId(nodeId);
       },
       onOpenTargetFlow: (nodeId: string) => {
-        const orgId = flowOrgApi?.organizationId?.trim();
-        if (!orgId) return;
+        const teamId = flowTeamApi?.teamId?.trim();
+        if (!teamId) return;
         const rfNode = nodes.find((n) => n.id === nodeId);
         if (!rfNode) return;
         const targetId = targetFlowIdFromFlowNode(rfNode.data.flowNode);
         if (!targetId) return;
-        window.open(flowEditorPath(orgId, targetId), '_blank', 'noopener,noreferrer');
+        window.open(flowEditorPath(teamId, targetId), '_blank', 'noopener,noreferrer');
       },
       onDeleteEdge: (edgeId: string) => {
         pushUndoSnapshot();
@@ -1216,7 +1216,7 @@ const FlowEditor: React.FC<{
     [
       edges,
       executeStepBusy,
-      flowOrgApi,
+      flowTeamApi,
       hoverExecuteWorkflowFromTrigger,
       nodeTypesByKey,
       nodes,
@@ -1418,7 +1418,7 @@ const FlowEditor: React.FC<{
         scheduleTestBusy={scheduleTestBusy}
         onTestPollTrigger={onTestPollTrigger}
         pollTestBusy={pollTestBusy}
-        flowOrgApi={flowOrgApi}
+        flowTeamApi={flowTeamApi}
         flowBlobDownloadContext={flowBlobDownloadContext}
         flowRevisionPinBlobContext={flowRevisionPinBlobContext}
         flowId={flowId}

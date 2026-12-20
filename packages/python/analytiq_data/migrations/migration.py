@@ -3574,7 +3574,7 @@ class UnsetLegacyMemberRoleMigration(Migration):
         )
 
     async def up(self, db) -> bool:
-        from analytiq_data.org_permissions import prepare_members_for_storage
+        from analytiq_data.team_permissions import prepare_members_for_storage
 
         try:
             updated = 0
@@ -3700,7 +3700,7 @@ class OrgPermissionGroupsMigration(Migration):
         )
 
     async def up(self, db) -> bool:
-        from analytiq_data.org_permissions import (
+        from analytiq_data.team_permissions import (
             BUILTIN_ADMIN,
             BUILTIN_BUILDER,
             BUILTIN_GROUP_IDS,
@@ -3841,6 +3841,163 @@ class RemoveDefaultPrompt(Migration):
         return True  # the deleted results cannot be restored
 
 
+class RenameOrganizationsToTeams(Migration):
+    """Organizations are teams (docs/roadmap.md item 1). Renamed in place:
+
+    - the ``organizations`` collection to ``teams``;
+    - ``organization_id`` to ``team_id`` at the top level of every collection, and in the nested
+      paths of ``NESTED`` (GridFS file metadata, webhook delivery payloads, queue messages, flow
+      webhook routes);
+    - ``org_id`` to ``team_id`` in the collections of ``ORG_ID_COLLECTIONS``;
+    - a team's ``type`` ``team`` to ``business`` (the Team plan is the Business plan);
+    - the ``org.admin`` capability to ``team.admin`` in the teams' permission groups;
+    - the ``organization_id`` filter field of the knowledge bases' MongoDB Search indexes.
+
+    Indexes on the old fields are dropped first (a unique ``(organization_id, name)`` index would
+    otherwise fail as the field disappears); index reconcile, which runs after the migrations,
+    creates their ``team_id`` versions. Stripe metadata keeps ``org_id`` (it lives in Stripe), and
+    ``stripe_events`` (copies of Stripe's events) is not changed.
+    """
+
+    ORG_ID_COLLECTIONS = (
+        "payments_customers",
+        "payments_usage_records",
+        "payments_credit_transactions",
+        "flow_results",
+        "flow_triggers",
+    )
+    NESTED = {
+        "webhook_deliveries": ("payload",),
+        "flow_webhook_routes": ("production", "test"),
+    }
+    NOT_CHANGED = ("stripe_events",)
+
+    def __init__(self):
+        super().__init__(description="Rename organizations to teams (collection, fields, plan, capability)")
+
+    def _nested_parents(self, name: str) -> tuple[str, ...]:
+        if name.endswith(".files"):
+            return ("metadata",)
+        if name.startswith("queues."):
+            return ("msg",)
+        return self.NESTED.get(name, ())
+
+    async def _collections(self, db) -> list[str]:
+        return [
+            n for n in await db.list_collection_names()
+            if not n.startswith("system.") and n not in self.NOT_CHANGED
+        ]
+
+    async def _drop_indexes_on(self, db, names: list[str], fields: set[str]) -> int:
+        dropped = 0
+        for name in names:
+            async for idx in db[name].list_indexes():
+                if idx["name"] == "_id_":
+                    continue
+                keys = set(idx["key"].keys())
+                partial = str(idx.get("partialFilterExpression", ""))
+                if keys & fields or any(f in partial for f in fields):
+                    await db[name].drop_index(idx["name"])
+                    dropped += 1
+        return dropped
+
+    async def _rename_fields(self, db, names: list[str], old: str, new: str, org_id: str | None) -> int:
+        """Rename ``old`` to ``new`` at the top level and in each collection's nested parents, and
+        ``org_id`` to ``new`` in ``ORG_ID_COLLECTIONS`` (when ``org_id`` is given)."""
+        changed = 0
+        for name in names:
+            paths = [old] + [f"{p}.{old}" for p in self._nested_parents(name)]
+            if org_id and name in self.ORG_ID_COLLECTIONS:
+                paths.append(org_id)
+            for path in paths:
+                target = path.rsplit(".", 1)[0] + "." + new if "." in path else new
+                result = await db[name].update_many({path: {"$exists": True}}, {"$rename": {path: target}})
+                changed += result.modified_count
+        return changed
+
+    async def _update_search_indexes(self, db, names: list[str], old: str, new: str) -> None:
+        for name in names:
+            if not name.startswith("kb_vectors_"):
+                continue
+            try:
+                result = await db.command({"listSearchIndexes": name})
+            except Exception as e:
+                logger.info(f"Search indexes unavailable on {name}, skipped: {str(e)[:120]}")
+                return
+            for idx in result.get("cursor", {}).get("firstBatch", []):
+                definition = idx.get("latestDefinition") or idx.get("definition")
+                if not definition or old not in str(definition):
+                    continue
+                if "fields" in definition and isinstance(definition["fields"], list):  # vector search
+                    for field in definition["fields"]:
+                        if field.get("path") == old:
+                            field["path"] = new
+                mapping = definition.get("mappings", {}).get("fields", {})
+                if old in mapping:  # lexical search
+                    mapping[new] = mapping.pop(old)
+                try:
+                    await db.command({"updateSearchIndex": name, "name": idx["name"], "definition": definition})
+                except Exception as e:
+                    logger.info(f"updateSearchIndex {idx['name']} on {name} not accepted, recreating it: {str(e)[:120]}")
+                    try:
+                        await db.command({"dropSearchIndex": name, "name": idx["name"]})
+                    except Exception as drop_err:
+                        logger.warning(f"dropSearchIndex {idx['name']} on {name}: {drop_err}")
+                    index = {"name": idx["name"], "definition": definition}
+                    if idx.get("type"):
+                        index["type"] = idx["type"]
+                    await db.command({"createSearchIndexes": name, "indexes": [index]})
+
+    async def _rename(self, db, *, to_teams: bool) -> None:
+        old, new = ("organization_id", "team_id") if to_teams else ("team_id", "organization_id")
+        coll_from, coll_to = ("organizations", "teams") if to_teams else ("teams", "organizations")
+        names = await self._collections(db)
+        nested = {f"{p}.{old}" for n in names for p in self._nested_parents(n)}
+        old_fields = {old, *nested} | ({"org_id"} if to_teams else set())
+        dropped = await self._drop_indexes_on(db, names, old_fields)
+        changed = await self._rename_fields(db, names, old, new, "org_id" if to_teams else None)
+        if not to_teams:  # down: team_id back to org_id where it was org_id
+            for name in names:
+                if name in self.ORG_ID_COLLECTIONS:
+                    await db[name].update_many({"organization_id": {"$exists": True}},
+                                               {"$rename": {"organization_id": "org_id"}})
+        if coll_from in names:
+            if coll_to in names and await db[coll_to].estimated_document_count():
+                raise RuntimeError(f"Both {coll_from} and {coll_to} have documents; not renaming.")
+            if coll_to in names:
+                await db.drop_collection(coll_to)
+            await db[coll_from].rename(coll_to)
+        teams = db[coll_to]
+        plan_old, plan_new = ("team", "business") if to_teams else ("business", "team")
+        cap_old, cap_new = ("org.admin", "team.admin") if to_teams else ("team.admin", "org.admin")
+        await teams.update_many({"type": plan_old}, {"$set": {"type": plan_new}})
+        async for team in teams.find({"permission_groups.capabilities": cap_old}, {"permission_groups": 1}):
+            groups = team.get("permission_groups") or []
+            for group in groups:
+                caps = group.get("capabilities")
+                if isinstance(caps, list):
+                    group["capabilities"] = [cap_new if c == cap_old else c for c in caps]
+            await teams.update_one({"_id": team["_id"]}, {"$set": {"permission_groups": groups}})
+        await self._update_search_indexes(db, names, old, new)
+        logger.info(f"Renamed {coll_from} to {coll_to}: {changed} document field(s), {dropped} index(es) dropped")
+
+    async def up(self, db) -> bool:
+        try:
+            await self._rename(db, to_teams=True)
+            return True
+        except Exception as e:
+            logger.error(f"RenameOrganizationsToTeams failed: {e}")
+            return False
+
+    async def down(self, db) -> bool:
+        try:
+            await self._rename(db, to_teams=False)
+            return True
+        except Exception as e:
+            logger.error(f"RenameOrganizationsToTeams down failed: {e}")
+            return False
+
+
 MIGRATIONS = [
     OcrKeyMigration(),
     LlmResultFieldsMigration(),
@@ -3894,6 +4051,7 @@ MIGRATIONS = [
     MigrateCaseServerIdsMigration(),
     RestrictAccountTokensToSysadminsMigration(),
     RemoveDefaultPrompt(),
+    RenameOrganizationsToTeams(),
     # Add more migrations here
 ]
 

@@ -32,8 +32,8 @@ describe('isFetchableRevisionPinBlobStorageId', () => {
 });
 
 describe('canFetchFlowBinaryRef', () => {
-  const executionCtx = { organizationId: 'org', flowId: 'flow', executionId: 'exec' };
-  const pinCtx = { organizationId: 'org', flowId: 'flow', flowRevid: 'rev' };
+  const executionCtx = { teamId: 'team', flowId: 'flow', executionId: 'exec' };
+  const pinCtx = { teamId: 'team', flowId: 'flow', flowRevid: 'rev' };
 
   it('uses execution context for flow_blobs', () => {
     expect(canFetchFlowBinaryRef('flow_blobs:exec/x', executionCtx, pinCtx)).toBe(true);

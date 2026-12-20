@@ -6,19 +6,19 @@ import { useAgentChat, getMessagesBeforeTurn } from './useAgentChat';
 import AgentChat from './AgentChat';
 import ThreadDropdown from './ThreadDropdown';
 import { useDictation } from './useDictation';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import type { AgentThreadSummary } from './useAgentChat';
 
 interface AgentTabProps {
-  organizationId: string;
+  teamId: string;
   documentId: string;
 }
 
 /** Below this footer width, model + Tools + mic do not fit; hide idle mic (dictation still via hotkey). */
 const COMPOSER_FOOTER_MIN_WIDTH_FOR_MIC = 260;
 
-export default function AgentTab({ organizationId, documentId }: AgentTabProps) {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+export default function AgentTab({ teamId, documentId }: AgentTabProps) {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [documentLoaded, setDocumentLoaded] = useState(false);
   const [documentNotFound, setDocumentNotFound] = useState(false);
 
@@ -28,20 +28,20 @@ export default function AgentTab({ organizationId, documentId }: AgentTabProps) 
     const fetchDocument = async () => {
       try {
         try {
-          await docRouterOrgApi.getDocument({ documentId, fileType: 'pdf', includeContent: false });
+          await docRouterTeamApi.getDocument({ documentId, fileType: 'pdf', includeContent: false });
           setDocumentLoaded(true);
           return;
         } catch {
           // Non-PDF documents may not have pdf; try original
         }
-        await docRouterOrgApi.getDocument({ documentId, fileType: 'original', includeContent: false });
+        await docRouterTeamApi.getDocument({ documentId, fileType: 'original', includeContent: false });
         setDocumentLoaded(true);
       } catch {
         setDocumentNotFound(true);
       }
     };
     fetchDocument();
-  }, [documentId, docRouterOrgApi]);
+  }, [documentId, docRouterTeamApi]);
 
   const chatDisabled = documentNotFound || !documentLoaded;
 
@@ -62,7 +62,7 @@ export default function AgentTab({ organizationId, documentId }: AgentTabProps) 
     loadThread,
     deleteThread,
     startNewChat,
-  } = useAgentChat(organizationId, documentId);
+  } = useAgentChat(teamId, documentId);
 
   const [input, setInput] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -393,7 +393,7 @@ export default function AgentTab({ organizationId, documentId }: AgentTabProps) 
         <>
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <AgentChat
-              organizationId={organizationId}
+              teamId={teamId}
               messages={state.messages}
               pendingToolCalls={state.pendingToolCalls}
               approvedCallIds={state.approvedCallIds}
@@ -413,7 +413,7 @@ export default function AgentTab({ organizationId, documentId }: AgentTabProps) 
           {inputBlock}
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <AgentChat
-              organizationId={organizationId}
+              teamId={teamId}
               messages={state.messages}
               pendingToolCalls={state.pendingToolCalls}
               approvedCallIds={state.approvedCallIds}

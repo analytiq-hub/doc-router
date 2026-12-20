@@ -2,7 +2,7 @@ import React from 'react'
 import { TriangleAlert } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
-import { catalogModel, isPromptModelUsable } from '@/hooks/useOrgLlmModels'
+import { catalogModel, isPromptModelUsable } from '@/hooks/useTeamLlmModels'
 
 /**
  * A prompt's model; when it is not enabled (or not set), a badge says the default model is used.

@@ -187,7 +187,7 @@ Needed when many uvicorn workers each run independent adaptive schedulers (16 pr
 Add structured log fields (or counters) per job:
 
 - `poll_count`, `total_get_calls`, `wall_secs`, `load_at_start`, `priority`
-- Include `JobId` in poll logs (today only org/doc prefix — makes log analysis reliable when many jobs share one flow execution id)
+- Include `JobId` in poll logs (today only team/doc prefix — makes log analysis reliable when many jobs share one flow execution id)
 
 ### 3c. Validation script
 

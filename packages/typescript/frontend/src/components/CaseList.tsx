@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Case } from '@docrouter/sdk'
 
-import { useInvalidateOrgLists, useOrgAllTags, useOrgCases } from '@/api/orgQueries'
+import { useInvalidateTeamLists, useTeamAllTags, useTeamCases } from '@/api/teamQueries'
 import CaseDeleteDialog from '@/components/CaseDeleteDialog'
 import { DataTable, type DataTableColumn, type PaginationModel, type SortModel } from '@/components/data-table'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -23,8 +23,8 @@ import { SearchInput } from '@/components/SearchInput'
 import { TagCell } from '@/components/TagCell'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/lib/useDebounced'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_DOCUMENTS_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_DOCUMENTS_WRITE } from '@/utils/teamCapabilities'
 import { caseDisplayName } from '@/utils/caseDisplayName'
 import { formatLocalDate } from '@/utils/date'
 import { parseAndEncodeMetadataSearch } from '@/utils/documentListQuery'
@@ -35,13 +35,13 @@ const jsonStringifyForQuery = (value: unknown): string =>
 
 const NON_SORT_FIELDS = new Set(['tag_ids', 'document_count', 'actions'])
 
-const caseDetailHref = (organizationId: string, caseId: string) =>
-  `/orgs/${organizationId}/cases/${encodeURIComponent(caseId)}`
+const caseDetailHref = (teamId: string, caseId: string) =>
+  `/teams/${teamId}/cases/${encodeURIComponent(caseId)}`
 
-const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+const CaseList: React.FC<{ teamId: string }> = ({ teamId }) => {
   const router = useRouter()
-  const { hasCapability: canWriteDocuments } = useOrgCapability(organizationId, CAP_DOCUMENTS_WRITE)
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const { hasCapability: canWriteDocuments } = useTeamCapability(teamId, CAP_DOCUMENTS_WRITE)
+  const invalidate = useInvalidateTeamLists(teamId)
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'updated_at', sort: 'desc' }])
@@ -58,7 +58,7 @@ const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
     ? parseAndEncodeMetadataSearch(metadataSearchDebounced) || undefined
     : undefined
 
-  const casesQuery = useOrgCases(organizationId, {
+  const casesQuery = useTeamCases(teamId, {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
     caseIdSearch: caseIdSearch || undefined,
@@ -66,7 +66,7 @@ const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
     sort: sortForApi.length ? jsonStringifyForQuery(sortForApi) : undefined,
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   })
-  const tagsQuery = useOrgAllTags(organizationId)
+  const tagsQuery = useTeamAllTags(teamId)
   const tagsById = useMemo(
     () => new Map((tagsQuery.data ?? []).map((tag) => [tag.id, tag])),
     [tagsQuery.data],
@@ -103,7 +103,7 @@ const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
         const name = caseDisplayName(row)
         return (
           <Link
-            to={caseDetailHref(organizationId, row.case_id)}
+            to={caseDetailHref(teamId, row.case_id)}
             className="text-primary hover:underline"
             title={name}
           >
@@ -174,12 +174,12 @@ const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
           label={caseDisplayName(row)}
           actions={[
             { label: 'Properties', icon: Info, onSelect: () => setViewing(row) },
-            { label: 'Open', icon: FolderOpen, to: caseDetailHref(organizationId, row.case_id) },
+            { label: 'Open', icon: FolderOpen, to: caseDetailHref(teamId, row.case_id) },
             canWriteDocuments && {
               label: 'Update',
               icon: Pencil,
               onSelect: () =>
-                router.push(`/orgs/${organizationId}/cases/${encodeURIComponent(row.case_id)}/update`),
+                router.push(`/teams/${teamId}/cases/${encodeURIComponent(row.case_id)}/update`),
             },
             canWriteDocuments && {
               label: 'Delete',
@@ -270,7 +270,7 @@ const CaseList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
 
       <CaseDeleteDialog
         open={deleting !== null}
-        organizationId={organizationId}
+        teamId={teamId}
         caseRow={deleting}
         canCascadeDelete={canWriteDocuments}
         onClose={() => setDeleting(null)}

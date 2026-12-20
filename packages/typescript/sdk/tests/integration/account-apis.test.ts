@@ -4,7 +4,7 @@ import { getTestDatabase, getBaseUrl, createTestFixtures } from '../setup/jest-s
 describe('DocRouterAccount Missing APIs Integration Tests', () => {
   let testFixtures: any;
   let client: DocRouterAccount;
-  let createdOrganizations: string[] = [];
+  let createdTeams: string[] = [];
 
   beforeEach(async () => {
     const testDb = getTestDatabase();
@@ -18,31 +18,31 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
   });
 
   afterEach(async () => {
-    // Clean up any organizations created during tests
-    for (const orgId of createdOrganizations) {
+    // Clean up any teams created during tests
+    for (const teamId of createdTeams) {
       try {
-        await client.deleteOrganization(orgId);
+        await client.deleteTeam(teamId);
       } catch (error) {
         // Ignore cleanup errors
       }
     }
-    createdOrganizations = [];
+    createdTeams = [];
   });
 
-  describe('Organization Management', () => {
-    test('getOrganization - get specific organization by ID', async () => {
-      const org = await client.getOrganization(testFixtures.org_id);
-      expect(org).toBeDefined();
-      expect(org.id).toBe(testFixtures.org_id);
-      expect(org.name).toBeDefined();
-      expect(org.type).toBeDefined();
-      expect(org.members).toBeDefined();
-      expect(Array.isArray(org.members)).toBe(true);
+  describe('Team Management', () => {
+    test('getTeam - get specific team by ID', async () => {
+      const team = await client.getTeam(testFixtures.team_id);
+      expect(team).toBeDefined();
+      expect(team.id).toBe(testFixtures.team_id);
+      expect(team.name).toBeDefined();
+      expect(team.type).toBeDefined();
+      expect(team.members).toBeDefined();
+      expect(Array.isArray(team.members)).toBe(true);
     });
 
-    test('listOrganizations with all parameters', async () => {
-      // Test with individual parameters since API doesn't allow both userId and organizationId
-      const response1 = await client.listOrganizations({
+    test('listTeams with all parameters', async () => {
+      // Test with individual parameters since API doesn't allow both userId and teamId
+      const response1 = await client.listTeams({
         userId: testFixtures.admin.id,
         nameSearch: 'Test',
         memberSearch: testFixtures.admin.email,
@@ -51,43 +51,43 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       });
       
       expect(response1).toBeDefined();
-      expect(response1.organizations).toBeDefined();
-      expect(Array.isArray(response1.organizations)).toBe(true);
+      expect(response1.teams).toBeDefined();
+      expect(Array.isArray(response1.teams)).toBe(true);
       expect(response1.total_count).toBeDefined();
       expect(response1.skip).toBeDefined();
 
-      const response2 = await client.listOrganizations({
-        organizationId: testFixtures.org_id,
+      const response2 = await client.listTeams({
+        teamId: testFixtures.team_id,
         skip: 0,
         limit: 10
       });
       
       expect(response2).toBeDefined();
-      expect(response2.organizations).toBeDefined();
-      expect(Array.isArray(response2.organizations)).toBe(true);
+      expect(response2.teams).toBeDefined();
+      expect(Array.isArray(response2.teams)).toBe(true);
     });
 
-    test('createOrganization', async () => {
-      // Skip this test if user has reached organization limit
+    test('createTeam', async () => {
+      // Skip this test if user has reached team limit
       try {
-        const newOrg = await client.createOrganization({
-          name: `Test Org ${Date.now()}`,
-          type: 'team'
+        const newTeam = await client.createTeam({
+          name: `Test Team ${Date.now()}`,
+          type: 'business'
         });
         
-        expect(newOrg).toBeDefined();
-        expect(newOrg.id).toBeDefined();
-        expect(newOrg.name).toContain('Test Org');
-        expect(newOrg.type).toBe('team');
-        expect(newOrg.members).toBeDefined();
-        expect(newOrg.created_at).toBeDefined();
-        expect(newOrg.updated_at).toBeDefined();
+        expect(newTeam).toBeDefined();
+        expect(newTeam.id).toBeDefined();
+        expect(newTeam.name).toContain('Test Team');
+        expect(newTeam.type).toBe('business');
+        expect(newTeam.members).toBeDefined();
+        expect(newTeam.created_at).toBeDefined();
+        expect(newTeam.updated_at).toBeDefined();
         
         // Track for cleanup
-        createdOrganizations.push(newOrg.id);
+        createdTeams.push(newTeam.id);
       } catch (error: any) {
         if (error.message?.includes('User limit reached')) {
-          console.log('Skipping createOrganization test - user has reached organization limit');
+          console.log('Skipping createTeam test - user has reached team limit');
           expect(true).toBe(true); // Pass the test
         } else {
           throw error;
@@ -95,34 +95,34 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       }
     });
 
-    test('updateOrganization', async () => {
-      // Use the existing test organization instead of creating a new one
-      const updated = await client.updateOrganization(testFixtures.org_id, {
-        name: 'Updated Organization Name',
-        type: 'team'
+    test('updateTeam', async () => {
+      // Use the existing test team instead of creating a new one
+      const updated = await client.updateTeam(testFixtures.team_id, {
+        name: 'Updated Team Name',
+        type: 'business'
       });
       
       expect(updated).toBeDefined();
-      expect(updated.name).toBe('Updated Organization Name');
-      expect(updated.type).toBe('team');
+      expect(updated.name).toBe('Updated Team Name');
+      expect(updated.type).toBe('business');
     });
 
-    test('deleteOrganization', async () => {
-      // Skip this test if user has reached organization limit
+    test('deleteTeam', async () => {
+      // Skip this test if user has reached team limit
       try {
-        // Create a test organization first
-        const created = await client.createOrganization({
-          name: `Delete Test Org ${Date.now()}`,
+        // Create a test team first
+        const created = await client.createTeam({
+          name: `Delete Test Team ${Date.now()}`,
           type: 'individual'
         });
 
-        await client.deleteOrganization(created.id);
+        await client.deleteTeam(created.id);
         
         // Verify it's deleted by trying to get it
-        await expect(client.getOrganization(created.id)).rejects.toThrow();
+        await expect(client.getTeam(created.id)).rejects.toThrow();
       } catch (error: any) {
         if (error.message?.includes('User limit reached')) {
-          console.log('Skipping deleteOrganization test - user has reached organization limit');
+          console.log('Skipping deleteTeam test - user has reached team limit');
           expect(true).toBe(true); // Pass the test
         } else {
           throw error;
@@ -166,20 +166,20 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       expect(deletedToken).toBeUndefined();
     });
 
-    test('createOrganizationToken', async () => {
-      const token = await client.createOrganizationToken({
-        name: `Test Org Token ${Date.now()}`,
+    test('createTeamToken', async () => {
+      const token = await client.createTeamToken({
+        name: `Test Team Token ${Date.now()}`,
         lifetime: 86400
-      }, testFixtures.org_id) as any;
+      }, testFixtures.team_id) as any;
       
       expect(token).toBeDefined();
-      expect(token.name).toContain('Test Org Token');
+      expect(token.name).toContain('Test Team Token');
       expect(token.token).toBeDefined();
-      expect(token.organization_id).toBe(testFixtures.org_id);
+      expect(token.team_id).toBe(testFixtures.team_id);
     });
 
-    test('getOrganizationTokens', async () => {
-      const tokens = await client.getOrganizationTokens(testFixtures.org_id);
+    test('getTeamTokens', async () => {
+      const tokens = await client.getTeamTokens(testFixtures.team_id);
       
       expect(tokens).toBeDefined();
       // Handle both array and object response formats
@@ -190,17 +190,17 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       }
     });
 
-    test('deleteOrganizationToken', async () => {
-      // Create an organization token first
-      const created = await client.createOrganizationToken({
-        name: `Delete Test Org Token ${Date.now()}`,
+    test('deleteTeamToken', async () => {
+      // Create a team token first
+      const created = await client.createTeamToken({
+        name: `Delete Test Team Token ${Date.now()}`,
         lifetime: 3600
-      }, testFixtures.org_id) as any;
+      }, testFixtures.team_id) as any;
 
-      await client.deleteOrganizationToken(created.id, testFixtures.org_id);
+      await client.deleteTeamToken(created.id, testFixtures.team_id);
 
       // Verify it's deleted by checking the tokens list
-      const tokens = await client.getOrganizationTokens(testFixtures.org_id);
+      const tokens = await client.getTeamTokens(testFixtures.team_id);
       if (Array.isArray(tokens)) {
         const deletedToken = tokens.find((t: any) => t.id === created.id);
         expect(deletedToken).toBeUndefined();
@@ -210,29 +210,29 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       }
     });
 
-    test('getOrganizationFromToken with org token', async () => {
-      // Create an organization token
-      const created = await client.createOrganizationToken({
-        name: `Resolve Test Org Token ${Date.now()}`,
+    test('getTeamFromToken with team token', async () => {
+      // Create a team token
+      const created = await client.createTeamToken({
+        name: `Resolve Test Team Token ${Date.now()}`,
         lifetime: 3600
-      }, testFixtures.org_id) as any;
+      }, testFixtures.team_id) as any;
 
-      // Resolve the token to organization info
-      const orgInfo = await client.getOrganizationFromToken(created.token);
+      // Resolve the token to team info
+      const teamInfo = await client.getTeamFromToken(created.token);
 
-      expect(orgInfo).toBeDefined();
-      expect(orgInfo.organization_id).toBe(testFixtures.org_id);
-      // Verify new fields: organization_name and organization_type
-      expect(orgInfo.organization_name).toBeDefined();
-      expect(typeof orgInfo.organization_name).toBe('string');
-      expect(orgInfo.organization_type).toBeDefined();
-      expect(['individual', 'team', 'enterprise']).toContain(orgInfo.organization_type);
+      expect(teamInfo).toBeDefined();
+      expect(teamInfo.team_id).toBe(testFixtures.team_id);
+      // Verify new fields: team_name and team_type
+      expect(teamInfo.team_name).toBeDefined();
+      expect(typeof teamInfo.team_name).toBe('string');
+      expect(teamInfo.team_type).toBeDefined();
+      expect(['individual', 'business', 'enterprise']).toContain(teamInfo.team_type);
 
       // Clean up
-      await client.deleteOrganizationToken(created.id, testFixtures.org_id);
+      await client.deleteTeamToken(created.id, testFixtures.team_id);
     });
 
-    test('getOrganizationFromToken with account token', async () => {
+    test('getTeamFromToken with account token', async () => {
       // Create an account token
       const created = await client.createAccountToken({
         name: `Resolve Test Account Token ${Date.now()}`,
@@ -240,13 +240,13 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       }) as any;
 
       // Resolve the token - should return null for account tokens
-      const orgInfo = await client.getOrganizationFromToken(created.token);
+      const teamInfo = await client.getTeamFromToken(created.token);
 
-      expect(orgInfo).toBeDefined();
-      expect(orgInfo.organization_id).toBeNull();
+      expect(teamInfo).toBeDefined();
+      expect(teamInfo.team_id).toBeNull();
       // Verify new fields are also null for account tokens
-      expect(orgInfo.organization_name).toBeNull();
-      expect(orgInfo.organization_type).toBeNull();
+      expect(teamInfo.team_name).toBeNull();
+      expect(teamInfo.team_type).toBeNull();
 
       // Clean up
       await client.deleteAccountToken(created.id);
@@ -329,7 +329,7 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
 
   describe('Advanced User Management', () => {
     test('listUsers with all parameters', async () => {
-      // Test with individual parameters since API doesn't allow both user_id and organization_id
+      // Test with individual parameters since API doesn't allow both user_id and team_id
       const response1 = await client.listUsers({
         skip: 0,
         limit: 5,
@@ -346,7 +346,7 @@ describe('DocRouterAccount Missing APIs Integration Tests', () => {
       const response2 = await client.listUsers({
         skip: 0,
         limit: 5,
-        organization_id: testFixtures.org_id
+        team_id: testFixtures.team_id
       });
       
       expect(response2).toBeDefined();

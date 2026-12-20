@@ -1,14 +1,14 @@
 import { toastActionError } from '@/utils/toastActionError';
 import { useState, forwardRef, useImperativeHandle, useMemo } from 'react'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { toast } from 'sonner'
 import { buildListDocumentsQuery, DocumentListSearchParameters } from '@/utils/documentListQuery'
 import { Document, Tag } from '@docrouter/sdk';
 import { DocumentBulkProgress } from './DocumentBulkProgress'
 
 interface DocumentBulkDeleteProps {
-  organizationId: string
+  teamId: string
   searchParameters: DocumentListSearchParameters
   totalDocuments: number
   disabled?: boolean
@@ -21,13 +21,13 @@ export interface DocumentBulkDeleteRef {
 }
 
 export const DocumentBulkDelete = forwardRef<DocumentBulkDeleteRef, DocumentBulkDeleteProps>(({
-  organizationId,
+  teamId,
   searchParameters,
   totalDocuments,
   onProgress,
   onComplete
 }, ref) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [isDeleting, setIsDeleting] = useState(false)
   const [deletedCount, setDeletedCount] = useState(0)
 
@@ -80,7 +80,7 @@ export const DocumentBulkDelete = forwardRef<DocumentBulkDeleteRef, DocumentBulk
       // This ensures we process all remaining documents that match the filter
       while (true) {
         // Fetch next batch of documents (always from the beginning)
-        const batchResponse = await docRouterOrgApi.listDocuments(
+        const batchResponse = await docRouterTeamApi.listDocuments(
           buildListDocumentsQuery(searchParameters, 0, limit)
         );
 
@@ -97,7 +97,7 @@ export const DocumentBulkDelete = forwardRef<DocumentBulkDeleteRef, DocumentBulk
 
           const deletePromises = batch.map(async (doc: Document) => {
             try {
-              await docRouterOrgApi.deleteDocument({
+              await docRouterTeamApi.deleteDocument({
                 documentId: doc.id
               });
               return { success: true, name: doc.document_name };

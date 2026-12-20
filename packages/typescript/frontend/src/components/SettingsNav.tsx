@@ -43,12 +43,12 @@ interface SettingsLink {
 interface SettingsGroup {
   key: string
   heading: string
-  /** Shown beside the heading, the organization this section is about. */
+  /** Shown beside the heading, the team this section is about. */
   badge?: string
   items: SettingsLink[]
 }
 
-/** Work pages the back link can name, keyed by the segment after `/orgs/:id/`. */
+/** Work pages the back link can name, keyed by the segment after `/teams/:id/`. */
 const APP_PAGES: Record<string, string> = {
   dashboard: 'Dashboard',
   docs: 'Documents',
@@ -62,7 +62,7 @@ const APP_PAGES: Record<string, string> = {
 }
 
 export function backTarget(lastAppPath: string | null, fallbackTo: string): { to: string; label: string } {
-  const page = lastAppPath?.match(/^\/orgs\/[^/]+\/([^/?]+)/)?.[1]
+  const page = lastAppPath?.match(/^\/teams\/[^/]+\/([^/?]+)/)?.[1]
   if (lastAppPath && page && APP_PAGES[page]) return { to: lastAppPath, label: `Back to ${APP_PAGES[page]}` }
   return { to: fallbackTo, label: 'Back to the app' }
 }
@@ -76,14 +76,14 @@ export function settingsItemActive(pathname: string, item: SettingsLink): boolea
   return (item.also ?? []).some((path) => matches(pathname, path))
 }
 
-/** User, Organization, and (for a sysadmin) System. The open page's section is the one to expand. */
+/** User, Team, and (for a sysadmin) System. The open page's section is the one to expand. */
 export function settingsNavGroups({
-  organizationId,
-  organizationName,
+  teamId,
+  teamName,
   isSysadmin,
 }: {
-  organizationId: string | null
-  organizationName: string | null
+  teamId: string | null
+  teamName: string | null
   isSysadmin: boolean
 }): SettingsGroup[] {
   const groups: SettingsGroup[] = [
@@ -92,7 +92,7 @@ export function settingsNavGroups({
       heading: 'User',
       items: [
         { text: 'Profile', icon: User, to: '/settings/user/profile' },
-        // Account-level API tokens are for sysadmins only; others use organization tokens.
+        // Account-level API tokens are for sysadmins only; others use team tokens.
         ...(isSysadmin
           ? [
               {
@@ -113,28 +113,28 @@ export function settingsNavGroups({
     },
   ]
 
-  const yourOrganizations: SettingsLink = {
-    text: 'Your organizations',
+  const yourTeams: SettingsLink = {
+    text: 'Your teams',
     icon: Building2,
-    to: '/settings/organizations',
+    to: '/settings/teams',
     exact: true,
   }
-  const organizationItems: SettingsLink[] = organizationId
+  const teamItems: SettingsLink[] = teamId
     ? [
-        { text: 'General', icon: SlidersHorizontal, to: `/settings/organizations/${organizationId}`, exact: true },
-        { text: 'Users', icon: Users, to: `/settings/organizations/${organizationId}/users` },
-        { text: 'OCR', icon: ScanText, to: `/settings/organizations/${organizationId}/ocr` },
-        { text: 'Subscription', icon: CreditCard, to: `/settings/organizations/${organizationId}/subscription` },
-        { text: 'API tokens', icon: KeyRound, to: '/settings/user/developer/organization-access-tokens' },
-        { text: 'Webhooks', icon: Webhook, to: '/settings/user/developer/organization-webhooks' },
-        yourOrganizations,
+        { text: 'General', icon: SlidersHorizontal, to: `/settings/teams/${teamId}`, exact: true },
+        { text: 'Users', icon: Users, to: `/settings/teams/${teamId}/users` },
+        { text: 'OCR', icon: ScanText, to: `/settings/teams/${teamId}/ocr` },
+        { text: 'Subscription', icon: CreditCard, to: `/settings/teams/${teamId}/subscription` },
+        { text: 'API tokens', icon: KeyRound, to: '/settings/user/developer/team-access-tokens' },
+        { text: 'Webhooks', icon: Webhook, to: '/settings/user/developer/team-webhooks' },
+        yourTeams,
       ]
-    : [yourOrganizations]
+    : [yourTeams]
   groups.push({
-    key: 'organization',
-    heading: 'Organization',
-    badge: organizationName ?? undefined,
-    items: organizationItems,
+    key: 'team',
+    heading: 'Team',
+    badge: teamName ?? undefined,
+    items: teamItems,
   })
 
   if (isSysadmin) {
@@ -175,22 +175,22 @@ export function settingsNavGroups({
 export function SettingsNav({
   open,
   pathname,
-  organizationId,
-  organizationName,
+  teamId,
+  teamName,
   isSysadmin,
   lastAppPath,
   fallbackTo,
 }: {
   open: boolean
   pathname: string
-  organizationId: string | null
-  organizationName: string | null
+  teamId: string | null
+  teamName: string | null
   isSysadmin: boolean
   lastAppPath: string | null
   fallbackTo: string
 }) {
   const back = backTarget(lastAppPath, fallbackTo)
-  const groups = settingsNavGroups({ organizationId, organizationName, isSysadmin })
+  const groups = settingsNavGroups({ teamId, teamName, isSysadmin })
 
   return (
     <div className="flex min-h-0 flex-col gap-3">

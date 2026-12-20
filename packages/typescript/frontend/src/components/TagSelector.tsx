@@ -120,7 +120,7 @@ const TagSelector: React.FC<TagSelectorProps> = ({
               ))}
               {filteredTags.length === 0 && (
                 <div className="px-3 py-2 text-gray-400">
-                  {availableTags.length === 0 ? 'No tags in this organization' : 'No tags found'}
+                  {availableTags.length === 0 ? 'No tags in this team' : 'No tags found'}
                 </div>
               )}
             </div>

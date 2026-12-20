@@ -4,13 +4,13 @@ This plan supersedes the per-group ACL model in [`document_groups_plan.md`](docu
 
 ## Goal
 
-Let users **group documents by metadata** (like SQL `GROUP BY`), drill into **buckets**, and treat the resulting document set as a **slice** for the grid, bulk actions, and **one prompt over all documents in the slice**. Access control stays **org-wide** (read-only, read-write, admin) in a later phase.
+Let users **group documents by metadata** (like SQL `GROUP BY`), drill into **buckets**, and treat the resulting document set as a **slice** for the grid, bulk actions, and **one prompt over all documents in the slice**. Access control stays **team-wide** (read-only, read-write, admin) in a later phase.
 
 Terminology:
 
 | Term | Meaning |
 |------|---------|
-| **Slice** | All documents in the org that match a **slice expression** (a boolean filter on metadata). Not stored; computed from `docs.metadata`. |
+| **Slice** | All documents in the team that match a **slice expression** (a boolean filter on metadata). Not stored; computed from `docs.metadata`. |
 | **Group-by** | How to split documents (that already match the current slice) into **buckets** in the browse pane. Picking a bucket **narrows** the slice (usually adds an equality on that dimension). |
 | **Bucket** | One group-by result row (e.g. value `CLM-123`, or label `claim_number present`). |
 
@@ -23,7 +23,7 @@ Tags still drive OCR, tag prompts, and flows. Slices do not auto-run pipelines.
 - **No per-slice ACL in v2.** Phase 3: workspace roles read-only / read-write / admin only.
 - **Optional display names** for a bucket or for a full slice (sparse DB rows); no restriction fields.
 - **Remove `peer_match_keys` in phase 2** (v1 §5.1).
-- **MongoDB 7+** wildcard index `(organization_id, metadata.$**)` for metadata predicates.
+- **MongoDB 7+** wildcard index `(team_id, metadata.$**)` for metadata predicates.
 
 ## 1. Slice expression language
 
@@ -133,7 +133,7 @@ Selecting a bucket **narrows the slice**:
 
 Nested panes: stack group-by dimensions (claim value, then doc type value). The slice is the AND of all bucket constraints; the next pane uses the next group-by spec on that slice.
 
-Org **presets** (optional, admin): named shortcuts for power users, e.g. label `"Policy (no claim)"` with initial slice `{ "op": "absent", "key": "claim_number" }` and group-by `{ "type": "value", "key": "policy_number" }`. Presets are UI defaults only—they expand to slice + group-by in the URL, not a separate server concept.
+Team **presets** (optional, admin): named shortcuts for power users, e.g. label `"Policy (no claim)"` with initial slice `{ "op": "absent", "key": "claim_number" }` and group-by `{ "type": "value", "key": "policy_number" }`. Presets are UI defaults only—they expand to slice + group-by in the URL, not a separate server concept.
 
 ```json
 {
@@ -144,11 +144,11 @@ Org **presets** (optional, admin): named shortcuts for power users, e.g. label `
 }
 ```
 
-Stored on `organizations` as `slice_browse_presets` (max 10). No `base_scope`; the preset’s `initial_slice` is a normal slice expression.
+Stored on `teams` as `slice_browse_presets` (max 10). No `base_scope`; the preset’s `initial_slice` is a normal slice expression.
 
 ### 1.3 Normalization
 
-All keys referenced in slice expressions and in `value` group-by should be listed in org **metadata key registry** (same idea as v1 declared keys): trim on write, empty removes key. Registry = union of keys from presets plus keys admins register in org settings. `apply_slice_metadata_rules` on every metadata write path.
+All keys referenced in slice expressions and in `value` group-by should be listed in team **metadata key registry** (same idea as v1 declared keys): trim on write, empty removes key. Registry = union of keys from presets plus keys admins register in team settings. `apply_slice_metadata_rules` on every metadata write path.
 
 ### 1.4 Optional labels (display only)
 
@@ -161,8 +161,8 @@ No ACL fields in v2.
 
 ### 1.5 Indexes and doc fields
 
-- `docs`: `(organization_id, metadata.$**)` (MongoDB 7+).
-- `slice_llm_runs`: `(organization_id, slice_key, prompt_id, created_at desc)`.
+- `docs`: `(team_id, metadata.$**)` (MongoDB 7+).
+- `slice_llm_runs`: `(team_id, slice_key, prompt_id, created_at desc)`.
 - `queues.slice_llm`, `queues.slice_delete`: worker queue indexes (same template as `queues.llm`).
 - Phase 2 on `docs`: `ocr_completed_at`, `metadata_updated_at` (staleness, v1 §5.2).
 
@@ -173,8 +173,8 @@ No ACL fields in v2.
 - `get_slice_browse_presets` / `set_slice_browse_presets`
 - `validate_slice_expr`, `slice_expr_to_match`, `slice_key`
 - `append_bucket_to_slice(parent_slice, group_by, bucket_id)` — pure helper for drill-down
-- `list_group_by_buckets(org, slice, group_by, …)` — aggregation pipeline:
-  1. `$match` org + `slice_expr_to_match(slice)` + document list filters
+- `list_group_by_buckets(team, slice, group_by, …)` — aggregation pipeline:
+  1. `$match` team + `slice_expr_to_match(slice)` + document list filters
   2. Branch on `group_by.type`:
      - `value`: `$group` on `$metadata.<key>` with counts / state summary (v1 §2.2 semantics)
      - `present`: `$group` on `$cond` [$metadata.key exists, "present", "absent"]
@@ -183,18 +183,18 @@ No ACL fields in v2.
 
 ### 2.2 Routes
 
-Router `app/routes/slices.py` (or keep `groups.py` with v2 semantics), `get_org_user` on all.
+Router `app/routes/slices.py` (or keep `groups.py` with v2 semantics), `get_team_user` on all.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/v0/orgs/{org}/slice-browse-presets` | List presets |
-| `PUT` | `/v0/orgs/{org}/slice-browse-presets` | Replace presets (admin) |
-| `POST` | `/v0/orgs/{org}/slices/validate` | Parse + validate expr (optional, for UI builder) |
-| `GET` | `/v0/orgs/{org}/slices/buckets?slice=&group_by=&…` | Bucket list for pane |
-| `GET` | `/v0/orgs/{org}/slices/label?slice=` | Optional display name for slice |
-| `PUT` | `/v0/orgs/{org}/slices/label?slice=` | Set slice display name (admin) |
-| `PUT` | `/v0/orgs/{org}/slices/bucket-label?…` | Set bucket display name |
-| `DELETE` | `/v0/orgs/{org}/slices/label?slice=&cascade=` | Remove label; `cascade=true` deletes all docs in slice |
+| `GET` | `/v0/teams/{team}/slice-browse-presets` | List presets |
+| `PUT` | `/v0/teams/{team}/slice-browse-presets` | Replace presets (admin) |
+| `POST` | `/v0/teams/{team}/slices/validate` | Parse + validate expr (optional, for UI builder) |
+| `GET` | `/v0/teams/{team}/slices/buckets?slice=&group_by=&…` | Bucket list for pane |
+| `GET` | `/v0/teams/{team}/slices/label?slice=` | Optional display name for slice |
+| `PUT` | `/v0/teams/{team}/slices/label?slice=` | Set slice display name (admin) |
+| `PUT` | `/v0/teams/{team}/slices/bucket-label?…` | Set bucket display name |
+| `DELETE` | `/v0/teams/{team}/slices/label?slice=&cascade=` | Remove label; `cascade=true` deletes all docs in slice |
 
 Phase 2: `/slices/runs`, `/slices/results`.
 
@@ -202,7 +202,7 @@ Phase 2: `/slices/runs`, `/slices/results`.
 
 ### 2.3 Slice delete
 
-Same as v1 group delete: default drops label row only; `cascade=true` enqueues `slice_delete` and `delete_doc_full` for every document matching the slice. Phase 1: org admin only.
+Same as v1 group delete: default drops label row only; `cascade=true` enqueues `slice_delete` and `delete_doc_full` for every document matching the slice. Phase 1: team admin only.
 
 ### 2.4 Tests (`test_slices.py`)
 
@@ -213,7 +213,7 @@ Same as v1 group delete: default drops label row only; `cascade=true` enqueues `
 - Preset `initial_slice` + group-by matches manual expr
 - Bulk paths respect `slice`
 - Cascade delete + worker
-- Cross-org isolation
+- Cross-team isolation
 
 ## 3. Frontend (phase 1)
 
@@ -223,7 +223,7 @@ Prefer one shareable param:
 
 - `slice` — JSON expression (widens/narrows with each bucket click)
 - `group_by` — current pane dimension (JSON `{ "type", "key" | … }`)
-- Optional `preset=policy_no_claim` to seed slice + group_by from org preset
+- Optional `preset=policy_no_claim` to seed slice + group_by from team preset
 
 Example after picking claim then type:
 
@@ -233,23 +233,23 @@ All browse state in the URL.
 
 ### 3.2 UI
 
-- **Group-by picker** — None; `value` on a metadata key; `present` on a key; optional preset list from org settings
+- **Group-by picker** — None; `value` on a metadata key; `present` on a key; optional preset list from team settings
 - **Buckets pane** — `list_group_by_buckets`; infinite scroll; show bucket labels
 - **Slice header** — human-readable summary of expr (simple formatter or preset name); edit display name; delete slice (cascade); phase 2: Run prompt / Results
 - **Grid & bulk** — pass `slice` to SDK
 - **Upload** — when slice implies `eq` on a key, pre-fill that metadata field
 
-Org settings: metadata key registry; slice browse presets (label, `initial_slice` expr builder, group-by type + key).
+Team settings: metadata key registry; slice browse presets (label, `initial_slice` expr builder, group-by type + key).
 
 Phase 2+ UI: expression builder for advanced `and` / `or` / `not` (power users); phase 1 can rely on drill-down + presets + simple eq/present/absent chips.
 
 ## 4. Slice prompt runs (phase 2)
 
-- **Start:** `POST /v0/orgs/{org}/slices/runs` `{ "slice", "prompt_id" }` → `queues.slice_llm`
+- **Start:** `POST /v0/teams/{team}/slices/runs` `{ "slice", "prompt_id" }` → `queues.slice_llm`
 - **Worker:** All document IDs matching `slice`, sorted by upload date, cap (default 50); one `_build_prompt_context` call with full document list
 - **Storage:** `slice_llm_runs` with `slice`, `slice_key`, `prompt_id`, `document_ids` snapshot, result, staleness fields (v1 §5.2)
 - **Readiness / limits / billing:** same as v1 group runs
-- Phase 3: read-only org role cannot start runs
+- Phase 3: read-only team role cannot start runs
 
 Remove `peer_match_keys` (v1 §5.1).
 
@@ -259,13 +259,13 @@ Remove `peer_match_keys` (v1 §5.1).
 
 | Role | Documents |
 |------|-----------|
-| **admin** | Unchanged org admin + read-write |
+| **admin** | Unchanged team admin + read-write |
 | **read_write** | Today’s member: upload, edit, bulk, slice runs |
 | **read_only** | Read/list/download; no writes, no slice run start |
 
 No slice-level ACL. Optional later: per-slice or per-bucket ACL (v1 §4) if customers need claim-level isolation.
 
-Tests: `test_org_document_roles.py`.
+Tests: `test_team_document_roles.py`.
 
 ## 6. SDK, MCP, agent
 
@@ -279,7 +279,7 @@ Tests: `test_org_document_roles.py`.
 |-------|----------------|
 | **1** | Group-by `value` + `present`; slice expr `eq`/`and`/`or`/`not`/`present`/`absent`/`key_eq`; buckets pane; grid/bulk by slice; presets; SDK; tests |
 | **2** | Slice runs + results; remove `peer_match_keys` |
-| **3** | Org read-only vs read-write enforcement |
+| **3** | Team read-only vs read-write enforcement |
 | **4** | MCP/agent slice tools |
 
 ## 8. Mapping from v1 and old v2 draft
@@ -289,14 +289,14 @@ Tests: `test_org_document_roles.py`.
 | `group_filter` / flat AND list | `slice` expression tree |
 | `group_keys` / `group_browse_levels` / `base_scope` | `group_by` + optional `slice_browse_presets` with `initial_slice` |
 | “Group” | **Slice** (documents) + **bucket** (pane row) |
-| Per-group ACL | Deferred; org roles only in phase 3 |
+| Per-group ACL | Deferred; team roles only in phase 3 |
 | `group_llm_runs` | `slice_llm_runs` |
 
 ## 9. Open questions
 
 1. **`key_eq` group-by buckets** — exact labels for “one missing” vs “both present unequal” (document in API).
 2. **Expression builder scope** — phase 1 presets + drill-down only vs full boolean UI in phase 1.
-3. **Saved slices** — user-saved slice expressions (favorites) beyond org presets; defer unless needed.
+3. **Saved slices** — user-saved slice expressions (favorites) beyond team presets; defer unless needed.
 4. **Per-slice ACL** — revisit v1 if workspace-wide roles are insufficient.
 
 ## 10. Deferred

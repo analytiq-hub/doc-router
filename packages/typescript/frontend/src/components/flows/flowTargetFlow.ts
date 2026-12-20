@@ -17,8 +17,8 @@ export function targetFlowIdFromFlowNode(node: FlowNode): string | null {
   return targetFlowIdFromParameters(node.parameters as Record<string, unknown> | undefined);
 }
 
-export function flowEditorPath(organizationId: string, flowId: string): string {
-  return `/orgs/${encodeURIComponent(organizationId)}/flows/${encodeURIComponent(flowId)}`;
+export function flowEditorPath(teamId: string, flowId: string): string {
+  return `/teams/${encodeURIComponent(teamId)}/flows/${encodeURIComponent(flowId)}`;
 }
 
 export function targetFlowSubtitle(

@@ -93,7 +93,7 @@ async def test_failed_node_run_data_includes_stack() -> None:
     connections = {"t1": {"main": [[{"dest_node_id": "f1", "connection_type": "main", "index": 0}]]}}
     rev = {"nodes": nodes, "connections": connections, "settings": {}, "pin_data": None}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",

@@ -34,12 +34,12 @@ async def _user(db, email: str, *, flagged: bool = True, sysadmin: bool = False)
     return str((await db.users.insert_one(doc)).inserted_id)
 
 
-async def _token(db, user_id: str, org_id: str | None) -> None:
-    token = f"{'org' if org_id else 'acc'}_{secrets.token_urlsafe(16)}"
+async def _token(db, user_id: str, team_id: str | None) -> None:
+    token = f"{'doc_team' if team_id else 'acc'}_{secrets.token_urlsafe(16)}"
     await db.access_tokens.insert_one(
         {
             "user_id": user_id,
-            "organization_id": org_id,
+            "team_id": team_id,
             "name": "t",
             "token": ad.crypto.encrypt_secret(token),
             "fingerprint": ad.crypto.fingerprint_secret(token),
@@ -137,10 +137,10 @@ async def test_flag_does_not_block_api_calls(test_db):
 async def test_own_change_clears_flag_and_revokes_all_api_tokens(test_db):
     uid = await _user(test_db, "owner@example.com", sysadmin=True)
     other = await _user(test_db, "bystander@example.com", flagged=False)
-    org_id = str(ObjectId())
+    team_id = str(ObjectId())
     await _token(test_db, uid, None)
-    await _token(test_db, uid, org_id)
-    await _token(test_db, other, org_id)
+    await _token(test_db, uid, team_id)
+    await _token(test_db, other, team_id)
 
     r = _browser(uid, "owner@example.com").put(
         f"/v0/account/users/{uid}", json={"password": NEW_PASSWORD, "current_password": BOOTSTRAP}

@@ -16,12 +16,12 @@ from analytiq_data.agent.agent_loop import (
     _build_effective_approvals,
 )
 from analytiq_data.agent.session import set_turn_state, get_turn_state, clear_turn_state, generate_turn_id
-from analytiq_data.org_permissions import ALL_CAPABILITIES
+from analytiq_data.team_permissions import ALL_CAPABILITIES
 
 
 @pytest.fixture(autouse=True)
 def mock_load_member_capabilities():
-    """Agent loop loads org caps from Mongo; unit tests use fake org/user ids."""
+    """Agent loop loads team caps from Mongo; unit tests use fake team/user ids."""
     with patch(
         "analytiq_data.agent.agent_loop.load_member_capabilities",
         new_callable=AsyncMock,
@@ -110,7 +110,7 @@ async def test_run_agent_turn_returns_text_when_no_tool_calls(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Summarize the document."}],
@@ -145,7 +145,7 @@ async def test_run_agent_turn_returns_turn_id_when_tool_calls_and_not_auto_appro
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Create a schema for invoices."}],
@@ -183,7 +183,7 @@ async def test_run_agent_turn_read_only_tools_auto_approved(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "How do I create schemas?"}],
@@ -219,7 +219,7 @@ async def test_run_agent_turn_auto_approved_tools_whitelist_auto_approves(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Create a schema."}],
@@ -257,7 +257,7 @@ async def test_run_agent_turn_auto_approved_tools_partial_whitelist_pauses(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Create a schema."}],
@@ -295,7 +295,7 @@ async def test_run_agent_turn_auto_approve_true_overrides_all(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Create a schema."}],
@@ -333,7 +333,7 @@ async def test_run_agent_turn_auto_approved_tools_empty_set_pauses(
     )
     result = await run_agent_turn(
         analytiq_client=mock_analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         document_id="doc1",
         user_id="user1",
         messages=[{"role": "user", "content": "Create a schema."}],
@@ -529,11 +529,11 @@ async def test_record_spu_extracts_tokens_and_records():
             m.compute_spu_to_charge = lambda cost: 2
             m.record_spu_usage = AsyncMock()
 
-            await _record_spu_for_llm_call(response, "org1", "anthropic", "claude-3")
+            await _record_spu_for_llm_call(response, "team1", "anthropic", "claude-3")
 
             m.record_spu_usage.assert_called_once()
             call = m.record_spu_usage.call_args
-            assert call[0][0] == "org1"
+            assert call[0][0] == "team1"
             assert call[0][1] == 2
             assert call[1]["prompt_tokens"] == 100
             assert call[1]["completion_tokens"] == 50
@@ -552,7 +552,7 @@ async def test_record_spu_uses_total_tokens_when_available():
             m.compute_spu_to_charge = lambda cost: 1
             m.record_spu_usage = AsyncMock()
 
-            await _record_spu_for_llm_call(response, "org1", "openai", "gpt-4")
+            await _record_spu_for_llm_call(response, "team1", "openai", "gpt-4")
 
             call = m.record_spu_usage.call_args
             assert call[1]["total_tokens"] == 200
@@ -569,7 +569,7 @@ async def test_record_spu_handles_missing_usage():
             m.compute_spu_to_charge = lambda cost: 1
             m.record_spu_usage = AsyncMock()
 
-            await _record_spu_for_llm_call(response, "org1", "openai", "gpt-4")
+            await _record_spu_for_llm_call(response, "team1", "openai", "gpt-4")
 
             m.record_spu_usage.assert_called_once()
             assert m.record_spu_usage.call_args[1]["prompt_tokens"] == 0
@@ -587,7 +587,7 @@ async def test_record_spu_survives_record_spu_usage_failure():
             m.compute_spu_to_charge = lambda cost: 1
             m.record_spu_usage = AsyncMock(side_effect=Exception("DB error"))
 
-            await _record_spu_for_llm_call(response, "org1", "openai", "gpt-4")
+            await _record_spu_for_llm_call(response, "team1", "openai", "gpt-4")
             # No exception raised
 
 
@@ -602,5 +602,5 @@ async def test_record_spu_survives_completion_cost_failure():
             m.compute_spu_to_charge = lambda cost: 1
             m.record_spu_usage = AsyncMock()
 
-            await _record_spu_for_llm_call(response, "org1", "openai", "gpt-4")
+            await _record_spu_for_llm_call(response, "team1", "openai", "gpt-4")
             # No exception raised

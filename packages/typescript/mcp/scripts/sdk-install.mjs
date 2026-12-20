@@ -32,7 +32,7 @@ if (mode === 'local') {
   await symlink(sdkRoot, linkPath, 'dir');
   console.log(`Linked @docrouter/sdk -> ${sdkRoot}`);
 } else if (mode === 'publish') {
-  runNpm(['install', '@docrouter/sdk@^2.0.2'], mcpRoot);
+  runNpm(['install', '@docrouter/sdk@^3.0.0'], mcpRoot);
 } else {
   console.error('Usage: node scripts/sdk-install.mjs local|publish');
   process.exit(1);

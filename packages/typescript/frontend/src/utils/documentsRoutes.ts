@@ -1,11 +1,11 @@
-export function docsListPath(organizationId: string, caseId?: string) {
-  if (!caseId) return `/orgs/${organizationId}/docs`
+export function docsListPath(teamId: string, caseId?: string) {
+  if (!caseId) return `/teams/${teamId}/docs`
   const query = new URLSearchParams({ case_id: caseId })
-  return `/orgs/${organizationId}/docs?${query.toString()}`
+  return `/teams/${teamId}/docs?${query.toString()}`
 }
 
-export function docsUploadPath(organizationId: string, caseId?: string) {
+export function docsUploadPath(teamId: string, caseId?: string) {
   const query = new URLSearchParams({ tab: 'upload' })
   if (caseId) query.set('case_id', caseId)
-  return `/orgs/${organizationId}/docs?${query.toString()}`
+  return `/teams/${teamId}/docs?${query.toString()}`
 }

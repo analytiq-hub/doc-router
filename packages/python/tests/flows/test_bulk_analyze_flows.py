@@ -16,7 +16,7 @@ from analytiq_data.docrouter_flows.bulk_analyze import (
     get_active_flow_trigger_info,
 )
 from analytiq_data.docrouter_flows.flow_results import FLOW_RESULTS_COLLECTION
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from tests.flows.test_docrouter_flow_results import (
     CODE_NODE_ID,
     TRIGGER_NODE_ID,
@@ -24,7 +24,7 @@ from tests.flows.test_docrouter_flow_results import (
     _create_and_activate_event_flow,
     _event_trigger_node,
     _insert_document,
-    _insert_org_tag,
+    _insert_team_tag,
 )
 
 TRIGGER_NODE_ID_2 = "dt2"
@@ -50,7 +50,7 @@ async def _insert_named_document(
     await test_db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": document_id,
             "user_file_name": name,
             "mongo_file_name": file_key,
@@ -73,14 +73,14 @@ async def _create_and_activate_custom_flow(
     connections: dict,
 ) -> tuple[str, str]:
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "custom doc event flow"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "custom doc event flow",
@@ -94,7 +94,7 @@ async def _create_and_activate_custom_flow(
     assert r1.status_code == 200, r1.text
     rev_id = r1.json()["revision"]["flow_revid"]
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -153,13 +153,13 @@ def test_flow_pair_needs_run(mode, has_result, stored, active, expected, reason)
 
 async def _bump_flow_to_v2(flow_id: str, tag_ids: list[str]) -> str:
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text
     base_revid = r.json()["latest_revision"]["flow_revid"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": base_revid,
             "name": "doc event flow",
@@ -188,7 +188,7 @@ async def _bump_flow_to_v2(flow_id: str, tag_ids: list[str]) -> str:
     assert r1.status_code == 200, r1.text
     rev_v2 = r1.json()["revision"]["flow_revid"]
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -197,7 +197,7 @@ async def _bump_flow_to_v2(flow_id: str, tag_ids: list[str]) -> str:
 
 
 async def _seed_bulk_flow_fixtures(test_db):
-    tag_id = await _insert_org_tag(test_db, "bulk-flow-tag")
+    tag_id = await _insert_team_tag(test_db, "bulk-flow-tag")
     flow_id, rev_v1, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -213,7 +213,7 @@ async def _seed_bulk_flow_fixtures(test_db):
     await test_db.flow_executions.insert_many([
         {
             "_id": exec_outdated,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "flow_id": flow_id,
             "flow_revid": rev_v1,
             "status": "success",
@@ -223,7 +223,7 @@ async def _seed_bulk_flow_fixtures(test_db):
         },
         {
             "_id": exec_current,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "flow_id": flow_id,
             "flow_revid": rev_v1,
             "status": "success",
@@ -235,7 +235,7 @@ async def _seed_bulk_flow_fixtures(test_db):
 
     await test_db[FLOW_RESULTS_COLLECTION].insert_many([
         {
-            "org_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": doc_outdated,
             "flow_id": flow_id,
             "execution_id": str(exec_outdated),
@@ -244,7 +244,7 @@ async def _seed_bulk_flow_fixtures(test_db):
             "updated_at": now,
         },
         {
-            "org_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": doc_current,
             "flow_id": flow_id,
             "execution_id": str(exec_current),
@@ -277,7 +277,7 @@ async def test_bulk_analyze_flows_missing_mode(test_db, mock_auth, setup_test_mo
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         tag_id=fixtures["tag_id"],
     )
@@ -295,7 +295,7 @@ async def test_bulk_analyze_flows_outdated_mode(test_db, mock_auth, setup_test_m
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "outdated",
         tag_id=fixtures["tag_id"],
     )
@@ -313,7 +313,7 @@ async def test_bulk_analyze_flows_all_mode(test_db, mock_auth, setup_test_models
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "all",
         flow_ids=[fixtures["flow_id"]],
     )
@@ -332,13 +332,13 @@ async def test_bulk_analyze_flows_all_mode(test_db, mock_auth, setup_test_models
 async def test_bulk_analyze_flows_requires_discovery_input(test_db, mock_auth, setup_test_models):
     aq = ad.common.get_analytiq_client()
     with pytest.raises(ValueError, match="tag_id or flow_ids is required"):
-        await bulk_analyze_flow_executions(aq, TEST_ORG_ID, "missing")
+        await bulk_analyze_flow_executions(aq, TEST_TEAM_ID, "missing")
 
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_http_requires_discovery_input(test_db, mock_auth, setup_test_models):
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/bulk-analyze",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/bulk-analyze",
         json={"mode": "missing", "document_filters": {}},
         headers=get_auth_headers(),
     )
@@ -348,8 +348,8 @@ async def test_bulk_analyze_flows_http_requires_discovery_input(test_db, mock_au
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_intersection_empty(test_db, mock_auth, setup_test_models):
-    tag_a = await _insert_org_tag(test_db, "tag-a")
-    tag_b = await _insert_org_tag(test_db, "tag-b")
+    tag_a = await _insert_team_tag(test_db, "tag-a")
+    tag_b = await _insert_team_tag(test_db, "tag-b")
     flow_id, _, _ = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_a], auto_tag=False
     )
@@ -358,7 +358,7 @@ async def test_bulk_analyze_flows_intersection_empty(test_db, mock_auth, setup_t
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "all",
         tag_id=tag_b,
         flow_ids=[flow_id],
@@ -368,13 +368,13 @@ async def test_bulk_analyze_flows_intersection_empty(test_db, mock_auth, setup_t
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_excludes_inactive(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "inactive-tag")
+    tag_id = await _insert_team_tag(test_db, "inactive-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
     doc_id, _ = await _insert_document(test_db, tag_ids=flow_tags)
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/deactivate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/deactivate",
         json={},
         headers=get_auth_headers(),
     )
@@ -383,7 +383,7 @@ async def test_bulk_analyze_flows_excludes_inactive(test_db, mock_auth, setup_te
     aq = ad.common.get_analytiq_client()
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         tag_id=tag_id,
     )
@@ -395,7 +395,7 @@ async def test_bulk_analyze_flows_excludes_inactive(test_db, mock_auth, setup_te
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_excludes_report_result_disabled(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "no-capture-tag")
+    tag_id = await _insert_team_tag(test_db, "no-capture-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=False, tag_ids=[tag_id], auto_tag=False
     )
@@ -404,7 +404,7 @@ async def test_bulk_analyze_flows_excludes_report_result_disabled(test_db, mock_
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "all",
         flow_ids=[flow_id],
     )
@@ -413,8 +413,8 @@ async def test_bulk_analyze_flows_excludes_report_result_disabled(test_db, mock_
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_excludes_non_matching_document_tags(test_db, mock_auth, setup_test_models):
-    flow_tag = await _insert_org_tag(test_db, "flow-tag")
-    other_tag = await _insert_org_tag(test_db, "other-tag")
+    flow_tag = await _insert_team_tag(test_db, "flow-tag")
+    other_tag = await _insert_team_tag(test_db, "other-tag")
     flow_id, _, _ = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[flow_tag], auto_tag=False
     )
@@ -423,7 +423,7 @@ async def test_bulk_analyze_flows_excludes_non_matching_document_tags(test_db, m
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
     )
@@ -432,7 +432,7 @@ async def test_bulk_analyze_flows_excludes_non_matching_document_tags(test_db, m
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_respects_name_search_filter(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "name-filter-tag")
+    tag_id = await _insert_team_tag(test_db, "name-filter-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -442,7 +442,7 @@ async def test_bulk_analyze_flows_respects_name_search_filter(test_db, mock_auth
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
         name_search="surgery",
@@ -453,7 +453,7 @@ async def test_bulk_analyze_flows_respects_name_search_filter(test_db, mock_auth
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_respects_metadata_search_filter(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "meta-filter-tag")
+    tag_id = await _insert_team_tag(test_db, "meta-filter-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -473,7 +473,7 @@ async def test_bulk_analyze_flows_respects_metadata_search_filter(test_db, mock_
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
         metadata_search={"batch": "alpha"},
@@ -484,7 +484,7 @@ async def test_bulk_analyze_flows_respects_metadata_search_filter(test_db, mock_
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_respects_case_id_filter(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "case-filter-tag")
+    tag_id = await _insert_team_tag(test_db, "case-filter-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -504,7 +504,7 @@ async def test_bulk_analyze_flows_respects_case_id_filter(test_db, mock_auth, se
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
         case_id="CLM-BULK-1",
@@ -515,7 +515,7 @@ async def test_bulk_analyze_flows_respects_case_id_filter(test_db, mock_auth, se
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_flow_ids_only(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "explicit-flow-tag")
+    tag_id = await _insert_team_tag(test_db, "explicit-flow-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -524,7 +524,7 @@ async def test_bulk_analyze_flows_flow_ids_only(test_db, mock_auth, setup_test_m
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
     )
@@ -535,19 +535,19 @@ async def test_bulk_analyze_flows_flow_ids_only(test_db, mock_auth, setup_test_m
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_tag_id_only_discovers_via_flow_triggers(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "discover-tag")
+    tag_id = await _insert_team_tag(test_db, "discover-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
     doc_id, _ = await _insert_document(test_db, tag_ids=flow_tags)
     db = ad.common.get_async_db()
-    discovered = await discover_event_flows_for_tag(db, TEST_ORG_ID, tag_id)
+    discovered = await discover_event_flows_for_tag(db, TEST_TEAM_ID, tag_id)
     assert flow_id in discovered
 
     aq = ad.common.get_analytiq_client()
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         tag_id=tag_id,
     )
@@ -558,7 +558,7 @@ async def test_bulk_analyze_flows_tag_id_only_discovers_via_flow_triggers(test_d
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_intersection_includes_matching_flow(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "intersect-tag")
+    tag_id = await _insert_team_tag(test_db, "intersect-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -567,7 +567,7 @@ async def test_bulk_analyze_flows_intersection_includes_matching_flow(test_db, m
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         tag_id=tag_id,
         flow_ids=[flow_id],
@@ -578,7 +578,7 @@ async def test_bulk_analyze_flows_intersection_includes_matching_flow(test_db, m
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_includes_llm_completed_without_llm_run(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "llm-flow-tag")
+    tag_id = await _insert_team_tag(test_db, "llm-flow-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow_typed(
         test_db,
         tag_ids=[tag_id],
@@ -590,7 +590,7 @@ async def test_bulk_analyze_flows_includes_llm_completed_without_llm_run(test_db
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
     )
@@ -602,8 +602,8 @@ async def test_bulk_analyze_flows_includes_llm_completed_without_llm_run(test_db
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_uses_first_matching_trigger_node(test_db, mock_auth, setup_test_models):
-    tag_a = await _insert_org_tag(test_db, "trigger-a")
-    tag_b = await _insert_org_tag(test_db, "trigger-b")
+    tag_a = await _insert_team_tag(test_db, "trigger-a")
+    tag_b = await _insert_team_tag(test_db, "trigger-b")
     flow_id, _ = await _create_and_activate_custom_flow(
         test_db,
         nodes=[
@@ -634,7 +634,7 @@ async def test_bulk_analyze_flows_uses_first_matching_trigger_node(test_db, mock
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
     )
@@ -644,7 +644,7 @@ async def test_bulk_analyze_flows_uses_first_matching_trigger_node(test_db, mock
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_many_documents_batch(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "batch-tag")
+    tag_id = await _insert_team_tag(test_db, "batch-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
@@ -656,7 +656,7 @@ async def test_bulk_analyze_flows_many_documents_batch(test_db, mock_auth, setup
 
     result = await bulk_analyze_flow_executions(
         aq,
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         "missing",
         flow_ids=[flow_id],
     )
@@ -671,8 +671,8 @@ async def test_batch_flow_result_stored_versions(test_db, mock_auth, setup_test_
     rev_v2 = ObjectId()
     flow_id = str(ObjectId())
     await test_db.flow_revisions.insert_many([
-        {"_id": rev_v1, "flow_id": flow_id, "flow_version": 1, "organization_id": TEST_ORG_ID},
-        {"_id": rev_v2, "flow_id": flow_id, "flow_version": 2, "organization_id": TEST_ORG_ID},
+        {"_id": rev_v1, "flow_id": flow_id, "flow_version": 1, "team_id": TEST_TEAM_ID},
+        {"_id": rev_v2, "flow_id": flow_id, "flow_version": 2, "team_id": TEST_TEAM_ID},
     ])
     exec_old = ObjectId()
     exec_new = ObjectId()
@@ -691,14 +691,14 @@ async def test_batch_flow_result_stored_versions(test_db, mock_auth, setup_test_
 
 @pytest.mark.asyncio
 async def test_get_active_flow_trigger_info(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "info-tag")
+    tag_id = await _insert_team_tag(test_db, "info-tag")
     flow_id, rev_id, _ = await _create_and_activate_event_flow_typed(
         test_db,
         tag_ids=[tag_id],
         event_type="document.uploaded",
     )
     db = ad.common.get_async_db()
-    info = await get_active_flow_trigger_info(db, TEST_ORG_ID, flow_id)
+    info = await get_active_flow_trigger_info(db, TEST_TEAM_ID, flow_id)
     assert info is not None
     assert info.flow_id == flow_id
     assert info.active_version >= 1
@@ -708,14 +708,14 @@ async def test_get_active_flow_trigger_info(test_db, mock_auth, setup_test_model
 
 @pytest.mark.asyncio
 async def test_bulk_analyze_flows_http_happy_path(test_db, mock_auth, setup_test_models):
-    tag_id = await _insert_org_tag(test_db, "http-tag")
+    tag_id = await _insert_team_tag(test_db, "http-tag")
     flow_id, _, flow_tags = await _create_and_activate_event_flow(
         test_db, report_result=True, tag_ids=[tag_id], auto_tag=False
     )
     doc_id, _ = await _insert_document(test_db, tag_ids=flow_tags)
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/bulk-analyze",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/bulk-analyze",
         json={
             "mode": "missing",
             "tag_id": tag_id,

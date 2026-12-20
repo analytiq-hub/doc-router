@@ -14,8 +14,8 @@ from jsonschema import Draft7Validator
 
 # Local imports
 import analytiq_data as ad
-from analytiq_data.common.schema_list import list_schemas_for_org
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from analytiq_data.common.schema_list import list_schemas_for_team
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 # Configure logger
@@ -149,20 +149,20 @@ def validate_schema_fields(fields: list) -> tuple[bool, str]:
     return True, ""
 
 # Schema management endpoints
-@schemas_router.post("/v0/orgs/{organization_id}/schemas", response_model=Schema)
+@schemas_router.post("/v0/teams/{team_id}/schemas", response_model=Schema)
 async def create_schema(
-    organization_id: str,
+    team_id: str,
     schema: SchemaConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Create a schema"""
-    logger.info(f"create_schema() start: organization_id: {organization_id}, schema: {schema}")
+    logger.info(f"create_schema() start: team_id: {team_id}, schema: {schema}")
     db = ad.common.get_async_db()
 
     # Check if schema with this name already exists (case-insensitive)
     existing_schema = await db.schemas.find_one({
         "name": {"$regex": f"^{schema.name}$", "$options": "i"},
-        "organization_id": organization_id
+        "team_id": team_id
     })
 
     # Generate schema_id and version
@@ -172,12 +172,12 @@ async def create_schema(
         # Generate a new schema_id when creating a new schema
         schema_id, new_schema_version = await get_schema_id_and_version(None)
     
-    # Update the schemas collection with name and organization_id
+    # Update the schemas collection with name and team_id
     await db.schemas.update_one(
         {"_id": ObjectId(schema_id)},
         {"$set": {
             "name": schema.name,
-            "organization_id": organization_id
+            "team_id": team_id
         }},
         upsert=True
     )
@@ -199,17 +199,17 @@ async def create_schema(
     schema_dict["schema_revid"] = str(result.inserted_id)
     return Schema(**schema_dict)
 
-@schemas_router.get("/v0/orgs/{organization_id}/schemas", response_model=ListSchemasResponse)
+@schemas_router.get("/v0/teams/{team_id}/schemas", response_model=ListSchemasResponse)
 async def list_schemas(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     name_search: str = Query(None, description="Search term for schema names"),
     sort: str = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: str = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """List latest schema revisions within an organization"""
+    """List latest schema revisions within a team"""
     sort_model = None
     filter_model = None
     if sort:
@@ -224,14 +224,14 @@ async def list_schemas(
             raise HTTPException(status_code=400, detail="Invalid filters JSON")
 
     logger.info(
-        f"list_schemas(): org={organization_id} skip={skip} limit={limit} "
+        f"list_schemas(): team={team_id} skip={skip} limit={limit} "
         f"name_search={name_search} sort_model={sort_model} filter_model={filter_model}"
     )
     db = ad.common.get_async_db()
 
-    schemas, total_count = await list_schemas_for_org(
+    schemas, total_count = await list_schemas_for_team(
         db,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -245,14 +245,14 @@ async def list_schemas(
         skip=skip,
     )
 
-@schemas_router.get("/v0/orgs/{organization_id}/schemas/{schema_revid}", response_model=Schema)
+@schemas_router.get("/v0/teams/{team_id}/schemas/{schema_revid}", response_model=Schema)
 async def get_schema(
-    organization_id: str,
+    team_id: str,
     schema_revid: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Get a schema revision"""
-    logger.info(f"get_schema() start: organization_id: {organization_id}, schema_revid: {schema_revid}")
+    logger.info(f"get_schema() start: team_id: {team_id}, schema_revid: {schema_revid}")
     db = ad.common.get_async_db()
     
     # Get the schema revision
@@ -262,13 +262,13 @@ async def get_schema(
     if not revision:
         raise HTTPException(status_code=404, detail="Schema not found")
     
-    # Get the schema name and verify organization
+    # Get the schema name and verify team
     schema = await db.schemas.find_one({
         "_id": ObjectId(revision["schema_id"]),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not schema:
-        raise HTTPException(status_code=404, detail="Schema not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Schema not found or not in this team")
     
     # Combine the data
     revision['schema_revid'] = str(revision.pop('_id'))
@@ -276,34 +276,34 @@ async def get_schema(
     
     return Schema(**revision)
 
-@schemas_router.put("/v0/orgs/{organization_id}/schemas/{schema_id}", response_model=Schema)
+@schemas_router.put("/v0/teams/{team_id}/schemas/{schema_id}", response_model=Schema)
 async def update_schema(
-    organization_id: str,
+    team_id: str,
     schema_id: str,
     schema: SchemaUpdateConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Update a schema"""
-    logger.info(f"update_schema() start: organization_id: {organization_id}, schema_id: {schema_id}, schema: {schema}")
+    logger.info(f"update_schema() start: team_id: {team_id}, schema_id: {schema_id}, schema: {schema}")
     
     db = ad.common.get_async_db()
 
-    # Check if user is a member of the organization
-    org = await db.organizations.find_one({"_id": ObjectId(organization_id)})
-    if not org:
-        raise HTTPException(status_code=404, detail="Organization not found")
+    # Check if user is a member of the team
+    team = await db.teams.find_one({"_id": ObjectId(team_id)})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
 
-    # Check if user is a member of the organization
-    if not any(member["user_id"] == current_user.user_id for member in org["members"]):
-        raise HTTPException(status_code=403, detail="Not authorized to update schemas in this organization")
+    # Check if user is a member of the team
+    if not any(member["user_id"] == current_user.user_id for member in team["members"]):
+        raise HTTPException(status_code=403, detail="Not authorized to update schemas in this team")
 
-    # Get the existing schema and latest revision (scoped to organization)
+    # Get the existing schema and latest revision (scoped to team)
     existing_schema = await db.schemas.find_one({
         "_id": ObjectId(schema_id),
-        "organization_id": organization_id,
+        "team_id": team_id,
     })
     if not existing_schema:
-        raise HTTPException(status_code=404, detail="Schema not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Schema not found or not in this team")
     
     latest_schema_revision = await db.schema_revisions.find_one(
         {"schema_id": schema_id},
@@ -326,7 +326,7 @@ async def update_schema(
     if only_name_changed:
         # Update the name in the schemas collection
         result = await db.schemas.update_one(
-            {"_id": ObjectId(schema_id), "organization_id": organization_id},
+            {"_id": ObjectId(schema_id), "team_id": team_id},
             {"$set": {"name": new_name}}
         )
         
@@ -346,7 +346,7 @@ async def update_schema(
     # Update the schemas collection if name changed
     if new_name != existing_schema["name"]:
         await db.schemas.update_one(
-            {"_id": ObjectId(schema_id), "organization_id": organization_id},
+            {"_id": ObjectId(schema_id), "team_id": team_id},
             {"$set": {"name": new_name}}
         )
     
@@ -367,24 +367,24 @@ async def update_schema(
     new_schema["name"] = new_name
     return Schema(**new_schema)
 
-@schemas_router.delete("/v0/orgs/{organization_id}/schemas/{schema_id}")
+@schemas_router.delete("/v0/teams/{team_id}/schemas/{schema_id}")
 async def delete_schema(
-    organization_id: str,
+    team_id: str,
     schema_id: str,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Delete a schema"""
-    logger.info(f"delete_schema() start: organization_id: {organization_id}, schema_id: {schema_id}")
+    logger.info(f"delete_schema() start: team_id: {team_id}, schema_id: {schema_id}")
 
     db = ad.common.get_async_db()
     
-    # Get the schema and verify organization
+    # Get the schema and verify team
     schema = await db.schemas.find_one({
         "_id": ObjectId(schema_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not schema:
-        raise HTTPException(status_code=404, detail="Schema not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Schema not found or not in this team")
 
     # Check for dependent prompts by schema_id
     dependent_prompts = await db.prompt_revisions.find({
@@ -425,15 +425,15 @@ async def delete_schema(
         
     return {"message": "Schema deleted successfully"}
 
-@schemas_router.post("/v0/orgs/{organization_id}/schemas/{schema_revid}/validate")
+@schemas_router.post("/v0/teams/{team_id}/schemas/{schema_revid}/validate")
 async def validate_against_schema(
-    organization_id: str,
+    team_id: str,
     schema_revid: str,
     data: dict = Body(...),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Validate data against a schema revision"""
-    logger.info(f"validate_against_schema() start: organization_id: {organization_id}, schema_revid: {schema_revid}")
+    logger.info(f"validate_against_schema() start: team_id: {team_id}, schema_revid: {schema_revid}")
     
     db = ad.common.get_async_db()
     
@@ -478,23 +478,23 @@ async def validate_against_schema(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Validation error: {str(e)}")
 
-@schemas_router.get("/v0/orgs/{organization_id}/schemas/{schema_id}/versions", response_model=ListSchemasResponse)
+@schemas_router.get("/v0/teams/{team_id}/schemas/{schema_id}/versions", response_model=ListSchemasResponse)
 async def list_schema_versions(
-    organization_id: str,
+    team_id: str,
     schema_id: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """List all versions of a schema by schema_id"""
-    logger.info(f"list_schema_versions() start: organization_id: {organization_id}, schema_id: {schema_id}")
+    logger.info(f"list_schema_versions() start: team_id: {team_id}, schema_id: {schema_id}")
     db = ad.common.get_async_db()
     
-    # Verify the schema belongs to the organization
+    # Verify the schema belongs to the team
     schema = await db.schemas.find_one({
         "_id": ObjectId(schema_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not schema:
-        raise HTTPException(status_code=404, detail="Schema not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Schema not found or not in this team")
     
     # Get all revisions for this schema_id, sorted by version descending
     revisions = await db.schema_revisions.find(

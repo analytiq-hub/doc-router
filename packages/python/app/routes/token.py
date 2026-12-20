@@ -16,11 +16,11 @@ import analytiq_data as ad
 from app.auth import (
     get_current_user,
     get_admin_user,
-    get_org_id_from_token,
-    is_organization_admin,
+    get_team_id_from_token,
+    is_team_admin,
     is_system_admin,
 )
-from app.org_auth import get_org_user
+from app.team_auth import get_team_user
 from app.models import User
 
 # Configure logger
@@ -32,12 +32,12 @@ token_router = APIRouter()
 class AccessToken(BaseModel):
     id: str
     user_id: str
-    organization_id: Optional[str] = None
+    team_id: Optional[str] = None
     name: str
     token: str
     created_at: datetime
     lifetime: int
-    # Set when an org admin lists every member's tokens (``all_members=true``).
+    # Set when a team admin lists every member's tokens (``all_members=true``).
     user_email: Optional[str] = None
     user_name: Optional[str] = None
 
@@ -48,20 +48,20 @@ class CreateAccessTokenRequest(BaseModel):
     name: str
     lifetime: int
 
-# Organization-level access tokens
-@token_router.post("/v0/orgs/{organization_id}/access_tokens", response_model=AccessToken, tags=["access_tokens"])
-async def create_org_token(
-    organization_id: str,
+# Team-level access tokens
+@token_router.post("/v0/teams/{team_id}/access_tokens", response_model=AccessToken, tags=["access_tokens"])
+async def create_team_token(
+    team_id: str,
     request: CreateAccessTokenRequest,
-    current_user: User = Depends(get_org_user),
+    current_user: User = Depends(get_team_user),
 ):
-    """Create an organization-level API token"""
+    """Create a team-level API token"""
     db = ad.common.get_async_db()
     
     # Generate a globally unique token
     max_attempts = 10
     for attempt in range(max_attempts):
-        token = f"org_{secrets.token_urlsafe(32)}"
+        token = f"doc_team_{secrets.token_urlsafe(32)}"
         fingerprint = ad.crypto.fingerprint_secret(token)
 
         # Check if token already exists (lookup by deterministic fingerprint;
@@ -74,7 +74,7 @@ async def create_org_token(
 
     new_token = {
         "user_id": current_user.user_id,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "name": request.name,
         "token": ad.crypto.encrypt_secret(token),
         "fingerprint": fingerprint,
@@ -93,23 +93,23 @@ async def create_org_token(
     new_token["id"] = str(result.inserted_id)
     return new_token
 
-async def _can_manage_org_tokens(organization_id: str, user_id: str) -> bool:
-    """Org admins manage every member's tokens in their org; sysadmins manage any."""
-    return await is_system_admin(user_id) or await is_organization_admin(organization_id, user_id)
+async def _can_manage_team_tokens(team_id: str, user_id: str) -> bool:
+    """Team admins manage every member's tokens in their team; sysadmins manage any."""
+    return await is_system_admin(user_id) or await is_team_admin(team_id, user_id)
 
 
-@token_router.get("/v0/orgs/{organization_id}/access_tokens", response_model=ListAccessTokensResponse, tags=["access_tokens"])
-async def list_org_tokens(
-    organization_id: str,
-    all_members: bool = Query(False, description="Org admins: list every member's tokens in this organization"),
-    current_user: User = Depends(get_org_user),
+@token_router.get("/v0/teams/{team_id}/access_tokens", response_model=ListAccessTokensResponse, tags=["access_tokens"])
+async def list_team_tokens(
+    team_id: str,
+    all_members: bool = Query(False, description="Team admins: list every member's tokens in this team"),
+    current_user: User = Depends(get_team_user),
 ):
-    """List organization-level API tokens: your own, or (org admins, ``all_members``) everyone's."""
+    """List team-level API tokens: your own, or (team admins, ``all_members``) everyone's."""
     db = ad.common.get_async_db()
-    query: dict = {"organization_id": organization_id}
+    query: dict = {"team_id": team_id}
     if all_members:
-        if not await _can_manage_org_tokens(organization_id, current_user.user_id):
-            raise HTTPException(status_code=403, detail="Only organization admins can list members' tokens")
+        if not await _can_manage_team_tokens(team_id, current_user.user_id):
+            raise HTTPException(status_code=403, detail="Only team admins can list members' tokens")
     else:
         query["user_id"] = current_user.user_id
     tokens = await db.access_tokens.find(query).to_list(length=None)
@@ -132,7 +132,7 @@ async def list_org_tokens(
         ret.append({
             "id": str(token["_id"]),
             "user_id": token["user_id"],
-            "organization_id": token["organization_id"],
+            "team_id": token["team_id"],
             "name": token["name"],
             "token": token_preview,  # Return preview in token field
             "created_at": token["created_at"],
@@ -142,18 +142,18 @@ async def list_org_tokens(
         })
     return ListAccessTokensResponse(access_tokens=ret)
 
-@token_router.delete("/v0/orgs/{organization_id}/access_tokens/{token_id}", tags=["access_tokens"])
-async def delete_org_token(
-    organization_id: str,
+@token_router.delete("/v0/teams/{team_id}/access_tokens/{token_id}", tags=["access_tokens"])
+async def delete_team_token(
+    team_id: str,
     token_id: str,
-    current_user: User = Depends(get_org_user),
+    current_user: User = Depends(get_team_user),
 ):
-    """Delete an organization-level API token: your own, or (org admins) any member's."""
+    """Delete a team-level API token: your own, or (team admins) any member's."""
     db = ad.common.get_async_db()
     if not ObjectId.is_valid(token_id):
         raise HTTPException(status_code=404, detail="Token not found")
-    query: dict = {"_id": ObjectId(token_id), "organization_id": organization_id}
-    if not await _can_manage_org_tokens(organization_id, current_user.user_id):
+    query: dict = {"_id": ObjectId(token_id), "team_id": team_id}
+    if not await _can_manage_team_tokens(team_id, current_user.user_id):
         query["user_id"] = current_user.user_id
     result = await db.access_tokens.delete_one(query)
     if result.deleted_count == 0:
@@ -166,7 +166,7 @@ async def create_account_token(
     request: CreateAccessTokenRequest,
     current_user: User = Depends(get_admin_user)
 ):
-    """Create an account-level API token (sysadmins only; others use organization tokens)."""
+    """Create an account-level API token (sysadmins only; others use team tokens)."""
     logger.debug(f"Creating account token for user: {current_user} request: {request}")
     db = ad.common.get_async_db()
 
@@ -186,7 +186,7 @@ async def create_account_token(
 
     new_token = {
         "user_id": current_user.user_id,
-        "organization_id": None,  # Explicitly set to None for account-level tokens
+        "team_id": None,  # Explicitly set to None for account-level tokens
         "name": request.name,
         "token": ad.crypto.encrypt_secret(token),
         "fingerprint": fingerprint,
@@ -214,7 +214,7 @@ async def list_account_tokens(
     
     cursor = db.access_tokens.find({
         "user_id": current_user.user_id,
-        "organization_id": None  # Only get account-level tokens
+        "team_id": None  # Only get account-level tokens
     })
     tokens = await cursor.to_list(length=None)
     ret = []
@@ -231,7 +231,7 @@ async def list_account_tokens(
         ret.append({
             "id": str(token["_id"]),
             "user_id": token["user_id"],
-            "organization_id": None,
+            "team_id": None,
             "name": token["name"],
             "token": token_preview,  # Return preview in token field
             "created_at": token["created_at"],
@@ -250,49 +250,49 @@ async def delete_account_token(
     result = await db.access_tokens.delete_one({
         "_id": ObjectId(token_id),
         "user_id": current_user.user_id,
-        "organization_id": None  # Only delete account-level tokens
+        "team_id": None  # Only delete account-level tokens
     })
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Token not found")
     return {"message": "Token deleted successfully"}
 
-@token_router.get("/v0/account/token/organization", tags=["account/auth"])
-async def get_organization_from_token(
-    token: str = Query(..., description="The API token to resolve to organization ID")
+@token_router.get("/v0/account/token/team", tags=["account/auth"])
+async def get_team_from_token(
+    token: str = Query(..., description="The API token to resolve to team ID")
 ):
     """
-    Get the organization information associated with an API token.
+    Get the team information associated with an API token.
 
-    Returns the organization ID, name, and type for org-specific tokens,
+    Returns the team ID, name, and type for team-specific tokens,
     or null values for account-level tokens.
     """
     try:
-        org_id = await get_org_id_from_token(token)
+        team_id = await get_team_id_from_token(token)
 
-        # If it's an account-level token (no org_id), return null values
-        if org_id is None:
+        # If it's an account-level token (no team_id), return null values
+        if team_id is None:
             return {
-                "organization_id": None,
-                "organization_name": None,
-                "organization_type": None
+                "team_id": None,
+                "team_name": None,
+                "team_type": None
             }
 
-        # Fetch organization details
+        # Fetch team details
         db = ad.common.get_async_db()
-        org = await db.organizations.find_one({"_id": ObjectId(org_id)})
+        team = await db.teams.find_one({"_id": ObjectId(team_id)})
 
-        if not org:
-            # Token references an org that no longer exists
+        if not team:
+            # Token references a team that no longer exists
             return {
-                "organization_id": org_id,
-                "organization_name": None,
-                "organization_type": None
+                "team_id": team_id,
+                "team_name": None,
+                "team_type": None
             }
 
         return {
-            "organization_id": org_id,
-            "organization_name": org.get("name"),
-            "organization_type": org.get("type")
+            "team_id": team_id,
+            "team_name": team.get("name"),
+            "team_type": team.get("type")
         }
     except HTTPException as e:
         raise HTTPException(status_code=401, detail="Invalid token")

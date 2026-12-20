@@ -5,14 +5,14 @@ import { DocRouterAccountApi } from '@/utils/api';
 import { UsageData } from '@/types/index';
 
 interface SubscriptionCreditsProps {
-  organizationId: string;
+  teamId: string;
   currentPlan?: string | null;
   subscriptionStatus?: string | null;
   refreshKey?: number; // Add refresh key to trigger data refetch
 }
 
 const SubscriptionCredits: React.FC<SubscriptionCreditsProps> = ({ 
-  organizationId, 
+  teamId, 
   currentPlan, 
   subscriptionStatus,
   refreshKey
@@ -25,7 +25,7 @@ const SubscriptionCredits: React.FC<SubscriptionCreditsProps> = ({
     const fetchData = async () => {
       try {
         setLoading(true);
-        const usageResponse = await docRouterAccountApi.getCurrentUsage(organizationId);
+        const usageResponse = await docRouterAccountApi.getCurrentUsage(teamId);
         
         if (usageResponse.data) {
           setUsageData(usageResponse.data);
@@ -38,7 +38,7 @@ const SubscriptionCredits: React.FC<SubscriptionCreditsProps> = ({
     };
 
     fetchData();
-  }, [organizationId, refreshKey, docRouterAccountApi]);
+  }, [teamId, refreshKey, docRouterAccountApi]);
 
   if (loading) {
     return (

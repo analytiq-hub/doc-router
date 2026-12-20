@@ -78,7 +78,7 @@ class FlowAgentLoop:
         self,
         *,
         analytiq_client: Any,
-        organization_id: str,
+        team_id: str,
         execution_context: "ad.flows.ExecutionContext",
         tool_registry: WiredToolRegistry,
         consumer_node_id: str,
@@ -86,7 +86,7 @@ class FlowAgentLoop:
         upstream_nodes_snapshot: dict[str, Any],
     ) -> None:
         self.analytiq_client = analytiq_client
-        self.organization_id = organization_id
+        self.team_id = team_id
         self.ctx = execution_context
         self.registry = tool_registry
         self.consumer_node_id = consumer_node_id
@@ -106,7 +106,7 @@ class FlowAgentLoop:
         while round_num < config.max_tool_rounds:
             round_num += 1
             try:
-                await billing.check_spu_limits(self.organization_id, config.model)
+                await billing.check_spu_limits(self.team_id, config.model)
             except Exception as e:
                 return FlowAgentResult(
                     text="",
@@ -146,7 +146,7 @@ class FlowAgentLoop:
                         ),
                         timeout=FLOW_AGENT_STREAM_ROUND_SECONDS,
                     )
-                    await billing.record_spu(response, self.organization_id, config.model)
+                    await billing.record_spu(response, self.team_id, config.model)
                     message = response.choices[0].message
             except Exception as e:
                 await emit_stream_event(sink, {"type": "error", "message": str(e)})
@@ -282,7 +282,7 @@ class FlowAgentLoop:
                 elif event_type == "message":
                     final_message = payload
                 elif event_type == "usage":
-                    await billing.record_spu_from_usage(payload, self.organization_id, config.model)
+                    await billing.record_spu_from_usage(payload, self.team_id, config.model)
             return final_message
 
         result = await asyncio.wait_for(_consume(), timeout=FLOW_AGENT_STREAM_ROUND_SECONDS)

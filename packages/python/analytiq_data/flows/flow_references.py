@@ -43,16 +43,16 @@ def _reference_from_node(hdr: dict[str, Any], node: dict[str, Any]) -> FlowTarge
 async def find_flows_referencing_target(
     db: Any,
     *,
-    organization_id: str,
+    team_id: str,
     target_flow_id: str,
 ) -> list[FlowTargetReference]:
-    """Return org flows whose latest saved revision references ``target_flow_id``."""
+    """Return team flows whose latest saved revision references ``target_flow_id``."""
 
     target = target_flow_id.strip()
     if not target:
         return []
 
-    hdr_filter: dict[str, Any] = {"organization_id": organization_id}
+    hdr_filter: dict[str, Any] = {"team_id": team_id}
     try:
         hdr_filter["_id"] = {"$ne": ObjectId(target)}
     except InvalidId:

@@ -4,6 +4,13 @@ One section per version submitted, newest first: `make aws-marketplace-submit VE
 under `## vX.Y.Z` as is (30,000 characters at most). Write the section before submitting. Versions before
 v55.0.7 were entered in the portal.
 
+## Next (rename this section to the version when submitting)
+
+- Organizations are now called teams, everywhere: the UI, the API and the documentation.
+- API: `/v0/orgs/{organization_id}/...` is now `/v0/teams/{team_id}/...`, `/v0/account/organizations` is `/v0/account/teams`, and requests and responses use `team_id`. The old paths and names no longer work: update API clients, the SDKs (TypeScript SDK 3.0.0, Python SDK 0.2.0) and the MCP server (2.0.0). Existing API tokens keep working; new team tokens start with `doc_team_`.
+- Environment variables: `DOCROUTER_TEAM_ID` and `DOCROUTER_TEAM_API_TOKEN` (SDKs, MCP server) and `MAX_TEAMS_PER_USER` and `MAX_TOTAL_TEAMS` (server) replace the `ORG` / `ORGANIZATIONS` names, which are no longer read.
+- The database is updated in place at the first start: take a backup first (`sudo docrouter-backup`, which `docrouter-upgrade` does for you).
+
 ## v55.0.9
 
 - CloudFormation: "Who may connect with SSH" is required again: enter your administrators' network (for example 203.0.113.0/24). Like "Who may open DocRouter", it has no default.

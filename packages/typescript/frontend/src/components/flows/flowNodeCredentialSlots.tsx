@@ -9,7 +9,7 @@ import type {
   FlowNodeType,
   ListFlowCredentialsResponse,
 } from '@docrouter/sdk';
-import { apiClient, type DocRouterOrgApi } from '@/utils/api';
+import { apiClient, type DocRouterTeamApi } from '@/utils/api';
 import { flowLabelClass, flowSelectClass } from './flowUiClasses';
 import { parameterSchemaUsesCredentialAuthenticationWidget } from './flowSchemaParameterUtils';
 
@@ -30,32 +30,32 @@ function formatCredentialLoadError(e: unknown): string {
 }
 
 export function credentialKindKeyFromBinding(binding: string | undefined): string | null {
-  const prefix = 'organization_credential_kind:';
+  const prefix = 'team_credential_kind:';
   if (!binding?.startsWith(prefix)) return null;
   const k = binding.slice(prefix.length).trim();
   return k || null;
 }
 
 /**
- * Per-slot dropdowns for saved org credentials (filtered by slot kind).
+ * Per-slot dropdowns for saved team credentials (filtered by slot kind).
  */
 export const FlowNodeCredentialSlots: React.FC<{
-  flowOrgApi: DocRouterOrgApi | null | undefined;
+  flowTeamApi: DocRouterTeamApi | null | undefined;
   node: FlowNode;
   nodeType: FlowNodeType | null;
   onChange: (patch: Partial<FlowNode>) => void;
   readOnly?: boolean;
   /** When true, render above parameters (no top border / section chrome). */
   placement?: 'top' | 'bottom';
-}> = ({ flowOrgApi, node, nodeType, onChange, readOnly = false, placement = 'bottom' }) => {
+}> = ({ flowTeamApi, node, nodeType, onChange, readOnly = false, placement = 'bottom' }) => {
   const slots = nodeType?.credential_slots;
   const [items, setItems] = useState<FlowCredentialHeader[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
-  const organizationId = flowOrgApi?.organizationId;
+  const teamId = flowTeamApi?.teamId;
 
   useEffect(() => {
-    if (!organizationId || !slots?.length) return;
+    if (!teamId || !slots?.length) return;
     let cancelled = false;
     const pageSize = 200;
     void (async () => {
@@ -64,7 +64,7 @@ export const FlowNodeCredentialSlots: React.FC<{
       try {
         for (;;) {
           const res = await apiClient.get<ListFlowCredentialsResponse>(
-            `/v0/orgs/${organizationId}/credentials`,
+            `/v0/teams/${teamId}/credentials`,
             { params: { limit: pageSize, offset } },
           );
           acc.push(...res.data.items);
@@ -82,7 +82,7 @@ export const FlowNodeCredentialSlots: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [organizationId, slots?.length]);
+  }, [teamId, slots?.length]);
 
   const creds = node.credentials || {};
 
@@ -137,7 +137,7 @@ export const FlowNodeCredentialSlots: React.FC<{
               <select
                 id={`cred-slot-${slot.slot}`}
                 className={flowSelectClass}
-                disabled={readOnly || !organizationId}
+                disabled={readOnly || !teamId}
                 value={value}
                 onChange={(e) => setSlot(slot, e.target.value)}
               >

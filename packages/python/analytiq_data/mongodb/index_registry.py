@@ -72,8 +72,8 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
     ),
     _spec(
         "credentials",
-        "credentials_org_kind_key",
-        [("organization_id", 1), ("kind_key", 1)],
+        "credentials_team_kind_key",
+        [("team_id", 1), ("kind_key", 1)],
     ),
     _spec(
         "flow_oauth_states",
@@ -108,8 +108,8 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
     ),
     _spec(
         "payments_usage_records",
-        "org_timestamp_idx",
-        [("org_id", 1), ("timestamp", 1)],
+        "team_timestamp_idx",
+        [("team_id", 1), ("timestamp", 1)],
     ),
     _spec(
         "flow_static_data",
@@ -156,8 +156,8 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
     ),
     _spec(
         "flow_triggers",
-        "flow_triggers_org_trigger_type",
-        [("org_id", 1), ("trigger_type", 1)],
+        "flow_triggers_team_trigger_type",
+        [("team_id", 1), ("trigger_type", 1)],
     ),
     _spec(
         "flow_results",
@@ -167,13 +167,13 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
     ),
     _spec(
         "flow_results",
-        "flow_results_org_document",
-        [("org_id", 1), ("document_id", 1)],
+        "flow_results_team_document",
+        [("team_id", 1), ("document_id", 1)],
     ),
     _spec(
         "flow_results",
-        "flow_results_org_flow",
-        [("org_id", 1), ("flow_id", 1)],
+        "flow_results_team_flow",
+        [("team_id", 1), ("flow_id", 1)],
     ),
 )
 
@@ -190,8 +190,8 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
     # webhook_deliveries (AddWebhookDeliveriesIndexes, AddWebhookDeliveriesWebhookIdIndex)
     _spec(
         "webhook_deliveries",
-        "webhook_deliveries_org_created_at",
-        [("organization_id", 1), ("created_at", -1)],
+        "webhook_deliveries_team_created_at",
+        [("team_id", 1), ("created_at", -1)],
     ),
     _spec(
         "webhook_deliveries",
@@ -200,14 +200,14 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
     ),
     _spec(
         "webhook_deliveries",
-        "webhook_deliveries_org_webhook_created_at",
-        [("organization_id", 1), ("webhook_id", 1), ("created_at", -1)],
+        "webhook_deliveries_team_webhook_created_at",
+        [("team_id", 1), ("webhook_id", 1), ("created_at", -1)],
     ),
     # webhook_endpoints (AddWebhookEndpointsIndexes)
     _spec(
         "webhook_endpoints",
-        "webhook_endpoints_org_created_at",
-        [("organization_id", 1), ("created_at", 1)],
+        "webhook_endpoints_team_created_at",
+        [("team_id", 1), ("created_at", 1)],
     ),
     # document_index (AddQueueAndCollectionIndexes)
     _spec(
@@ -221,53 +221,53 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
         "document_id_idx",
         [("document_id", 1)],
     ),
-    # docs: paginated org listing
+    # docs: paginated team listing
     _spec(
         "docs",
-        "org_upload_date_idx",
-        [("organization_id", 1), ("upload_date", -1)],
+        "team_upload_date_idx",
+        [("team_id", 1), ("upload_date", -1)],
     ),
     _spec(
         "docs",
-        "docs_org_case_id_upload",
-        [("organization_id", 1), ("case_id", 1), ("upload_date", -1)],
+        "docs_team_case_id_upload",
+        [("team_id", 1), ("case_id", 1), ("upload_date", -1)],
     ),
     _spec(
         "cases",
-        "cases_org_case_id_unique",
-        [("organization_id", 1), ("case_id", 1)],
+        "cases_team_case_id_unique",
+        [("team_id", 1), ("case_id", 1)],
         unique=True,
     ),
     _spec(
         "cases",
-        "cases_org_updated_at",
-        [("organization_id", 1), ("updated_at", -1)],
+        "cases_team_updated_at",
+        [("team_id", 1), ("updated_at", -1)],
     ),
     _spec(
         "cases",
-        "cases_org_tag_ids",
-        [("organization_id", 1), ("tag_ids", 1)],
+        "cases_team_tag_ids",
+        [("team_id", 1), ("tag_ids", 1)],
     ),
     _spec(
         "case_llm_runs",
-        "case_llm_runs_org_case_prompt_created",
-        [("organization_id", 1), ("case_id", 1), ("prompt_id", 1), ("created_at", -1)],
+        "case_llm_runs_team_case_prompt_created",
+        [("team_id", 1), ("case_id", 1), ("prompt_id", 1), ("created_at", -1)],
     ),
     # Per-document cleanup in delete_doc
     _spec(
         "flow_executions",
-        "flow_executions_org_trigger_document",
-        [("organization_id", 1), ("trigger.document_id", 1)],
+        "flow_executions_team_trigger_document",
+        [("team_id", 1), ("trigger.document_id", 1)],
     ),
     _spec(
         "webhook_deliveries",
-        "webhook_deliveries_org_document",
-        [("organization_id", 1), ("document_id", 1)],
+        "webhook_deliveries_team_document",
+        [("team_id", 1), ("document_id", 1)],
     ),
     _spec(
         "form_submissions",
-        "form_submissions_org_document",
-        [("organization_id", 1), ("document_id", 1)],
+        "form_submissions_team_document",
+        [("team_id", 1), ("document_id", 1)],
     ),
     # llm_runs: result lookups by prompt id / revision
     _spec(
@@ -303,50 +303,50 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
         "schema_id_latest_idx",
         [("schema_id", 1), ("_id", -1)],
     ),
-    # prompts: list_prompts org filter
+    # prompts: list_prompts team filter
     _spec(
         "prompts",
-        "organization_id_idx",
-        [("organization_id", 1)],
+        "team_id_idx",
+        [("team_id", 1)],
     ),
-    # credentials: unique label per org + list sort (AddCredentialsOrgNameUniqueIndex)
+    # credentials: unique label per team + list sort (AddCredentialsTeamNameUniqueIndex)
     _spec(
         "credentials",
-        "credentials_org_name_unique",
-        [("organization_id", 1), ("name", 1)],
+        "credentials_team_name_unique",
+        [("team_id", 1), ("name", 1)],
         unique=True,
     ),
     _spec(
         "credentials",
-        "credentials_org_updated_at",
-        [("organization_id", 1), ("updated_at", -1)],
+        "credentials_team_updated_at",
+        [("team_id", 1), ("updated_at", -1)],
     ),
-    # flow_executions / flows: org-scoped list queries (AddFlowExecutionsFlowsCredentialsListIndexes)
+    # flow_executions / flows: team-scoped list queries (AddFlowExecutionsFlowsCredentialsListIndexes)
     _spec(
         "flow_executions",
-        "flow_executions_org_started_at",
-        [("organization_id", 1), ("started_at", -1)],
+        "flow_executions_team_started_at",
+        [("team_id", 1), ("started_at", -1)],
     ),
     _spec(
         "flow_executions",
-        "flow_executions_org_flow_started_at",
-        [("organization_id", 1), ("flow_id", 1), ("started_at", -1)],
+        "flow_executions_team_flow_started_at",
+        [("team_id", 1), ("flow_id", 1), ("started_at", -1)],
     ),
     _spec(
         "flows",
-        "flows_org_updated_at",
-        [("organization_id", 1), ("updated_at", -1)],
+        "flows_team_updated_at",
+        [("team_id", 1), ("updated_at", -1)],
     ),
     # chat_threads: document/KB thread listing (RenameAgentThreadsToChatThreads)
     _spec(
         "chat_threads",
         "chat_threads_doc_list_idx",
-        [("organization_id", 1), ("document_id", 1), ("created_by", 1), ("updated_at", -1)],
+        [("team_id", 1), ("document_id", 1), ("created_by", 1), ("updated_at", -1)],
     ),
     _spec(
         "chat_threads",
         "chat_threads_kb_list_idx",
-        [("organization_id", 1), ("kb_id", 1), ("created_by", 1), ("updated_at", -1)],
+        [("team_id", 1), ("kb_id", 1), ("created_by", 1), ("updated_at", -1)],
     ),
     # GridFS (AddGridFSFilesBucketIndexes) — only when bucket namespaces exist
     _spec(

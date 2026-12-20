@@ -43,13 +43,13 @@
         },
         "title": "Tag filter",
         "description": "Tags — fires when the document has any of these tags.",
-        "x-ui-widget": "org_tag_picker"
+        "x-ui-widget": "team_tag_picker"
       },
       "prompt_id": {
         "type": "string",
         "title": "Prompt filter",
         "description": "Optional prompt filter for LLM events.",
-        "x-ui-widget": "org_prompt_picker",
+        "x-ui-widget": "team_prompt_picker",
         "x-ui-show-when-any": [
           {
             "field": "event_type",

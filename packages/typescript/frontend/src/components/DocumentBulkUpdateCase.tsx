@@ -1,6 +1,6 @@
 import { toastActionError } from '@/utils/toastActionError';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { toast } from 'sonner';
 import { CaseAssignmentFields } from './CaseAssignmentFields';
 import { buildListDocumentsQuery, DocumentListSearchParameters } from '@/utils/documentListQuery';
@@ -15,7 +15,7 @@ export interface DocumentBulkUpdateCaseRef {
 }
 
 type DocumentBulkUpdateCaseProps = {
-  organizationId: string;
+  teamId: string;
   searchParameters: DocumentListSearchParameters;
   totalDocuments: number;
   selectedOperation: string;
@@ -28,7 +28,7 @@ type DocumentBulkUpdateCaseProps = {
 export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, DocumentBulkUpdateCaseProps>(
   (
     {
-      organizationId,
+      teamId,
       searchParameters,
       totalDocuments,
       selectedOperation,
@@ -39,7 +39,7 @@ export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, Docu
     },
     ref
   ) => {
-    const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+    const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
     const [caseId, setCaseId] = useState('');
 
     const handleCaseChange = (value: string) => {
@@ -53,7 +53,7 @@ export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, Docu
       const ids: string[] = [];
       const limit = 1000;
       for (let skip = 0; ; skip += limit) {
-        const batchResponse = await docRouterOrgApi.listDocuments(
+        const batchResponse = await docRouterTeamApi.listDocuments(
           buildListDocumentsQuery(searchParameters, skip, limit)
         );
         ids.push(...batchResponse.documents.map((doc) => doc.id));
@@ -90,7 +90,7 @@ export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, Docu
         for (let start = 0; start < documentIds.length; start += ASSIGN_BATCH_SIZE) {
           const batch = documentIds.slice(start, start + ASSIGN_BATCH_SIZE);
           try {
-            await docRouterOrgApi.assignDocumentsToCase({
+            await docRouterTeamApi.assignDocumentsToCase({
               caseId: targetCaseId,
               documentIds: batch,
             });
@@ -106,7 +106,7 @@ export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, Docu
         for (let start = 0; start < documentIds.length; start += REMOVE_CONCURRENCY) {
           const batch = documentIds.slice(start, start + REMOVE_CONCURRENCY);
           const results = await Promise.allSettled(
-            batch.map((documentId) => docRouterOrgApi.updateDocument({ documentId, caseId: null }))
+            batch.map((documentId) => docRouterTeamApi.updateDocument({ documentId, caseId: null }))
           );
           for (const result of results) {
             if (result.status === 'fulfilled') processed += 1;
@@ -140,7 +140,7 @@ export const DocumentBulkUpdateCase = forwardRef<DocumentBulkUpdateCaseRef, Docu
 
     return (
       <CaseAssignmentFields
-        organizationId={organizationId}
+        teamId={teamId}
         caseId={caseId}
         onCaseIdChange={handleCaseChange}
         allowNameLookup={false}

@@ -123,7 +123,7 @@ def sanitize_metadata_filter(metadata_filter: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def build_vector_search_filter(
-    organization_id: str,
+    team_id: str,
     metadata_filter: Optional[Dict[str, Any]] = None,
     upload_date_from: Optional[datetime] = None,
     upload_date_to: Optional[datetime] = None
@@ -132,7 +132,7 @@ def build_vector_search_filter(
     Build filter for MongoDB $vectorSearch.
     
     Args:
-        organization_id: Organization ID (required)
+        team_id: Team ID (required)
         metadata_filter: Optional metadata filters (sanitized)
         upload_date_from: Optional upload date start
         upload_date_to: Optional upload date end
@@ -142,7 +142,7 @@ def build_vector_search_filter(
         - vector_search_filter: Filter to use in $vectorSearch stage (no regex)
         - post_filter: Filter to apply after vector search (supports regex)
     """
-    filter_dict = {"organization_id": organization_id}
+    filter_dict = {"team_id": team_id}
     post_filter = {}
     
     # Apply metadata filters from metadata_snapshot
@@ -186,9 +186,9 @@ def build_atlas_search_filter_clauses(filter_dict: Dict[str, Any]) -> List[Dict[
     clauses: List[Dict[str, Any]] = []
     if not filter_dict:
         return clauses
-    oid = filter_dict.get("organization_id")
+    oid = filter_dict.get("team_id")
     if oid is not None:
-        clauses.append({"equals": {"path": "organization_id", "value": str(oid)}})
+        clauses.append({"equals": {"path": "team_id", "value": str(oid)}})
     if "metadata_snapshot.tag_ids" in filter_dict:
         v = filter_dict["metadata_snapshot.tag_ids"]
         if isinstance(v, dict) and "$in" in v:
@@ -359,7 +359,7 @@ def _rank_fusion_likely_unsupported(err: Exception) -> bool:
 async def _apply_coalesce_neighbors_deduped(
     vectors_collection,
     search_results: List[Dict[str, Any]],
-    organization_id: str,
+    team_id: str,
     coalesce: int,
     kb_id: str,
 ) -> List[Dict[str, Any]]:
@@ -377,7 +377,7 @@ async def _apply_coalesce_neighbors_deduped(
         if document_id not in doc_chunks_cache:
             doc_chunks_cache[document_id] = await _execute_find_query_with_retry(
                 vectors_collection,
-                {"document_id": document_id, "organization_id": organization_id},
+                {"document_id": document_id, "team_id": team_id},
                 kb_id,
             )
         return doc_chunks_cache[document_id]
@@ -418,7 +418,7 @@ async def search_knowledge_base(
     analytiq_client,
     kb_id: str,
     query: str,
-    organization_id: str,
+    team_id: str,
     top_k: int = 5,
     skip: int = 0,
     metadata_filter: Optional[Dict[str, Any]] = None,
@@ -435,7 +435,7 @@ async def search_knowledge_base(
     db = analytiq_client.mongodb_async[analytiq_client.env]
     
     # Get KB configuration
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise ValueError(f"Knowledge base {kb_id} not found")
     
@@ -455,7 +455,7 @@ async def search_knowledge_base(
     if not query_embedding:
         # Check SPU credits before generating query embedding (1 SPU per query embedding)
         # This will raise SPUCreditException if insufficient credits
-        await ad.payments.check_spu_limits(organization_id, 1)
+        await ad.payments.check_spu_limits(team_id, 1)
         
         # Generate embedding with retry logic
         try:
@@ -474,7 +474,7 @@ async def search_knowledge_base(
                 provider = ad.llm.get_llm_model_provider(embedding_model)
                 if provider:
                     await ad.payments.record_spu_usage(
-                        org_id=organization_id,
+                        team_id=team_id,
                         spus=1,  # 1 SPU per query embedding
                         llm_provider=provider,
                         llm_model=embedding_model,
@@ -491,7 +491,7 @@ async def search_knowledge_base(
     
     # Build filters (vector search filter and post-filter for regex)
     search_filter, post_filter = build_vector_search_filter(
-        organization_id=organization_id,
+        team_id=team_id,
         metadata_filter=metadata_filter,
         upload_date_from=upload_date_from,
         upload_date_to=upload_date_to
@@ -583,7 +583,7 @@ async def search_knowledge_base(
         search_results = await _apply_coalesce_neighbors_deduped(
             vectors_collection,
             search_results,
-            organization_id,
+            team_id,
             coalesce,
             kb_id,
         )

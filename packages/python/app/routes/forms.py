@@ -13,8 +13,8 @@ from bson import ObjectId
 
 # Local imports
 import analytiq_data as ad
-from analytiq_data.common.form_list import list_forms_for_org
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from analytiq_data.common.form_list import list_forms_for_team
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 # Configure logger
@@ -71,7 +71,7 @@ class FormSubmissionData(BaseModel):
 
 class FormSubmission(FormSubmissionData):
     id: str  # MongoDB _id converted to string
-    organization_id: str
+    team_id: str
     created_at: datetime
     updated_at: datetime
 
@@ -110,20 +110,20 @@ async def get_form_id_and_version(form_id: Optional[str] = None) -> tuple[str, i
     return form_id, form_version
 
 # Form management endpoints
-@forms_router.post("/v0/orgs/{organization_id}/forms", response_model=Form)
+@forms_router.post("/v0/teams/{team_id}/forms", response_model=Form)
 async def create_form(
-    organization_id: str,
+    team_id: str,
     form: FormConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Create a form"""
-    logger.info(f"create_form() start: organization_id: {organization_id}, form: {form}")
+    logger.info(f"create_form() start: team_id: {team_id}, form: {form}")
     db = ad.common.get_async_db()
 
     # Check if form with this name already exists (case-insensitive)
     existing_form = await db.forms.find_one({
         "name": {"$regex": f"^{form.name}$", "$options": "i"},
-        "organization_id": organization_id
+        "team_id": team_id
     })
 
     # Generate form_id and version
@@ -133,12 +133,12 @@ async def create_form(
         # Generate a new form_id when creating a new form
         form_id, new_form_version = await get_form_id_and_version(None)
     
-    # Update the forms collection with name and organization_id
+    # Update the forms collection with name and team_id
     await db.forms.update_one(
         {"_id": ObjectId(form_id)},
         {"$set": {
             "name": form.name,
-            "organization_id": organization_id,
+            "team_id": team_id,
         }},
         upsert=True
     )
@@ -161,18 +161,18 @@ async def create_form(
     form_dict["form_revid"] = str(result.inserted_id)
     return Form(**form_dict)
 
-@forms_router.get("/v0/orgs/{organization_id}/forms", response_model=ListFormsResponse)
+@forms_router.get("/v0/teams/{team_id}/forms", response_model=ListFormsResponse)
 async def list_forms(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     tag_ids: str = Query(None, description="Comma-separated list of tag IDs to filter by"),
     name_search: Optional[str] = Query(None, description="Search term for form names"),
     sort: Optional[str] = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: Optional[str] = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """List latest form revisions within an organization, optionally filtered by tags"""
+    """List latest form revisions within a team, optionally filtered by tags"""
     sort_model = None
     filter_model = None
     if sort:
@@ -191,14 +191,14 @@ async def list_forms(
         filter_tag_ids = [tag_id.strip() for tag_id in tag_ids.split(",") if tag_id.strip()]
 
     logger.info(
-        f"list_forms(): org={organization_id} skip={skip} limit={limit} tag_ids={tag_ids} "
+        f"list_forms(): team={team_id} skip={skip} limit={limit} tag_ids={tag_ids} "
         f"name_search={name_search} sort_model={sort_model} filter_model={filter_model}"
     )
     db = ad.common.get_async_db()
 
-    forms, total_count = await list_forms_for_org(
+    forms, total_count = await list_forms_for_team(
         db,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -209,14 +209,14 @@ async def list_forms(
 
     return ListFormsResponse(forms=forms, total_count=total_count, skip=skip)
 
-@forms_router.get("/v0/orgs/{organization_id}/forms/{form_revid}", response_model=Form)
+@forms_router.get("/v0/teams/{team_id}/forms/{form_revid}", response_model=Form)
 async def get_form(
-    organization_id: str,
+    team_id: str,
     form_revid: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Get a form revision"""
-    logger.info(f"get_form() start: organization_id: {organization_id}, form_revid: {form_revid}")
+    logger.info(f"get_form() start: team_id: {team_id}, form_revid: {form_revid}")
     db = ad.common.get_async_db()
     
     # Get the form revision
@@ -224,13 +224,13 @@ async def get_form(
     if not revision:
         raise HTTPException(status_code=404, detail="Form revision not found")
     
-    # Get the form name and verify organization
+    # Get the form name and verify team
     form = await db.forms.find_one({
         "_id": ObjectId(revision["form_id"]),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not form:
-        raise HTTPException(status_code=404, detail="Form not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Form not found or not in this team")
     
     # Transform the data to match Form model
     form_data = {
@@ -246,19 +246,19 @@ async def get_form(
     
     return Form(**form_data)
 
-@forms_router.put("/v0/orgs/{organization_id}/forms/{form_id}", response_model=Form)
+@forms_router.put("/v0/teams/{team_id}/forms/{form_id}", response_model=Form)
 async def update_form(
-    organization_id: str,
+    team_id: str,
     form_id: str,
     form: FormConfig,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Update an existing form"""
-    logger.info(f"update_form() start: organization_id: {organization_id}, form_id: {form_id}")
+    logger.info(f"update_form() start: team_id: {team_id}, form_id: {form_id}")
     db = ad.common.get_async_db()
 
     # Get the existing form and latest revision
-    existing_form = await db.forms.find_one({"_id": ObjectId(form_id), "organization_id": organization_id})
+    existing_form = await db.forms.find_one({"_id": ObjectId(form_id), "team_id": team_id})
     if not existing_form:
         raise HTTPException(status_code=404, detail="Form not found")
     
@@ -337,24 +337,24 @@ async def update_form(
             created_by=latest_revision["created_by"],
         )
 
-@forms_router.delete("/v0/orgs/{organization_id}/forms/{form_id}")
+@forms_router.delete("/v0/teams/{team_id}/forms/{form_id}")
 async def delete_form(
-    organization_id: str,
+    team_id: str,
     form_id: str,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Delete a form"""
-    logger.info(f"delete_form() start: organization_id: {organization_id}, form_id: {form_id}")
+    logger.info(f"delete_form() start: team_id: {team_id}, form_id: {form_id}")
 
     db = ad.common.get_async_db()
     
-    # Get the form and verify organization
+    # Get the form and verify team
     form = await db.forms.find_one({
         "_id": ObjectId(form_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not form:
-        raise HTTPException(status_code=404, detail="Form not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Form not found or not in this team")
 
     # Check for dependent prompts by form_id
     dependent_prompts = await db.prompt_revisions.find({
@@ -395,23 +395,23 @@ async def delete_form(
         
     return {"message": "Form deleted successfully"}
 
-@forms_router.get("/v0/orgs/{organization_id}/forms/{form_id}/versions", response_model=ListFormsResponse)
+@forms_router.get("/v0/teams/{team_id}/forms/{form_id}/versions", response_model=ListFormsResponse)
 async def list_form_versions(
-    organization_id: str,
+    team_id: str,
     form_id: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """List all versions of a form by form_id"""
-    logger.info(f"list_form_versions() start: organization_id: {organization_id}, form_id: {form_id}")
+    logger.info(f"list_form_versions() start: team_id: {team_id}, form_id: {form_id}")
     db = ad.common.get_async_db()
     
-    # Verify the form belongs to the organization
+    # Verify the form belongs to the team
     form = await db.forms.find_one({
         "_id": ObjectId(form_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not form:
-        raise HTTPException(status_code=404, detail="Form not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Form not found or not in this team")
     
     # Get all revisions for this form_id, sorted by version descending
     revisions = await db.form_revisions.find(
@@ -433,15 +433,15 @@ async def list_form_versions(
     )
 
 # Form submission endpoints
-@forms_router.post("/v0/orgs/{organization_id}/forms/submissions/{document_id}", response_model=FormSubmission)
+@forms_router.post("/v0/teams/{team_id}/forms/submissions/{document_id}", response_model=FormSubmission)
 async def submit_form(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     submission: FormSubmissionData,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Submit a form for a specific document - updates existing submission if found"""
-    logger.info(f"submit_form() start: organization_id: {organization_id}, document_id: {document_id}, form_revid: {submission.form_revid}")
+    logger.info(f"submit_form() start: team_id: {team_id}, document_id: {document_id}, form_revid: {submission.form_revid}")
     db = ad.common.get_async_db()
     
     # Verify the form revision exists
@@ -449,27 +449,27 @@ async def submit_form(
     if not form_revision:
         raise HTTPException(status_code=404, detail="Form revision not found")
     
-    # Verify the form belongs to the organization
+    # Verify the form belongs to the team
     form = await db.forms.find_one({
         "_id": ObjectId(form_revision["form_id"]),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not form:
-        raise HTTPException(status_code=404, detail="Form not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Form not found or not in this team")
 
-    # Verify the document exists and belongs to the organization
+    # Verify the document exists and belongs to the team
     document = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found or not in this organization")
+        raise HTTPException(status_code=404, detail="Document not found or not in this team")
     
     # Check if a submission already exists for this form/document combination
     existing_submission = await db.form_submissions.find_one({
         "form_revid": submission.form_revid,
         "document_id": document_id,
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     now = datetime.now(UTC)
@@ -496,7 +496,7 @@ async def submit_form(
         submission_doc = {
             "form_revid": submission.form_revid,
             "document_id": document_id,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "submission_data": submission.submission_data,
             "submitted_by": submission.submitted_by or current_user.user_id,
             "created_at": now,
@@ -509,21 +509,21 @@ async def submit_form(
         submission_doc["id"] = str(result.inserted_id)
         return FormSubmission(**submission_doc)
 
-@forms_router.get("/v0/orgs/{organization_id}/forms/submissions/{document_id}", response_model=Optional[FormSubmission])
+@forms_router.get("/v0/teams/{team_id}/forms/submissions/{document_id}", response_model=Optional[FormSubmission])
 async def get_form_submission(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     form_revid: str = Query(..., description="The form revision ID"),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Get the form submission for a specific document and form combination"""
-    logger.info(f"get_form_submission() start: organization_id: {organization_id}, document_id: {document_id}, form_revid: {form_revid}")
+    logger.info(f"get_form_submission() start: team_id: {team_id}, document_id: {document_id}, form_revid: {form_revid}")
     db = ad.common.get_async_db()
     
     submission = await db.form_submissions.find_one({
         "document_id": document_id,
         "form_revid": form_revid,
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if submission:
@@ -532,21 +532,21 @@ async def get_form_submission(
     
     return None
 
-@forms_router.delete("/v0/orgs/{organization_id}/forms/submissions/{document_id}")
+@forms_router.delete("/v0/teams/{team_id}/forms/submissions/{document_id}")
 async def delete_form_submission(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     form_revid: str = Query(..., description="The form revision ID"),
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Delete a form submission"""
-    logger.info(f"delete_form_submission() start: organization_id: {organization_id}, document_id: {document_id}, form_revid: {form_revid}")
+    logger.info(f"delete_form_submission() start: team_id: {team_id}, document_id: {document_id}, form_revid: {form_revid}")
     db = ad.common.get_async_db()
     
     result = await db.form_submissions.delete_one({
         "document_id": document_id,
         "form_revid": form_revid,
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if result.deleted_count == 0:

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Reset the Datos demo orgs to their starting state.
+"""Reset the Datos demo teams to their starting state.
 
 Usage (from the repo root, with the venv active):
     python tests-ui/demo/datos-2026/reset.py --setup     # once: demo user + knowledge base
     python tests-ui/demo/datos-2026/reset.py             # before every run
     python tests-ui/demo/datos-2026/reset.py --dry-run   # show what would change
 
-What a reset does in the `insurance` org:
+What a reset does in the `insurance` team:
   * deletes the FNOL copy that Part 3 uploads,
   * deletes every prompt, schema and tag that is not part of the baseline
     (the chat agent creates these during the demo),
   * restores the tags on the home FNOL, the auto FNOL and the home policy,
   * deletes the demo user's agent chat threads on the home FNOL.
 
-The `test` org's surgery flow is only checked (active, pinned input present).
+The `test` team's surgery flow is only checked (active, pinned input present).
 """
 
 from __future__ import annotations
@@ -93,32 +93,32 @@ def ensure_demo_user(db, env, cfg, dry_run: bool) -> None:
             "created_at": datetime.now(UTC),
         }).inserted_id)
 
-    for org_key in ("insurance", "test"):
-        org_id = cfg[org_key]["org_id"]
-        org = db.organizations.find_one({"_id": ObjectId(org_id)})
-        if not org:
-            sys.exit(f"Organization {org_id} ({org_key}) not found")
-        if any(m["user_id"] == user_id for m in org.get("members", [])):
+    for team_key in ("insurance", "test"):
+        team_id = cfg[team_key]["team_id"]
+        team = db.teams.find_one({"_id": ObjectId(team_id)})
+        if not team:
+            sys.exit(f"Team {team_id} ({team_key}) not found")
+        if any(m["user_id"] == user_id for m in team.get("members", [])):
             continue
-        print(f"  {'would add' if dry_run else 'adding'} demo user to {org['name']} as admin")
+        print(f"  {'would add' if dry_run else 'adding'} demo user to {team['name']} as admin")
         if not dry_run:
-            db.organizations.update_one(
-                {"_id": org["_id"]},
+            db.teams.update_one(
+                {"_id": team["_id"]},
                 {"$push": {"members": {"user_id": user_id, "permission_group_ids": ["admin"]}}},
             )
 
 
 def ensure_kb(api: Api, cfg) -> None:
     ins = cfg["insurance"]
-    org = ins["org_id"]
+    team = ins["team_id"]
     kb_cfg = ins["kb"]
-    tags = {t["name"]: t["id"] for t in api.get(f"/v0/orgs/{org}/tags", limit=100)["tags"]}
-    existing = [k for k in api.get(f"/v0/orgs/{org}/knowledge-bases")["knowledge_bases"] if k["name"] == kb_cfg["name"]]
+    tags = {t["name"]: t["id"] for t in api.get(f"/v0/teams/{team}/tags", limit=100)["tags"]}
+    existing = [k for k in api.get(f"/v0/teams/{team}/knowledge-bases")["knowledge_bases"] if k["name"] == kb_cfg["name"]]
     if existing:
         kb = existing[0]
         print(f"  knowledge base '{kb_cfg['name']}' exists ({kb['status']}, {kb['document_count']} docs, {kb['chunk_count']} chunks)")
         return
-    api.write("POST", f"/v0/orgs/{org}/knowledge-bases", f"create knowledge base '{kb_cfg['name']}'", json={
+    api.write("POST", f"/v0/teams/{team}/knowledge-bases", f"create knowledge base '{kb_cfg['name']}'", json={
         "name": kb_cfg["name"],
         "description": kb_cfg["description"],
         "system_prompt": kb_cfg["system_prompt"],
@@ -127,7 +127,7 @@ def ensure_kb(api: Api, cfg) -> None:
     if api.dry_run:
         return
     for _ in range(60):
-        kb = [k for k in api.get(f"/v0/orgs/{org}/knowledge-bases")["knowledge_bases"] if k["name"] == kb_cfg["name"]][0]
+        kb = [k for k in api.get(f"/v0/teams/{team}/knowledge-bases")["knowledge_bases"] if k["name"] == kb_cfg["name"]][0]
         if kb["status"] == "active" and kb["document_count"] > 0:
             print(f"  indexed: {kb['document_count']} docs, {kb['chunk_count']} chunks")
             return
@@ -141,25 +141,25 @@ def ensure_kb(api: Api, cfg) -> None:
 
 def reset_insurance(api: Api, cfg) -> None:
     ins = cfg["insurance"]
-    org = ins["org_id"]
+    team = ins["team_id"]
     baseline = set(ins["baseline_tags"])
 
     # 0. The document Part 3 uploads.
-    listing = api.get(f"/v0/orgs/{org}/documents", limit=50, name_search=ins["upload_file_name"])
+    listing = api.get(f"/v0/teams/{team}/documents", limit=50, name_search=ins["upload_file_name"])
     for d in listing["documents"]:
         if d["document_name"] == ins["upload_file_name"]:
-            api.write("DELETE", f"/v0/orgs/{org}/documents/{d['id']}", f"delete uploaded {d['document_name']} ({d['id']})")
+            api.write("DELETE", f"/v0/teams/{team}/documents/{d['id']}", f"delete uploaded {d['document_name']} ({d['id']})")
 
-    tags = api.get(f"/v0/orgs/{org}/tags", limit=100)["tags"]
+    tags = api.get(f"/v0/teams/{team}/tags", limit=100)["tags"]
     name_to_id = {t["name"]: t["id"] for t in tags}
     missing = baseline - name_to_id.keys()
     if missing:
-        sys.exit(f"Baseline tags missing from insurance org: {sorted(missing)}")
+        sys.exit(f"Baseline tags missing from insurance team: {sorted(missing)}")
     extra_tags = [t for t in tags if t["name"] not in baseline]
 
     # 1. Prompts first: tags and schemas cannot be deleted while a prompt uses them.
-    for p in api.get(f"/v0/orgs/{org}/prompts", limit=100)["prompts"]:
-        api.write("DELETE", f"/v0/orgs/{org}/prompts/{p['prompt_id']}", f"delete prompt '{p['name']}'")
+    for p in api.get(f"/v0/teams/{team}/prompts", limit=100)["prompts"]:
+        api.write("DELETE", f"/v0/teams/{team}/prompts/{p['prompt_id']}", f"delete prompt '{p['name']}'")
 
     # 2. Restore document tags (this also detaches any agent-created tag).
     for doc_key, tags_key in (
@@ -168,34 +168,34 @@ def reset_insurance(api: Api, cfg) -> None:
         ("home_policy_doc_id", "home_policy_tags"),
     ):
         want = [name_to_id[n] for n in ins[tags_key]]
-        doc = api.get(f"/v0/orgs/{org}/documents/{ins[doc_key]}")
+        doc = api.get(f"/v0/teams/{team}/documents/{ins[doc_key]}")
         if sorted(doc.get("tag_ids") or []) != sorted(want):
-            api.write("PUT", f"/v0/orgs/{org}/documents/{ins[doc_key]}",
+            api.write("PUT", f"/v0/teams/{team}/documents/{ins[doc_key]}",
                       f"set tags on {doc['document_name']} to {ins[tags_key]}", json={"tag_ids": want})
 
     # Any other document still carrying an agent tag gets it removed.
     extra_ids = {t["id"] for t in extra_tags}
     if extra_ids:
-        listing = api.get(f"/v0/orgs/{org}/documents", limit=200)
+        listing = api.get(f"/v0/teams/{team}/documents", limit=200)
         for d in listing["documents"]:
             if d["id"] in (ins["home_fnol_doc_id"], ins["auto_fnol_doc_id"], ins["home_policy_doc_id"]):
                 continue
             current = d.get("tag_ids") or []
             if extra_ids & set(current):
                 keep = [t for t in current if t not in extra_ids]
-                api.write("PUT", f"/v0/orgs/{org}/documents/{d['id']}",
+                api.write("PUT", f"/v0/teams/{team}/documents/{d['id']}",
                           f"remove agent tags from {d['document_name']}", json={"tag_ids": keep})
 
     # 3. Schemas, then 4. tags.
-    for s in api.get(f"/v0/orgs/{org}/schemas", limit=100)["schemas"]:
-        api.write("DELETE", f"/v0/orgs/{org}/schemas/{s['schema_id']}", f"delete schema '{s['name']}'")
+    for s in api.get(f"/v0/teams/{team}/schemas", limit=100)["schemas"]:
+        api.write("DELETE", f"/v0/teams/{team}/schemas/{s['schema_id']}", f"delete schema '{s['name']}'")
     for t in extra_tags:
-        api.write("DELETE", f"/v0/orgs/{org}/tags/{t['id']}", f"delete tag '{t['name']}'")
+        api.write("DELETE", f"/v0/teams/{team}/tags/{t['id']}", f"delete tag '{t['name']}'")
 
     # 5. Agent chat threads on the home FNOL, so the panel opens empty.
     doc_id = ins["home_fnol_doc_id"]
-    for th in api.get(f"/v0/orgs/{org}/documents/{doc_id}/chat/threads"):
-        api.write("DELETE", f"/v0/orgs/{org}/documents/{doc_id}/chat/threads/{th['id']}",
+    for th in api.get(f"/v0/teams/{team}/documents/{doc_id}/chat/threads"):
+        api.write("DELETE", f"/v0/teams/{team}/documents/{doc_id}/chat/threads/{th['id']}",
                   f"delete chat thread '{th.get('title')}'")
 
 
@@ -206,7 +206,7 @@ def ensure_upload_file(api: Api, cfg) -> None:
     if target.exists():
         return
     target.parent.mkdir(exist_ok=True)
-    r = api.http.get(f"/v0/orgs/{ins['org_id']}/documents/{ins['auto_fnol_doc_id']}/file")
+    r = api.http.get(f"/v0/teams/{ins['team_id']}/documents/{ins['auto_fnol_doc_id']}/file")
     r.raise_for_status()
     target.write_bytes(r.content)
     print(f"  cached {target.relative_to(HERE)} ({len(r.content)} bytes)")
@@ -216,10 +216,10 @@ CREDITS_PER_RUN = 40  # measured: one full pass uses roughly 30 SPU credits in `
 
 
 def check_credits(db, cfg) -> None:
-    """LLM, OCR and KB steps fail with SPUCreditException when an org runs out."""
+    """LLM, OCR and KB steps fail with SPUCreditException when a team runs out."""
     for key in ("insurance", "test"):
-        org_id = cfg[key]["org_id"]
-        c = db.payments_customers.find_one({"org_id": org_id}) or {}
+        team_id = cfg[key]["team_id"]
+        c = db.payments_customers.find_one({"team_id": team_id}) or {}
         left = (c.get("granted_credits", 0) - c.get("granted_credits_used", 0)
                 + c.get("purchased_credits", 0) - c.get("purchased_credits_used", 0))
         note = "" if left >= CREDITS_PER_RUN else f"  <-- LOW: add credits as a sysadmin (about {CREDITS_PER_RUN} per run)"
@@ -255,12 +255,12 @@ def main() -> None:
 
     api = Api(cfg["api_url"], env["DEMO_EMAIL"], env["DEMO_PASSWORD"], args.dry_run)
 
-    print("insurance org")
+    print("insurance team")
     reset_insurance(api, cfg)
     ensure_upload_file(api, cfg)
     if args.setup:
         ensure_kb(api, cfg)
-    print("test org")
+    print("test team")
     check_surgery_flow(db, cfg)
     print("credits")
     check_credits(db, cfg)

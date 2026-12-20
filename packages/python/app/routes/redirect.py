@@ -24,10 +24,10 @@ async def root():
     return RedirectResponse(url=frontend_url)
 
 
-@redirect_router.get("/settings/user/developer/organization-access-tokens", include_in_schema=False)
-async def redirect_organization_access_tokens():
-    """Redirect organization access tokens URL to frontend"""
+@redirect_router.get("/settings/user/developer/team-access-tokens", include_in_schema=False)
+async def redirect_team_access_tokens():
+    """Redirect team access tokens URL to frontend"""
     frontend_url = ad.common.public_url()
-    return RedirectResponse(url=f"{frontend_url}/settings/user/developer/organization-access-tokens")
+    return RedirectResponse(url=f"{frontend_url}/settings/user/developer/team-access-tokens")
 
 

@@ -25,7 +25,7 @@ from analytiq_data.docrouter_flows.document_flow_sidebar import (
 from analytiq_data.docrouter_flows.bulk_analyze import bulk_analyze_flow_executions
 
 from app.licensing_deps import require_feature
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute, require_org_admin_capability
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute, require_team_admin_capability
 from app.models import User
 
 
@@ -306,18 +306,18 @@ def _binary_blob_http_response(
     return Response(content=blob, media_type=media_type, headers=headers)
 
 
-async def _load_org_document_file_blob(
+async def _load_team_document_file_blob(
     db,
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     file_key: str,
 ) -> tuple[bytes, str, str]:
-    """Load a permanent document GridFS object after verifying org ownership."""
+    """Load a permanent document GridFS object after verifying team ownership."""
 
     doc_rec = await db.docs.find_one(
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "$or": [{"pdf_file_name": file_key}, {"mongo_file_name": file_key}],
         }
     )
@@ -410,7 +410,7 @@ async def _upsert_flow_webhook_route_leaf(
     *,
     leaf: str,
     flow_id: str,
-    organization_id: str,
+    team_id: str,
 ) -> None:
     """
     Ensure `flow_webhook_routes[_id=leaf]` is owned by this flow.
@@ -432,7 +432,7 @@ async def _upsert_flow_webhook_route_leaf(
             "$set": {
                 "leaf": leaf,
                 "production.flow_id": flow_id,
-                "production.organization_id": organization_id,
+                "production.team_id": team_id,
                 "updated_at": _now(),
             },
         },
@@ -497,9 +497,9 @@ async def _delete_execution_blobs_and_doc(db: Any, aq_client: Any, *, exec_oid: 
 _FLOW_EXECUTION_DELETE_CONCURRENCY = 8
 
 
-async def _delete_flow_executions(db: Any, aq_client: Any, *, flow_id: str, organization_id: str) -> int:
+async def _delete_flow_executions(db: Any, aq_client: Any, *, flow_id: str, team_id: str) -> int:
     docs = await db.flow_executions.find(
-        {"flow_id": flow_id, "organization_id": organization_id},
+        {"flow_id": flow_id, "team_id": team_id},
         {"_id": 1},
     ).to_list(None)
     if not docs:
@@ -519,7 +519,7 @@ async def _delete_flow_executions(db: Any, aq_client: Any, *, flow_id: str, orga
 async def _purge_flow_associated_data(
     db: Any,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
 ) -> None:
     """Remove revisions, executions, blobs, triggers, and other rows tied to one flow."""
@@ -535,7 +535,7 @@ async def _purge_flow_associated_data(
     await ad.docrouter_flows.delete_flow_results_for_flow(db, flow_id=flow_id)
     await _remove_flow_from_webhook_routes(db, flow_id=flow_id)
 
-    n_exec = await _delete_flow_executions(db, aq_client, flow_id=flow_id, organization_id=organization_id)
+    n_exec = await _delete_flow_executions(db, aq_client, flow_id=flow_id, team_id=team_id)
     if n_exec:
         logger.info(f"Flow delete removed {n_exec} execution(s) for flow_id={flow_id}")
 
@@ -547,7 +547,7 @@ async def _purge_flow_associated_data(
     try:
         n_pins = await ad.mongodb.blob.delete_flow_pins_for_flow_async(
             aq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revision_ids=rev_ids,
         )
@@ -577,7 +577,7 @@ def _raise_if_run_data_entries_oversized(run_data: dict[str, Any]) -> None:
 
 class FlowHeader(BaseModel):
     flow_id: str
-    organization_id: str
+    team_id: str
     name: str
     active: bool
     active_flow_revid: Optional[str] = None
@@ -596,7 +596,7 @@ def _flow_header_dict(h: dict[str, Any], *, flow_id: str) -> dict[str, Any]:
     updated_at = h["updated_at"]
     return {
         "flow_id": flow_id,
-        "organization_id": h["organization_id"],
+        "team_id": h["team_id"],
         "name": h["name"],
         "active": bool(h.get("active")),
         "active_flow_revid": h.get("active_flow_revid"),
@@ -784,7 +784,7 @@ class FlowExecution(BaseModel):
     execution_id: str
     flow_id: str
     flow_revid: str
-    organization_id: str
+    team_id: str
     mode: str
     status: str
     started_at: datetime | None = None
@@ -801,7 +801,7 @@ class FlowExecution(BaseModel):
     completed_nodes: list[str] = []
     resumed_from: str | None = None
     resumed_by: str | None = None
-    #: Present on list responses when joined from ``flows`` (org-wide execution views).
+    #: Present on list responses when joined from ``flows`` (team-wide execution views).
     flow_name: str | None = None
 
 
@@ -812,7 +812,7 @@ class FlowExecutionSummary(BaseModel):
 
     execution_id: str
     flow_id: str
-    organization_id: str
+    team_id: str
     mode: str
     status: str
     started_at: datetime | str | None = None
@@ -820,7 +820,7 @@ class FlowExecutionSummary(BaseModel):
     last_heartbeat_at: datetime | str | None = None
     stop_requested: bool = False
     trigger: dict[str, Any] = {}
-    #: Present on list responses when joined from ``flows`` (org-wide execution views).
+    #: Present on list responses when joined from ``flows`` (team-wide execution views).
     flow_name: str | None = None
 
 
@@ -869,7 +869,7 @@ def _execution_doc_to_summary(d: dict[str, Any]) -> FlowExecutionSummary:
     return FlowExecutionSummary(
         execution_id=str(d["_id"]),
         flow_id=d["flow_id"],
-        organization_id=d["organization_id"],
+        team_id=d["team_id"],
         mode=d["mode"],
         status=d["status"],
         started_at=_iso_or_none(d.get("started_at")),
@@ -885,24 +885,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-async def _org_experimental_features_enabled(db, organization_id: str) -> bool:
+async def _team_experimental_features_enabled(db, team_id: str) -> bool:
     from bson import ObjectId
 
     try:
-        oid = ObjectId(organization_id)
+        oid = ObjectId(team_id)
     except Exception:
         return False
-    doc = await db.organizations.find_one({"_id": oid}, {"experimental_features": 1})
+    doc = await db.teams.find_one({"_id": oid}, {"experimental_features": 1})
     if not doc:
         return False
     return bool(doc.get("experimental_features"))
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/node-types")
-async def list_node_types(organization_id: str, current_user: User = Depends(require_org_config_read)):
-    # Node types are global; org is for auth scoping and experimental gating.
+@flows_router.get("/v0/teams/{team_id}/flows/node-types")
+async def list_node_types(team_id: str, current_user: User = Depends(require_team_config_read)):
+    # Node types are global; team is for auth scoping and experimental gating.
     db = await _get_db()
-    show_exp = await _org_experimental_features_enabled(db, organization_id)
+    show_exp = await _team_experimental_features_enabled(db, team_id)
     items = []
     for entry in ad.flows.list_palette_entries():
         if entry.get("experimental") and not show_exp:
@@ -912,15 +912,15 @@ async def list_node_types(organization_id: str, current_user: User = Depends(req
 
 
 @flows_router.post(
-    "/v0/orgs/{organization_id}/flows/preview-expression",
+    "/v0/teams/{team_id}/flows/preview-expression",
     response_model=PreviewFlowExpressionResponse,
 )
 async def preview_flow_expression(
-    organization_id: str,
+    team_id: str,
     req: PreviewFlowExpressionRequest,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
-    # Auth only (org scoped); evaluator is sandboxed in analytiq_data.
+    # Auth only (team scoped); evaluator is sandboxed in analytiq_data.
     if len(req.run_data) > 120:
         raise HTTPException(status_code=400, detail="run_data has too many node entries for preview")
     if len(req.nodes) > 400:
@@ -953,13 +953,13 @@ async def preview_flow_expression(
     return PreviewFlowExpressionResponse(skipped=False, ok=True, preview_text=preview_body, value=val)
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows", response_model=CreateFlowResponse)
-async def create_flow(organization_id: str, req: CreateFlowRequest, current_user: User = Depends(require_org_config_write)):
+@flows_router.post("/v0/teams/{team_id}/flows", response_model=CreateFlowResponse)
+async def create_flow(team_id: str, req: CreateFlowRequest, current_user: User = Depends(require_team_config_write)):
     db = await _get_db()
     created_at = _now()
     res = await db.flows.insert_one(
         {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "name": req.name,
             "active": False,
             "active_flow_revid": None,
@@ -989,11 +989,11 @@ async def create_flow(organization_id: str, req: CreateFlowRequest, current_user
         pin_data=req.pin_data,
     )
     try:
-        saved = await save_revision(organization_id, flow_id, save_req, current_user)
+        saved = await save_revision(team_id, flow_id, save_req, current_user)
         return {"flow": saved["flow"], "revision": saved["revision"]}
     except Exception:
         await db.flow_revisions.delete_many({"flow_id": flow_id})
-        await db.flows.delete_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+        await db.flows.delete_one({"_id": ObjectId(flow_id), "team_id": team_id})
         raise
 
 
@@ -1015,9 +1015,9 @@ _LOOKUP_LATEST_REVISION = {
 _MATCH_HAS_SAVED_REVISION = {"$match": {"$expr": {"$gt": [{"$size": "$_latest"}, 0]}}}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows", response_model=ListFlowsResponse)
+@flows_router.get("/v0/teams/{team_id}/flows", response_model=ListFlowsResponse)
 async def list_flows(
-    organization_id: str,
+    team_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     document_id: str | None = Query(
@@ -1036,7 +1036,7 @@ async def list_flows(
         False,
         description="If true, include flow headers that have no saved revision (draft-only).",
     ),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     _ = current_user
     db = await _get_db()
@@ -1044,7 +1044,7 @@ async def list_flows(
         try:
             items, total = await list_matching_flows_for_document(
                 db,
-                org_id=organization_id,
+                team_id=team_id,
                 document_id=document_id,
                 limit=limit,
                 offset=offset,
@@ -1053,7 +1053,7 @@ async def list_flows(
             raise HTTPException(status_code=404, detail="Document not found")
         return {"items": items, "total": total}
 
-    match: dict[str, Any] = {"organization_id": organization_id}
+    match: dict[str, Any] = {"team_id": team_id}
     if callable_as_tool is not None:
         match["callable_as_tool"] = callable_as_tool
     if active_only:
@@ -1097,15 +1097,15 @@ async def list_flows(
 
 
 @flows_router.get(
-    "/v0/orgs/{organization_id}/flows/result/{document_id}",
+    "/v0/teams/{team_id}/flows/result/{document_id}",
     response_model=FlowDocumentResult,
 )
 async def get_flow_document_result(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     flow_id: str | None = Query(None, description="Stable flow id"),
     flow_revid: str | None = Query(None, description="Flow revision id (resolves flow_id when omitted)"),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Retrieve the captured flow result for a document (mirrors ``GET .../llm/result/{document_id}``)."""
     _ = current_user
@@ -1115,7 +1115,7 @@ async def get_flow_document_result(
     try:
         row = await get_document_flow_result(
             db,
-            org_id=organization_id,
+            team_id=team_id,
             document_id=document_id,
             flow_id=(flow_id or "").strip() or None,
             flow_revid=(flow_revid or "").strip() or None,
@@ -1170,18 +1170,18 @@ class BulkAnalyzeFlowsResponse(BaseModel):
 
 
 @flows_router.post(
-    "/v0/orgs/{organization_id}/flows/bulk-analyze",
+    "/v0/teams/{team_id}/flows/bulk-analyze",
     response_model=BulkAnalyzeFlowsResponse,
 )
 async def bulk_analyze_flows(
-    organization_id: str,
+    team_id: str,
     request: BulkAnalyzeFlowsRequest = Body(...),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Analyze which document-flow pairs need re-run for bulk Run Flows."""
     _ = current_user
     logger.info(
-        f"bulk_analyze_flows(): org={organization_id} tag_id={request.tag_id} mode={request.mode}"
+        f"bulk_analyze_flows(): team={team_id} tag_id={request.tag_id} mode={request.mode}"
     )
     filters = request.document_filters
     list_case_id = None
@@ -1194,7 +1194,7 @@ async def bulk_analyze_flows(
     try:
         result = await bulk_analyze_flow_executions(
             ad.common.get_analytiq_client(),
-            organization_id,
+            team_id,
             request.mode,
             tag_id=request.tag_id,
             flow_ids=request.flow_ids,
@@ -1215,20 +1215,20 @@ class RerunFlowForDocumentRequest(BaseModel):
     mode: Literal["force", "incomplete_only"] = "force"
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/run/{document_id}")
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/run/{document_id}")
 async def rerun_flow_for_document_route(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     document_id: str,
     body: RerunFlowForDocumentRequest = Body(default_factory=RerunFlowForDocumentRequest),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Re-run an active document-event flow for a document (mirrors prompt reload on the Extraction tab)."""
     _ = current_user
     try:
         execution_id = await rerun_flow_for_document(
             ad.common.get_analytiq_client(),
-            org_id=organization_id,
+            team_id=team_id,
             document_id=document_id,
             flow_id=flow_id,
             mode=body.mode,
@@ -1243,10 +1243,10 @@ async def rerun_flow_for_document_route(
     return {"execution_id": execution_id}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}")
-async def get_flow(organization_id: str, flow_id: str, current_user: User = Depends(require_org_config_read)):
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}")
+async def get_flow(team_id: str, flow_id: str, current_user: User = Depends(require_team_config_read)):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     latest = await db.flow_revisions.find_one({"flow_id": flow_id}, sort=[("flow_version", -1)])
@@ -1256,9 +1256,9 @@ async def get_flow(organization_id: str, flow_id: str, current_user: User = Depe
     }
 
 
-@flows_router.patch("/v0/orgs/{organization_id}/flows/{flow_id}")
+@flows_router.patch("/v0/teams/{team_id}/flows/{flow_id}")
 async def patch_flow_metadata(
-    organization_id: str, flow_id: str, req: PatchFlowRequest, current_user: User = Depends(require_org_config_write)
+    team_id: str, flow_id: str, req: PatchFlowRequest, current_user: User = Depends(require_team_config_write)
 ):
     db = await _get_db()
     has_field_updates = (
@@ -1291,48 +1291,48 @@ async def patch_flow_metadata(
                 raise HTTPException(status_code=400, detail=str(e)) from e
 
     res = await db.flows.update_one(
-        {"_id": ObjectId(flow_id), "organization_id": organization_id},
+        {"_id": ObjectId(flow_id), "team_id": team_id},
         {"$set": updates},
     )
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Flow not found")
-    return await get_flow(organization_id, flow_id, current_user)
+    return await get_flow(team_id, flow_id, current_user)
 
 
-@flows_router.delete("/v0/orgs/{organization_id}/flows/{flow_id}")
-async def delete_flow(organization_id: str, flow_id: str, current_user: User = Depends(require_org_config_write)):
+@flows_router.delete("/v0/teams/{team_id}/flows/{flow_id}")
+async def delete_flow(team_id: str, flow_id: str, current_user: User = Depends(require_team_config_write)):
     """Delete a flow and all associated revisions, executions, blobs, and trigger registrations."""
 
     _ = current_user
     db = await _get_db()
-    hdr = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    hdr = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not hdr:
         raise HTTPException(status_code=404, detail="Flow not found")
 
     from analytiq_data.flows.flow_references import find_flows_referencing_target, format_flow_delete_blocked_message
 
-    refs = await find_flows_referencing_target(db, organization_id=organization_id, target_flow_id=flow_id)
+    refs = await find_flows_referencing_target(db, team_id=team_id, target_flow_id=flow_id)
     if refs:
         raise HTTPException(status_code=409, detail=format_flow_delete_blocked_message(refs))
 
-    await _purge_flow_associated_data(db, organization_id=organization_id, flow_id=flow_id)
+    await _purge_flow_associated_data(db, team_id=team_id, flow_id=flow_id)
 
-    res = await db.flows.delete_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    res = await db.flows.delete_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Flow not found")
     return {"ok": True}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}/revisions")
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}/revisions")
 async def list_revisions(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     total = await db.flow_revisions.count_documents({"flow_id": flow_id})
@@ -1353,10 +1353,10 @@ async def list_revisions(
     return {"items": items, "total": total}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}/revisions/{flow_revid}")
-async def get_revision(organization_id: str, flow_id: str, flow_revid: str, current_user: User = Depends(require_org_config_read)):
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}/revisions/{flow_revid}")
+async def get_revision(team_id: str, flow_id: str, flow_revid: str, current_user: User = Depends(require_team_config_read)):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     r = await db.flow_revisions.find_one({"_id": ObjectId(flow_revid), "flow_id": flow_id})
@@ -1369,9 +1369,9 @@ async def get_revision(organization_id: str, flow_id: str, flow_revid: str, curr
     return out
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/revisions/{flow_revid}/pins/binary")
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/revisions/{flow_revid}/pins/binary")
 async def upload_pinned_binary(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     node_id: str = Form(..., min_length=1),
@@ -1379,7 +1379,7 @@ async def upload_pinned_binary(
     item_index: int = Form(..., ge=0),
     property: str = Form(..., min_length=1),
     file: UploadFile = File(...),
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """
     Upload one pinned binary attachment for a revision pin_data payload.
@@ -1395,7 +1395,7 @@ async def upload_pinned_binary(
     db = await _get_db()
     flow_oid = _object_id_or_400(flow_id, field="flow_id")
     rev_oid = _object_id_or_400(flow_revid, field="flow_revid")
-    h = await db.flows.find_one({"_id": flow_oid, "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": flow_oid, "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     r = await db.flow_revisions.find_one({"_id": rev_oid, "flow_id": flow_id})
@@ -1431,7 +1431,7 @@ async def upload_pinned_binary(
         metadata={
             "mime_type": mime,
             "file_name": fname,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "flow_id": flow_id,
             "flow_revid": flow_revid,
             "node_id": node_id,
@@ -1449,9 +1449,9 @@ async def upload_pinned_binary(
     }
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}/revisions/{flow_revid}/pins/blob")
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}/revisions/{flow_revid}/pins/blob")
 async def get_revision_pin_blob(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     storage_id: str = Query(
@@ -1459,7 +1459,7 @@ async def get_revision_pin_blob(
         min_length=1,
         description=(
             "FlowBinaryRef.storage_id: flow_pins:pin/<flowRevid>/… or files:<gridfs-key> "
-            "(org document ownership verified)."
+            "(team document ownership verified)."
         ),
     ),
     action: Literal["view", "download"] = Query(
@@ -1469,15 +1469,15 @@ async def get_revision_pin_blob(
             "`download`: attachment."
         ),
     ),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
-    """Return bytes for a pinned binary (`flow_pins`) or org document file (`files:`) scoped to this revision."""
+    """Return bytes for a pinned binary (`flow_pins`) or team document file (`files:`) scoped to this revision."""
 
     _ = current_user
     db = await _get_db()
     flow_oid = _object_id_or_400(flow_id, field="flow_id")
     rev_oid = _object_id_or_400(flow_revid, field="flow_revid")
-    h = await db.flows.find_one({"_id": flow_oid, "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": flow_oid, "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     r = await db.flow_revisions.find_one({"_id": rev_oid, "flow_id": flow_id})
@@ -1500,18 +1500,18 @@ async def get_revision_pin_blob(
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
 
     if bucket == "files":
-        blob, mime, fname = await _load_org_document_file_blob(
-            db, aq_client, organization_id=organization_id, file_key=key
+        blob, mime, fname = await _load_team_document_file_blob(
+            db, aq_client, team_id=team_id, file_key=key
         )
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
 
     raise HTTPException(status_code=400, detail="Invalid storage_id")
 
 
-@flows_router.put("/v0/orgs/{organization_id}/flows/{flow_id}", response_model=SaveFlowResponse)
-async def save_revision(organization_id: str, flow_id: str, req: SaveFlowRequest, current_user: User = Depends(require_org_config_write)):
+@flows_router.put("/v0/teams/{team_id}/flows/{flow_id}", response_model=SaveFlowResponse)
+async def save_revision(team_id: str, flow_id: str, req: SaveFlowRequest, current_user: User = Depends(require_team_config_write)):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -1559,7 +1559,7 @@ async def save_revision(organization_id: str, flow_id: str, req: SaveFlowRequest
                         p.setdefault("webhook_leaf", leaf)
                     break
     if leaf:
-        await _upsert_flow_webhook_route_leaf(db, leaf=leaf, flow_id=flow_id, organization_id=organization_id)
+        await _upsert_flow_webhook_route_leaf(db, leaf=leaf, flow_id=flow_id, team_id=team_id)
         await _clear_other_webhook_route_leaves_for_flow(db, flow_id=flow_id, keep_leaf=leaf)
 
     # Pin binary cleanup: delete `flow_pins` blobs that were referenced by the superseded revision's
@@ -1665,7 +1665,7 @@ async def save_revision(organization_id: str, flow_id: str, req: SaveFlowRequest
         try:
             await ad.docrouter_flows.event_dispatch.sync_docrouter_flow_triggers(
                 db,
-                org_id=organization_id,
+                team_id=team_id,
                 flow_id=flow_id,
                 flow_revid=flow_revid,
                 revision=r,
@@ -1675,7 +1675,7 @@ async def save_revision(organization_id: str, flow_id: str, req: SaveFlowRequest
         trigger_svc = ad.flows.get_flow_trigger_service()
         if trigger_svc is not None:
             await trigger_svc.register_flow(
-                organization_id,
+                team_id,
                 flow_id,
                 flow_revid,
                 r,
@@ -1699,10 +1699,10 @@ async def save_revision(organization_id: str, flow_id: str, req: SaveFlowRequest
     return {"flow": FlowHeader(flow_id=flow_id, **hdr), "revision": rev}
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/activate")
-async def activate_flow(organization_id: str, flow_id: str, req: ActivateFlowRequest = Body(default={}), current_user: User = Depends(require_org_config_write)):
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/activate")
+async def activate_flow(team_id: str, flow_id: str, req: ActivateFlowRequest = Body(default={}), current_user: User = Depends(require_team_config_write)):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
     target = req.flow_revid
@@ -1742,7 +1742,7 @@ async def activate_flow(organization_id: str, flow_id: str, req: ActivateFlowReq
     try:
         await ad.flows.run_poll_activation_tests(
             ad.common.get_analytiq_client(),
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid=target,
             revision=r,
@@ -1753,7 +1753,7 @@ async def activate_flow(organization_id: str, flow_id: str, req: ActivateFlowReq
     try:
         await ad.docrouter_flows.event_dispatch.sync_docrouter_flow_triggers(
             db,
-            org_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid=target,
             revision=r,
@@ -1768,16 +1768,16 @@ async def activate_flow(organization_id: str, flow_id: str, req: ActivateFlowReq
     trigger_svc = ad.flows.get_flow_trigger_service()
     if trigger_svc is not None:
         await trigger_svc.register_flow(
-            organization_id, flow_id, target, r, run_immediately=True
+            team_id, flow_id, target, r, run_immediately=True
         )
-    return await get_flow(organization_id, flow_id, current_user)
+    return await get_flow(team_id, flow_id, current_user)
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/deactivate")
-async def deactivate_flow(organization_id: str, flow_id: str, current_user: User = Depends(require_org_config_write)):
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/deactivate")
+async def deactivate_flow(team_id: str, flow_id: str, current_user: User = Depends(require_team_config_write)):
     db = await _get_db()
     res = await db.flows.update_one(
-        {"_id": ObjectId(flow_id), "organization_id": organization_id},
+        {"_id": ObjectId(flow_id), "team_id": team_id},
         {"$set": {"active": False, "active_flow_revid": None, "updated_at": _now(), "updated_by": current_user.user_id}},
     )
     if res.matched_count == 0:
@@ -1786,18 +1786,18 @@ async def deactivate_flow(organization_id: str, flow_id: str, current_user: User
     trigger_svc = ad.flows.get_flow_trigger_service()
     if trigger_svc is not None:
         await trigger_svc.deregister_flow(flow_id)
-    return await get_flow(organization_id, flow_id, current_user)
+    return await get_flow(team_id, flow_id, current_user)
 
 
 @flows_router.post(
-    "/v0/orgs/{organization_id}/flows/{flow_id}/webhook-test/listen",
+    "/v0/teams/{team_id}/flows/{flow_id}/webhook-test/listen",
     response_model=ListenWebhookTestResponse,
 )
 async def listen_webhook_test(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     req: ListenWebhookTestRequest,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """
     Store a short-lived draft snapshot for `/webhook-test/{leaf}`.
@@ -1806,12 +1806,12 @@ async def listen_webhook_test(
     unsaved graph (`revision_snapshot`) rather than the activated production revision.
     """
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
     leaf = (req.webhook_leaf or "").strip() or _extract_webhook_leaf_from_nodes(req.revision_snapshot.nodes) or str(uuid4())
-    await _upsert_flow_webhook_route_leaf(db, leaf=leaf, flow_id=flow_id, organization_id=organization_id)
+    await _upsert_flow_webhook_route_leaf(db, leaf=leaf, flow_id=flow_id, team_id=team_id)
     await _clear_other_webhook_route_leaves_for_flow(db, flow_id=flow_id, keep_leaf=leaf)
 
     # Persist snapshot for test calls.
@@ -1820,7 +1820,7 @@ async def listen_webhook_test(
         {
             "$set": {
                 "test.flow_id": flow_id,
-                "test.organization_id": organization_id,
+                "test.team_id": team_id,
                 "test.revision_snapshot": req.revision_snapshot.model_dump(),
                 "test.expires_at": _now() + timedelta(hours=2),
                 "updated_at": _now(),
@@ -1835,12 +1835,12 @@ async def listen_webhook_test(
     )
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/webhook-test/stop")
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/webhook-test/stop")
 async def stop_listen_webhook_test(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     req: StopWebhookTestRequest | None = Body(default=None),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """
     Tear down editor test-mode listening so `/webhook-test/{leaf}` yields 404 again.
@@ -1850,7 +1850,7 @@ async def stop_listen_webhook_test(
     """
 
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -1866,7 +1866,7 @@ async def stop_listen_webhook_test(
 
     # Best-effort: if caller didn't pass snapshot/leaf (or doc missing), locate any routes owned by this flow in test mode.
     if not doc:
-        cand = await db.flow_webhook_routes.find_one({"test.flow_id": flow_id, "test.organization_id": organization_id})
+        cand = await db.flow_webhook_routes.find_one({"test.flow_id": flow_id, "test.team_id": team_id})
         doc = cand
         leaf = str(doc["_id"]) if cand and cand.get("_id") else leaf
 
@@ -1877,7 +1877,7 @@ async def stop_listen_webhook_test(
     test_any = doc.get("test") if isinstance(doc.get("test"), dict) else None
     if not test_any:
         return {"ok": True}
-    if test_any.get("flow_id") != flow_id or test_any.get("organization_id") != organization_id:
+    if test_any.get("flow_id") != flow_id or test_any.get("team_id") != team_id:
         raise HTTPException(status_code=403, detail="Cannot stop webhook test listener for another flow")
 
     lid = doc.get("_id")
@@ -1892,14 +1892,14 @@ async def stop_listen_webhook_test(
 
 
 @flows_router.post(
-    "/v0/orgs/{organization_id}/flows/{flow_id}/trigger-test/schedule",
+    "/v0/teams/{team_id}/flows/{flow_id}/trigger-test/schedule",
     response_model=ScheduleTriggerTestResponse,
 )
 async def trigger_test_schedule(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     req: ScheduleTriggerTestRequest,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """
     Run the schedule trigger once against the editor snapshot (no activation required).
@@ -1907,7 +1907,7 @@ async def trigger_test_schedule(
     Enqueues a ``flow_run`` with ``revision_snapshot`` so unsaved graph changes are included.
     """
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -1950,7 +1950,7 @@ async def trigger_test_schedule(
     try:
         exec_id = await ad.flows.enqueue_schedule_trigger_test_run(
             ad.common.get_analytiq_client(),
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid_lineage=flow_revid_lineage,
             revision_snapshot=revision_snapshot,
@@ -1963,14 +1963,14 @@ async def trigger_test_schedule(
 
 
 @flows_router.post(
-    "/v0/orgs/{organization_id}/flows/{flow_id}/trigger-test/poll",
+    "/v0/teams/{team_id}/flows/{flow_id}/trigger-test/poll",
     response_model=ScheduleTriggerTestResponse,
 )
 async def trigger_test_poll(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     req: PollTriggerTestRequest,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """
     Run a poll trigger once against the editor snapshot (no activation required).
@@ -1978,7 +1978,7 @@ async def trigger_test_poll(
     Enqueues a ``flow_run`` with ``revision_snapshot`` so unsaved graph changes are included.
     """
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -2029,7 +2029,7 @@ async def trigger_test_poll(
     try:
         exec_id = await ad.flows.enqueue_poll_trigger_test_run(
             ad.common.get_analytiq_client(),
-            organization_id=organization_id,
+            team_id=team_id,
             flow_id=flow_id,
             flow_revid_lineage=flow_revid_lineage,
             revision_snapshot=revision_snapshot,
@@ -2041,10 +2041,10 @@ async def trigger_test_poll(
     return ScheduleTriggerTestResponse(execution_id=exec_id)
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/run")
-async def run_flow(organization_id: str, flow_id: str, req: RunFlowRequest, current_user: User = Depends(require_org_runs_execute)):
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/run")
+async def run_flow(team_id: str, flow_id: str, req: RunFlowRequest, current_user: User = Depends(require_team_runs_execute)):
     db = await _get_db()
-    h = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": organization_id})
+    h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
 
@@ -2134,7 +2134,7 @@ async def run_flow(organization_id: str, flow_id: str, req: RunFlowRequest, curr
     exec_doc = {
         "flow_id": flow_id,
         "flow_revid": flow_revid_linage,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "mode": "manual",
         "status": "queued",
         "started_at": _now(),
@@ -2170,27 +2170,27 @@ async def run_flow(organization_id: str, flow_id: str, req: RunFlowRequest, curr
         "flow_id": flow_id,
         "flow_revid": flow_revid_linage or "",
         "execution_id": exec_id,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "trigger": exec_doc["trigger"],
     })
     return {"execution_id": exec_id}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/executions", response_model=ListExecutionsResponse)
+@flows_router.get("/v0/teams/{team_id}/executions", response_model=ListExecutionsResponse)
 async def list_executions(
-    organization_id: str,
+    team_id: str,
     flow_id: str | None = Query(None, description="When set, only executions for this flow"),
     status: str | None = Query(None, description="Filter by execution status"),
     mode: str | None = Query(None, description="Filter by execution mode"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
-    """List flow executions for the organization; optionally narrow by flow and filters."""
+    """List flow executions for the team; optionally narrow by flow and filters."""
 
     _ = current_user
     db = await _get_db()
-    query: dict[str, Any] = {"organization_id": organization_id}
+    query: dict[str, Any] = {"team_id": team_id}
     if flow_id:
         query["flow_id"] = flow_id
     if status:
@@ -2229,7 +2229,7 @@ async def list_executions(
             "$project": {
                 "_id": 1,
                 "flow_id": 1,
-                "organization_id": 1,
+                "team_id": 1,
                 "mode": 1,
                 "status": 1,
                 "started_at": 1,
@@ -2246,17 +2246,17 @@ async def list_executions(
     return {"items": items, "total": total}
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}", response_model=FlowExecution)
-async def get_execution(organization_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_org_config_read)):
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}", response_model=FlowExecution)
+async def get_execution(team_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_team_config_read)):
     db = await _get_db()
-    d = await db.flow_executions.find_one({"_id": ObjectId(exec_id), "flow_id": flow_id, "organization_id": organization_id})
+    d = await db.flow_executions.find_one({"_id": ObjectId(exec_id), "flow_id": flow_id, "team_id": team_id})
     if not d:
         raise HTTPException(status_code=404, detail="Execution not found")
     return FlowExecution(
         execution_id=str(d["_id"]),
         flow_id=d["flow_id"],
         flow_revid=d["flow_revid"],
-        organization_id=d["organization_id"],
+        team_id=d["team_id"],
         mode=d["mode"],
         status=d["status"],
         started_at=d["started_at"].replace(tzinfo=UTC) if isinstance(d.get("started_at"), datetime) else None,
@@ -2274,9 +2274,9 @@ async def get_execution(organization_id: str, flow_id: str, exec_id: str, curren
     )
 
 
-@flows_router.get("/v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}/blob")
+@flows_router.get("/v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}/blob")
 async def get_execution_blob(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     exec_id: str,
     storage_id: str = Query(
@@ -2284,7 +2284,7 @@ async def get_execution_blob(
         min_length=1,
         description=(
             "BinaryRef.storage_id (bucket:key). Supports flow_blobs:, flow_pins:, and files: "
-            "(permanent document GridFS keys; org ownership verified)."
+            "(permanent document GridFS keys; team ownership verified)."
         ),
     ),
     action: Literal["view", "download"] = Query(
@@ -2294,7 +2294,7 @@ async def get_execution_blob(
             "`download`: attachment."
         ),
     ),
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Return bytes for a binary referenced in this execution's run data."""
 
@@ -2306,7 +2306,7 @@ async def get_execution_blob(
 
     db = await _get_db()
     exec_doc = await db.flow_executions.find_one(
-        {"_id": oid, "flow_id": flow_id, "organization_id": organization_id}
+        {"_id": oid, "flow_id": flow_id, "team_id": team_id}
     )
     if not exec_doc:
         raise HTTPException(status_code=404, detail="Execution not found")
@@ -2333,19 +2333,19 @@ async def get_execution_blob(
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
 
     if bucket == "files":
-        blob, mime, fname = await _load_org_document_file_blob(
-            db, aq_client, organization_id=organization_id, file_key=key
+        blob, mime, fname = await _load_team_document_file_blob(
+            db, aq_client, team_id=team_id, file_key=key
         )
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
 
     raise HTTPException(status_code=400, detail="Invalid storage_id")
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}/stop")
-async def stop_execution(organization_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_org_runs_execute)):
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}/stop")
+async def stop_execution(team_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_team_runs_execute)):
     db = await _get_db()
     res = await db.flow_executions.update_one(
-        {"_id": ObjectId(exec_id), "flow_id": flow_id, "organization_id": organization_id},
+        {"_id": ObjectId(exec_id), "flow_id": flow_id, "team_id": team_id},
         {"$set": {"stop_requested": True}},
     )
     if res.matched_count == 0:
@@ -2353,12 +2353,12 @@ async def stop_execution(organization_id: str, flow_id: str, exec_id: str, curre
     return {"ok": True}
 
 
-@flows_router.post("/v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}/resume")
+@flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}/resume")
 async def resume_execution(
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     exec_id: str,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Enqueue a new run that continues from persisted node checkpoints."""
     _ = current_user
@@ -2369,7 +2369,7 @@ async def resume_execution(
 
     db = await _get_db()
     doc = await db.flow_executions.find_one(
-        {"_id": exec_oid, "flow_id": flow_id, "organization_id": organization_id},
+        {"_id": exec_oid, "flow_id": flow_id, "team_id": team_id},
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Execution not found")
@@ -2389,8 +2389,8 @@ async def resume_execution(
     return {"execution_id": new_id, "resumed_from": exec_id}
 
 
-@flows_router.delete("/v0/orgs/{organization_id}/flows/{flow_id}/executions/{exec_id}")
-async def delete_execution(organization_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_org_runs_execute)):
+@flows_router.delete("/v0/teams/{team_id}/flows/{flow_id}/executions/{exec_id}")
+async def delete_execution(team_id: str, flow_id: str, exec_id: str, current_user: User = Depends(require_team_runs_execute)):
     """Delete a finished execution and its flow_blobs storage."""
     _ = current_user
     try:
@@ -2400,7 +2400,7 @@ async def delete_execution(organization_id: str, flow_id: str, exec_id: str, cur
 
     db = await _get_db()
     doc = await db.flow_executions.find_one(
-        {"_id": exec_oid, "flow_id": flow_id, "organization_id": organization_id},
+        {"_id": exec_oid, "flow_id": flow_id, "team_id": team_id},
         {"status": 1},
     )
     if not doc:
@@ -2436,8 +2436,8 @@ async def _inbound_webhook_common(
         raise HTTPException(status_code=404, detail="Unknown webhook")
 
     flow_id = route_mode.get("flow_id")
-    org_id = route_mode.get("organization_id")
-    if not flow_id or not org_id:
+    team_id = route_mode.get("team_id")
+    if not flow_id or not team_id:
         raise HTTPException(status_code=404, detail="Unknown webhook")
 
     revision_doc: dict | None = None
@@ -2446,7 +2446,7 @@ async def _inbound_webhook_common(
 
     if mode == "production":
         # Production: always run the activated saved revision.
-        flow_doc = await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": org_id})
+        flow_doc = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
         if not flow_doc:
             raise HTTPException(status_code=404, detail="Flow not found")
         if not flow_doc.get("active") or not flow_doc.get("active_flow_revid"):
@@ -2512,7 +2512,7 @@ async def _inbound_webhook_common(
     exec_doc = {
         "flow_id": flow_id,
         "flow_revid": flow_revid_for_exec,
-        "organization_id": org_id,
+        "team_id": team_id,
         "mode": "webhook" if mode == "production" else "webhook_test",
         "status": "queued",
         "started_at": _now(),
@@ -2541,9 +2541,9 @@ async def _inbound_webhook_common(
 
     # Synchronous response modes: execute in-process and return response payload.
     if response_mode in ("respond_to_webhook", "last_node"):
-        flow_log_level = await ad.flows.fetch_org_flow_log_level(db, org_id)
+        flow_log_level = await ad.flows.fetch_team_flow_log_level(db, team_id)
         ctx = ad.flows.ExecutionContext(
-            organization_id=org_id,
+            team_id=team_id,
             execution_id=exec_id,
             flow_id=flow_id,
             flow_revid=flow_revid_for_exec,
@@ -2665,7 +2665,7 @@ async def _inbound_webhook_common(
             "flow_id": flow_id,
             "flow_revid": flow_revid_for_exec,
             "execution_id": exec_id,
-            "organization_id": org_id,
+            "team_id": team_id,
             "trigger": trigger,
         },
     )
@@ -2681,12 +2681,12 @@ async def inbound_webhook_production(leaf: str, request: Request):
     return await _inbound_webhook_common(db=db, leaf=leaf, request=request, mode="production")
 
 @flows_router.api_route(
-    "/v0/orgs/{organization_id}/flows/webhook/{leaf}",
+    "/v0/teams/{team_id}/flows/webhook/{leaf}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"],
 )
-async def inbound_webhook_production_scoped(organization_id: str, leaf: str, request: Request):
+async def inbound_webhook_production_scoped(team_id: str, leaf: str, request: Request):
     db = await _get_db()
-    # The leaf is system-wide unique; org id here is for URL shape parity and logging.
+    # The leaf is system-wide unique; team id here is for URL shape parity and logging.
     return await _inbound_webhook_common(db=db, leaf=leaf, request=request, mode="production")
 
 
@@ -2696,10 +2696,10 @@ async def inbound_webhook_test(leaf: str, request: Request):
     return await _inbound_webhook_common(db=db, leaf=leaf, request=request, mode="test")
 
 @flows_router.api_route(
-    "/v0/orgs/{organization_id}/flows/webhook-test/{leaf}",
+    "/v0/teams/{team_id}/flows/webhook-test/{leaf}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"],
 )
-async def inbound_webhook_test_scoped(organization_id: str, leaf: str, request: Request):
+async def inbound_webhook_test_scoped(team_id: str, leaf: str, request: Request):
     db = await _get_db()
     return await _inbound_webhook_common(db=db, leaf=leaf, request=request, mode="test")
 

@@ -23,12 +23,12 @@ class DocumentsAPI:
     def __init__(self, client):
         self.client = client
     
-    def upload(self, organization_id: str, documents: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    def upload(self, team_id: str, documents: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
         """
         Upload one or more documents
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             documents: List of documents to upload, each with:
                 - name: Document filename
                 - content: Base64 encoded content (can be data URL or plain base64)
@@ -41,16 +41,16 @@ class DocumentsAPI:
         docs_upload = {"documents": documents}
         return self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/documents",
+            f"/v0/teams/{team_id}/documents",
             json=docs_upload
         )
     
-    def list(self, organization_id: str, skip: int = 0, limit: int = 10, tag_ids: List[str] = None, name_search: str = None, metadata_search: Dict[str, str] = None, case_id: str = None) -> ListDocumentsResponse:
+    def list(self, team_id: str, skip: int = 0, limit: int = 10, tag_ids: List[str] = None, name_search: str = None, metadata_search: Dict[str, str] = None, case_id: str = None) -> ListDocumentsResponse:
         """
         List documents
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             skip: Number of documents to skip
             limit: Maximum number of documents to return
             tag_ids: Optional list of tag IDs to filter by
@@ -72,17 +72,17 @@ class DocumentsAPI:
             
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/documents",
+            f"/v0/teams/{team_id}/documents",
             params=params
         )
         return ListDocumentsResponse(**data)
     
-    def get(self, organization_id: str, document_id: str) -> DocumentResponse:
+    def get(self, team_id: str, document_id: str) -> DocumentResponse:
         """
         Get a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             
         Returns:
@@ -90,13 +90,13 @@ class DocumentsAPI:
         """
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/documents/{document_id}"
+            f"/v0/teams/{team_id}/documents/{document_id}"
         )
         return DocumentResponse(**data)
     
     def update(
         self,
-        organization_id: str,
+        team_id: str,
         document_id: str,
         document_name: Optional[str] = None,
         tag_ids: List[str] = None,
@@ -107,7 +107,7 @@ class DocumentsAPI:
         Update a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             document_name: Optional new name for the document
             tag_ids: Optional list of tag IDs
@@ -128,16 +128,16 @@ class DocumentsAPI:
 
         return self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/documents/{document_id}",
+            f"/v0/teams/{team_id}/documents/{document_id}",
             json=update_data
         )
     
-    def delete(self, organization_id: str, document_id: str) -> Dict[str, str]:
+    def delete(self, team_id: str, document_id: str) -> Dict[str, str]:
         """
         Delete a document
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             document_id: The document ID
             
         Returns:
@@ -145,5 +145,5 @@ class DocumentsAPI:
         """
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/documents/{document_id}"
+            f"/v0/teams/{team_id}/documents/{document_id}"
         )

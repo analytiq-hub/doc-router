@@ -6,7 +6,7 @@ import asyncio
 from unittest.mock import patch
 from bson import ObjectId
 
-from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_TEAM_ID, get_auth_headers
 from tests.conftest_llm import (
     MockLLMResponse,
     mock_run_textract,
@@ -30,7 +30,7 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
         "content": f"data:application/pdf;base64,{base64.b64encode(pdf_content).decode()}"
     }
 
-    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_TEAM_ID)
     upload_data = {
         "documents": [{
             "name": test_pdf["name"],
@@ -50,7 +50,7 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
         patch('litellm.utils.supports_pdf_input', return_value=True),
     ):
         # Upload the document
-        upload_resp = client.post(f"/v0/orgs/{TEST_ORG_ID}/documents", json=upload_data, headers=get_auth_headers())
+        upload_resp = client.post(f"/v0/teams/{TEST_TEAM_ID}/documents", json=upload_data, headers=get_auth_headers())
         assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
         upload_result = upload_resp.json()
         document_id = upload_result["documents"][0]["document_id"]
@@ -62,7 +62,7 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
 
         # Verify OCR endpoints
         metadata_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/metadata/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/metadata/{document_id}",
             headers=get_auth_headers()
         )
         assert metadata_resp.status_code == 200, f"Failed to get OCR metadata: {metadata_resp.text}"
@@ -72,7 +72,7 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
         assert metadata_data["n_pages"] > 0
 
         text_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/text/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/text/{document_id}",
             headers=get_auth_headers()
         )
         assert text_resp.status_code == 200
@@ -86,7 +86,7 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
         await ad.msg_handlers.process_llm_msg(analytiq_client, llm_msg)
 
         llm_result_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_auth_headers()
         )
@@ -95,10 +95,10 @@ async def test_textract_and_llm_pipeline_inline(test_db, mock_auth, setup_test_m
 
 
 @pytest.mark.asyncio
-async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup_test_models, test_db):
+async def test_full_document_llm_processing_pipeline_inline(team_and_users, setup_test_models, test_db):
     """End-to-end: schema, tag, prompt, upload, OCR + LLM inline, then CRUD on results."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     mock_llm_response = MockLLMResponse()
     mock_llm_response.choices[0].message.content = json.dumps({
@@ -140,13 +140,13 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
                 }
             }
         }
-        schema_resp = client.post(f"/v0/orgs/{org_id}/schemas", json=schema_data, headers=get_token_headers(admin["token"]))
+        schema_resp = client.post(f"/v0/teams/{team_id}/schemas", json=schema_data, headers=get_token_headers(admin["token"]))
         assert schema_resp.status_code == 200, f"Failed to create schema: {schema_resp.text}"
         schema_revid = schema_resp.json()["schema_revid"]
 
         # Create tag
         tag_data = {"name": "invoice-tag", "color": "#FF5722", "description": "Invoice documents"}
-        tag_resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+        tag_resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
         assert tag_resp.status_code == 200, f"Failed to create tag: {tag_resp.text}"
         tag_id = tag_resp.json()["id"]
 
@@ -158,7 +158,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
             "tag_ids": [tag_id],
             "schema_revid": schema_revid
         }
-        prompt_resp = client.post(f"/v0/orgs/{org_id}/prompts", json=prompt_data, headers=get_token_headers(admin["token"]))
+        prompt_resp = client.post(f"/v0/teams/{team_id}/prompts", json=prompt_data, headers=get_token_headers(admin["token"]))
         assert prompt_resp.status_code == 200, f"Failed to create prompt: {prompt_resp.text}"
         prompt_revid = prompt_resp.json()["prompt_revid"]
         prompt_id = prompt_resp.json()["prompt_id"]
@@ -177,7 +177,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
                 "tag_ids": [tag_id]
             }]
         }
-        upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
+        upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
         assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
         document_id = upload_resp.json()["documents"][0]["document_id"]
 
@@ -190,7 +190,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # Verify result for the tagged prompt
         result_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_token_headers(admin["token"]) 
         )
@@ -206,7 +206,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # Stable lookup by prompt_id returns the same result without knowing the revid
         by_prompt_id_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_id": prompt_id},
             headers=get_token_headers(admin["token"]),
         )
@@ -216,7 +216,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # prompt_revid_fallback=true resolves via the revision's prompt_id
         fallback_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid, "prompt_revid_fallback": True},
             headers=get_token_headers(admin["token"]),
         )
@@ -225,7 +225,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # The obsolete `fallback` param is still honored for backward compatibility
         obsolete_fallback_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid, "fallback": True},
             headers=get_token_headers(admin["token"]),
         )
@@ -234,13 +234,13 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # Neither prompt_id nor prompt_revid provided -> 422
         missing_selector_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             headers=get_token_headers(admin["token"]),
         )
         assert missing_selector_resp.status_code == 422, missing_selector_resp.text
 
         # Verify document state and metadata
-        final_doc_resp = client.get(f"/v0/orgs/{org_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
+        final_doc_resp = client.get(f"/v0/teams/{team_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
         assert final_doc_resp.status_code == 200
         final_doc = final_doc_resp.json()
         if "tag_ids" in final_doc:
@@ -257,7 +257,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
         }
         update_request = {"updated_llm_result": updated_data, "is_verified": True}
         update_resp = client.put(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             json=update_request,
             headers=get_token_headers(admin["token"]) 
@@ -269,7 +269,7 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # Download all results and verify our updated one is present
         download_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/results/{document_id}/download",
+            f"/v0/teams/{team_id}/llm/results/{document_id}/download",
             headers=get_token_headers(admin["token"]) 
         )
         assert download_resp.status_code == 200
@@ -284,14 +284,14 @@ async def test_full_document_llm_processing_pipeline_inline(org_and_users, setup
 
         # Delete the LLM result and verify 404 afterwards
         delete_resp = client.delete(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_token_headers(admin["token"]) 
         )
         assert delete_resp.status_code == 200
 
         verify_delete_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_token_headers(admin["token"]) 
         )

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Form } from '@docrouter/sdk';
 import { toastActionError } from '@/utils/toastActionError';
 import { ArrowLeftRight } from 'lucide-react';
@@ -7,7 +7,7 @@ import { ArrowLeftRight } from 'lucide-react';
 interface FormVersionCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
-  organizationId: string;
+  teamId: string;
   formId: string;
   currentForm: Form;
   onCompare: (leftForm: Form, rightForm: Form) => void;
@@ -16,12 +16,12 @@ interface FormVersionCompareModalProps {
 const FormVersionCompareModal: React.FC<FormVersionCompareModalProps> = ({
   isOpen,
   onClose,
-  organizationId,
+  teamId,
   formId,
   currentForm,
   onCompare
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [versions, setVersions] = useState<Form[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [leftVersion, setLeftVersion] = useState<number>(currentForm.form_version);
@@ -35,7 +35,7 @@ const FormVersionCompareModal: React.FC<FormVersionCompareModalProps> = ({
       
       setIsLoading(true);
       try {
-        const response = await docRouterOrgApi.listFormVersions({ formId });
+        const response = await docRouterTeamApi.listFormVersions({ formId });
         const sorted = response.forms.sort((a, b) => b.form_version - a.form_version);
         setVersions(sorted);
         // Set defaults: left = oldest, right = current
@@ -52,7 +52,7 @@ const FormVersionCompareModal: React.FC<FormVersionCompareModalProps> = ({
     };
 
     loadVersions();
-  }, [isOpen, formId, docRouterOrgApi, currentForm.form_version]);
+  }, [isOpen, formId, docRouterTeamApi, currentForm.form_version]);
 
   const handleCompare = () => {
     const leftForm = versions.find(v => v.form_version === leftVersion);

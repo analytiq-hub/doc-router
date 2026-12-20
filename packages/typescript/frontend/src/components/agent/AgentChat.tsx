@@ -27,7 +27,7 @@ function messagesToTurns(messages: AgentChatMessage[]): ChatTurn[] {
 }
 
 interface AgentChatProps {
-  organizationId: string;
+  teamId: string;
   messages: AgentChatMessage[];
   pendingToolCalls: PendingToolCall[];
   /** Call IDs approved/rejected this session; merged with message-based resolution. */
@@ -150,7 +150,7 @@ function collapsedMinHeightRem(lines: number): number {
 }
 
 export default function AgentChat({
-  organizationId,
+  teamId,
   messages,
   pendingToolCalls,
   approvedCallIds,
@@ -396,7 +396,7 @@ export default function AgentChat({
                     <AgentMessage
                       key={idx}
                       message={msg}
-                      organizationId={organizationId}
+                      teamId={teamId}
                       onApprove={(id) => handleApproveOne(id, true)}
                       onReject={(id) => handleApproveOne(id, false)}
                       onAlwaysApprove={onAlwaysApprove}

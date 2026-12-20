@@ -2,13 +2,13 @@ import { useCallback, useMemo } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { GetLLMResultResponse } from '@docrouter/sdk';
 
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 
 export const promptResultKey = (
-  organizationId: string,
+  teamId: string,
   documentId: string,
   promptRevId: string,
-) => ['org', organizationId, 'documents', documentId, 'llm-result', promptRevId] as const;
+) => ['team', teamId, 'documents', documentId, 'llm-result', promptRevId] as const;
 
 function statusFromError(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined;
@@ -39,22 +39,22 @@ type PromptResultEntry = {
  * fetches or leave hand-maintained "prefetching" flags behind.
  */
 export function usePromptResults({
-  organizationId,
+  teamId,
   documentId,
   promptRevIds,
   enabled,
 }: {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   promptRevIds: string[];
   enabled: boolean;
 }) {
   const queryClient = useQueryClient();
-  const api = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const api = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const ids = useMemo(() => [...new Set(promptRevIds)], [promptRevIds]);
   const queries = useQueries({
     queries: ids.map((promptRevId) => ({
-      queryKey: promptResultKey(organizationId, documentId, promptRevId),
+      queryKey: promptResultKey(teamId, documentId, promptRevId),
       queryFn: async (): Promise<GetLLMResultResponse | null> => {
         try {
           return await api.getLLMResult({
@@ -97,17 +97,17 @@ export function usePromptResults({
   const setResult = useCallback(
     (promptRevId: string, result: GetLLMResultResponse | null) => {
       queryClient.setQueryData(
-        promptResultKey(organizationId, documentId, promptRevId),
+        promptResultKey(teamId, documentId, promptRevId),
         result,
       );
     },
-    [documentId, organizationId, queryClient],
+    [documentId, teamId, queryClient],
   );
 
   const fetchResult = useCallback(
     (promptRevId: string, fallback = true) =>
       queryClient.fetchQuery({
-        queryKey: promptResultKey(organizationId, documentId, promptRevId),
+        queryKey: promptResultKey(teamId, documentId, promptRevId),
         queryFn: async () => {
           try {
             return await api.getLLMResult({
@@ -122,7 +122,7 @@ export function usePromptResults({
         },
         staleTime: 0,
       }),
-    [api, documentId, organizationId, queryClient],
+    [api, documentId, teamId, queryClient],
   );
 
   return { byPrompt, results, setResult, fetchResult };

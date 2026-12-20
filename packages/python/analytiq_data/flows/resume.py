@@ -18,12 +18,12 @@ _RESUME_CANDIDATE_SCAN_LIMIT = 20
 
 def _resume_candidate_match(
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     document_id: str,
 ) -> dict[str, Any]:
     return {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "flow_id": flow_id,
         "trigger.document_id": document_id,
         "status": {"$in": sorted(TERMINAL_RESUME_SOURCE_STATUSES)},
@@ -119,7 +119,7 @@ async def enqueue_resume_execution(
         "_id": new_oid,
         "flow_id": source_doc["flow_id"],
         "flow_revid": source_doc["flow_revid"],
-        "organization_id": source_doc["organization_id"],
+        "team_id": source_doc["team_id"],
         "mode": source_doc.get("mode") or "manual",
         "status": "queued",
         "started_at": None,
@@ -165,7 +165,7 @@ async def enqueue_resume_execution(
             "flow_id": exec_doc["flow_id"],
             "flow_revid": exec_doc.get("flow_revid") or "",
             "execution_id": new_id,
-            "organization_id": exec_doc["organization_id"],
+            "team_id": exec_doc["team_id"],
             "trigger": exec_doc["trigger"],
         },
     )
@@ -176,7 +176,7 @@ async def enqueue_resume_execution(
 async def find_resumable_batch_execution(
     db,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     document_id: str,
 ) -> dict[str, Any] | None:
@@ -185,7 +185,7 @@ async def find_resumable_batch_execution(
     from analytiq_data.flows.batch_progress import run_data_has_resumable_batch
 
     match = _resume_candidate_match(
-        organization_id=organization_id,
+        team_id=team_id,
         flow_id=flow_id,
         document_id=document_id,
     )
@@ -239,7 +239,7 @@ async def send_flow_run_for_execution(analytiq_client, exec_doc: dict[str, Any])
             "flow_id": exec_doc["flow_id"],
             "flow_revid": exec_doc.get("flow_revid") or "",
             "execution_id": exec_id,
-            "organization_id": exec_doc["organization_id"],
+            "team_id": exec_doc["team_id"],
             "trigger": dict(exec_doc.get("trigger") or {}),
         },
     )

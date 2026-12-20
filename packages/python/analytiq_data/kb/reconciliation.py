@@ -143,7 +143,7 @@ async def release_reconciliation_lock(
 
 async def reconcile_knowledge_base(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     kb_id: Optional[str] = None,
     doc_id: Optional[str] = None,
     dry_run: bool = False
@@ -153,7 +153,7 @@ async def reconcile_knowledge_base(
     
     Args:
         analytiq_client: The analytiq client
-        organization_id: Organization ID
+        team_id: Team ID
         kb_id: Optional knowledge base ID. If provided, only reconcile this KB.
         doc_id: Optional document ID. If provided, only check this document across KBs.
         dry_run: If True, only report issues without fixing them
@@ -164,7 +164,7 @@ async def reconcile_knowledge_base(
         
     Note:
         - If both kb_id and doc_id are provided, checks that document in that KB only
-        - If only doc_id is provided, checks that document across all KBs in the organization
+        - If only doc_id is provided, checks that document across all KBs in the team
         - If only kb_id is provided, performs full KB reconciliation (default behavior)
         - If neither is provided, raises ValueError
     """
@@ -175,18 +175,18 @@ async def reconcile_knowledge_base(
     
     # If doc_id is provided, reconcile that document
     if doc_id:
-        return await _reconcile_document(analytiq_client, organization_id, doc_id, kb_id, dry_run)
+        return await _reconcile_document(analytiq_client, team_id, doc_id, kb_id, dry_run)
     
     # Otherwise, reconcile the KB (full reconciliation)
     if not kb_id:
         raise ValueError("kb_id must be provided when doc_id is not provided")
     
-    return await _reconcile_kb_full(analytiq_client, organization_id, kb_id, dry_run)
+    return await _reconcile_kb_full(analytiq_client, team_id, kb_id, dry_run)
 
 
 async def _reconcile_document(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     doc_id: str,
     kb_id: Optional[str] = None,
     dry_run: bool = False
@@ -197,7 +197,7 @@ async def _reconcile_document(
     db = analytiq_client.mongodb_async[analytiq_client.env]
     
     # Get the document
-    doc = await db.docs.find_one({"_id": ObjectId(doc_id), "organization_id": organization_id})
+    doc = await db.docs.find_one({"_id": ObjectId(doc_id), "team_id": team_id})
     if not doc:
         raise ValueError(f"Document {doc_id} not found")
     
@@ -206,7 +206,7 @@ async def _reconcile_document(
     # Find KBs to check
     if kb_id:
         # Check only in the specified KB
-        kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+        kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
         if not kb:
             raise ValueError(f"Knowledge base {kb_id} not found")
         kbs_to_check = [kb]
@@ -214,7 +214,7 @@ async def _reconcile_document(
         # Check in all KBs that match the document's tags (or all KBs if doc has no tags)
         if doc_tag_ids:
             kbs_to_check = await db.knowledge_bases.find({
-                "organization_id": organization_id,
+                "team_id": team_id,
                 "status": {"$in": ["indexing", "active"]},
                 "tag_ids": {"$in": list(doc_tag_ids)}
             }).to_list(length=None)
@@ -225,7 +225,7 @@ async def _reconcile_document(
             if existing_kb_ids:
                 kbs_to_check = await db.knowledge_bases.find({
                     "_id": {"$in": [ObjectId(kb_id) for kb_id in existing_kb_ids]},
-                    "organization_id": organization_id,
+                    "team_id": team_id,
                     "status": {"$in": ["indexing", "active"]}
                 }).to_list(length=None)
             else:
@@ -281,7 +281,7 @@ async def _reconcile_document(
             kb_result["stale_documents"].append(doc_id)
             if not dry_run:
                 try:
-                    await remove_document_from_kb(analytiq_client, kb_id_str, doc_id, organization_id)
+                    await remove_document_from_kb(analytiq_client, kb_id_str, doc_id, team_id)
                 except Exception as e:
                     logger.error(f"Error removing stale document {doc_id} from KB {kb_id_str}: {e}")
         
@@ -349,7 +349,7 @@ async def _reconcile_search_indexes(db, kb: Dict[str, Any], dry_run: bool) -> st
 
 async def _reconcile_kb_full(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     dry_run: bool = False
 ) -> Dict[str, Any]:
@@ -359,7 +359,7 @@ async def _reconcile_kb_full(
     db = analytiq_client.mongodb_async[analytiq_client.env]
     
     # Get KB configuration
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise ValueError(f"Knowledge base {kb_id} not found")
     
@@ -393,7 +393,7 @@ async def _reconcile_kb_full(
     skip = 0
     while True:
         matching_docs = await db.docs.find({
-            "organization_id": organization_id,
+            "team_id": team_id,
             "tag_ids": {"$in": list(kb_tag_ids)}
         }).skip(skip).limit(BATCH_SIZE).to_list(length=BATCH_SIZE)
         
@@ -435,7 +435,7 @@ async def _reconcile_kb_full(
         
         for entry in batch:
             doc_id = entry["document_id"]
-            doc = await db.docs.find_one({"_id": ObjectId(doc_id), "organization_id": organization_id})
+            doc = await db.docs.find_one({"_id": ObjectId(doc_id), "team_id": team_id})
             
             if not doc:
                 # Document was deleted - will be handled by deletion hook, but we can still mark it
@@ -449,7 +449,7 @@ async def _reconcile_kb_full(
                 if not dry_run:
                     # Remove from KB
                     try:
-                        await remove_document_from_kb(analytiq_client, kb_id, doc_id, organization_id)
+                        await remove_document_from_kb(analytiq_client, kb_id, doc_id, team_id)
                     except Exception as e:
                         logger.error(f"Error removing stale document {doc_id} from KB {kb_id}: {e}")
     
@@ -505,15 +505,15 @@ async def _reconcile_kb_full(
 
 async def reconcile_all_knowledge_bases(
     analytiq_client,
-    organization_id: Optional[str] = None,
+    team_id: Optional[str] = None,
     dry_run: bool = False
 ) -> Dict[str, Any]:
     """
-    Reconcile all knowledge bases (optionally for a specific organization).
+    Reconcile all knowledge bases (optionally for a specific team).
     
     Args:
         analytiq_client: The analytiq client
-        organization_id: Optional organization ID to limit reconciliation
+        team_id: Optional team ID to limit reconciliation
         dry_run: If True, only report issues without fixing them
         
     Returns:
@@ -523,8 +523,8 @@ async def reconcile_all_knowledge_bases(
     
     # Build query
     query = {}
-    if organization_id:
-        query["organization_id"] = organization_id
+    if team_id:
+        query["team_id"] = team_id
     query["status"] = {"$in": ["indexing", "active"]}  # Only reconcile active KBs
     
     # Get all KBs
@@ -540,12 +540,12 @@ async def reconcile_all_knowledge_bases(
     
     for kb in kbs:
         kb_id = str(kb["_id"])
-        org_id = kb["organization_id"]
+        kb_team_id = kb["team_id"]
         
         try:
             kb_results = await reconcile_knowledge_base(
                 analytiq_client,
-                organization_id=org_id,
+                team_id=kb_team_id,
                 kb_id=kb_id,
                 dry_run=dry_run
             )

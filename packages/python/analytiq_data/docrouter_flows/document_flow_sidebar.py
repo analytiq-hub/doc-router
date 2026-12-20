@@ -54,9 +54,9 @@ def _event_type_from_revision(revision: dict[str, Any], doc_tag_ids: set[str]) -
     return None
 
 
-async def _load_document_tag_ids(db, *, org_id: str, document_id: str) -> set[str]:
+async def _load_document_tag_ids(db, *, team_id: str, document_id: str) -> set[str]:
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": org_id},
+        {"_id": ObjectId(document_id), "team_id": team_id},
         {"tag_ids": 1},
     )
     if not document:
@@ -64,11 +64,11 @@ async def _load_document_tag_ids(db, *, org_id: str, document_id: str) -> set[st
     return {str(t) for t in (document.get("tag_ids") or [])}
 
 
-async def _load_flow_header(db, *, org_id: str, flow_id: str) -> dict[str, Any] | None:
-    return await db.flows.find_one({"_id": ObjectId(flow_id), "organization_id": org_id})
+async def _load_flow_header(db, *, team_id: str, flow_id: str) -> dict[str, Any] | None:
+    return await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
 
 
-async def _resolve_flow_id_from_revid(db, *, org_id: str, flow_revid: str) -> str | None:
+async def _resolve_flow_id_from_revid(db, *, team_id: str, flow_revid: str) -> str | None:
     if not ObjectId.is_valid(flow_revid):
         return None
     rev = await db.flow_revisions.find_one({"_id": ObjectId(flow_revid)}, {"flow_id": 1})
@@ -77,7 +77,7 @@ async def _resolve_flow_id_from_revid(db, *, org_id: str, flow_revid: str) -> st
     flow_id = str(rev.get("flow_id") or "")
     if not flow_id:
         return None
-    hdr = await _load_flow_header(db, org_id=org_id, flow_id=flow_id)
+    hdr = await _load_flow_header(db, team_id=team_id, flow_id=flow_id)
     return flow_id if hdr else None
 
 
@@ -115,7 +115,7 @@ def _flow_list_item(
     return {
         "flow": {
             "flow_id": fid,
-            "organization_id": hdr["organization_id"],
+            "team_id": hdr["team_id"],
             "name": hdr["name"],
             "active": bool(hdr.get("active")),
             "active_flow_revid": hdr.get("active_flow_revid"),
@@ -144,21 +144,21 @@ def _flow_list_item(
 async def list_matching_flows_for_document(
     db,
     *,
-    org_id: str,
+    team_id: str,
     document_id: str,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int]:
     """Flows whose document-event trigger matches ``document_id`` (ListFlowsResponse item shape)."""
 
-    doc_tag_ids = await _load_document_tag_ids(db, org_id=org_id, document_id=document_id)
+    doc_tag_ids = await _load_document_tag_ids(db, team_id=team_id, document_id=document_id)
 
     result_rows = await db[FLOW_RESULTS_COLLECTION].find(
-        {"org_id": org_id, "document_id": document_id}
+        {"team_id": team_id, "document_id": document_id}
     ).to_list(length=None)
     results_by_flow = {str(r.get("flow_id") or "") for r in result_rows if r.get("flow_id")}
 
-    headers = await db.flows.find({"organization_id": org_id}).sort("updated_at", -1).to_list(length=None)
+    headers = await db.flows.find({"team_id": team_id}).sort("updated_at", -1).to_list(length=None)
 
     matched: list[dict[str, Any]] = []
     for hdr in headers:
@@ -186,7 +186,7 @@ async def list_matching_flows_for_document(
 async def get_document_flow_result(
     db,
     *,
-    org_id: str,
+    team_id: str,
     document_id: str,
     flow_id: str | None = None,
     flow_revid: str | None = None,
@@ -198,22 +198,22 @@ async def get_document_flow_result(
     (defaults to active revision when flow is active, else latest saved).
     """
 
-    await _load_document_tag_ids(db, org_id=org_id, document_id=document_id)
+    await _load_document_tag_ids(db, team_id=team_id, document_id=document_id)
 
     resolved_flow_id = (flow_id or "").strip()
     if not resolved_flow_id and flow_revid:
-        resolved = await _resolve_flow_id_from_revid(db, org_id=org_id, flow_revid=flow_revid.strip())
+        resolved = await _resolve_flow_id_from_revid(db, team_id=team_id, flow_revid=flow_revid.strip())
         if not resolved:
             raise ValueError("Flow revision not found")
         resolved_flow_id = resolved
     if not resolved_flow_id:
         raise ValueError("flow_id or flow_revid is required")
 
-    hdr = await _load_flow_header(db, org_id=org_id, flow_id=resolved_flow_id)
+    hdr = await _load_flow_header(db, team_id=team_id, flow_id=resolved_flow_id)
     if not hdr:
         raise ValueError("Flow not found")
 
-    doc_tag_ids = await _load_document_tag_ids(db, org_id=org_id, document_id=document_id)
+    doc_tag_ids = await _load_document_tag_ids(db, team_id=team_id, document_id=document_id)
     revision = await _revision_for_match(db, hdr, flow_revid=flow_revid.strip() if flow_revid else None)
     if not revision:
         raise ValueError("Flow revision not found")
@@ -222,7 +222,7 @@ async def get_document_flow_result(
         raise ValueError("Flow does not match document")
 
     result_row = await db[FLOW_RESULTS_COLLECTION].find_one(
-        {"org_id": org_id, "document_id": document_id, "flow_id": resolved_flow_id}
+        {"team_id": team_id, "document_id": document_id, "flow_id": resolved_flow_id}
     )
     if not result_row:
         raise ValueError("Flow result not found")
@@ -273,7 +273,7 @@ async def get_document_flow_result(
 async def _latest_llm_context_for_flow_rerun(
     db,
     *,
-    org_id: str,
+    team_id: str,
     document_id: str,
     prompt_id: str | None,
 ) -> tuple[str | None, str | None, str | None, Any]:
@@ -297,7 +297,7 @@ async def _latest_llm_context_for_flow_rerun(
 async def rerun_flow_for_document(
     analytiq_client,
     *,
-    org_id: str,
+    team_id: str,
     document_id: str,
     flow_id: str,
     mode: str = "force",
@@ -315,10 +315,10 @@ async def rerun_flow_for_document(
     doc = await ad.common.doc.get_doc(analytiq_client, document_id)
     if not doc:
         raise ValueError("Document not found")
-    if doc.get("organization_id") != org_id:
+    if doc.get("team_id") != team_id:
         raise ValueError("Document not found")
 
-    hdr = await _load_flow_header(db, org_id=org_id, flow_id=flow_id)
+    hdr = await _load_flow_header(db, team_id=team_id, flow_id=flow_id)
     if not hdr:
         raise ValueError("Flow not found")
     if not hdr.get("active"):
@@ -333,7 +333,7 @@ async def rerun_flow_for_document(
 
         source = await find_resumable_batch_execution(
             db,
-            organization_id=org_id,
+            team_id=team_id,
             flow_id=flow_id,
             document_id=document_id,
         )
@@ -356,7 +356,7 @@ async def rerun_flow_for_document(
     if not revision:
         raise ValueError("Flow revision not found")
 
-    doc_tag_ids = await _load_document_tag_ids(db, org_id=org_id, document_id=document_id)
+    doc_tag_ids = await _load_document_tag_ids(db, team_id=team_id, document_id=document_id)
     event_type = _event_type_from_revision(revision, doc_tag_ids)
     if event_type is None:
         raise ValueError("Flow does not match document")
@@ -393,7 +393,7 @@ async def rerun_flow_for_document(
     if event_type in DOCROUTER_LLM_EVENT_TYPES:
         pid, prompt_revid, llm_run_id, trigger_llm_result = await _latest_llm_context_for_flow_rerun(
             db,
-            org_id=org_id,
+            team_id=team_id,
             document_id=document_id,
             prompt_id=prompt_id,
         )
@@ -416,7 +416,7 @@ async def rerun_flow_for_document(
     item = build_docrouter_event_flow_item(payload, doc, source_node_id=trigger_node_id)
     return await enqueue_docrouter_event_flow_run(
         analytiq_client,
-        organization_id=org_id,
+        team_id=team_id,
         flow_id=flow_id,
         flow_revid=flow_revid,
         trigger_node_id=trigger_node_id,

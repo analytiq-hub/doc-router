@@ -4,7 +4,7 @@
 #   render-script.ts prints the presenter script from `steps`
 #
 # IDs below are for the local staging database (MongoDB `test`).
-# Path templates: {ins} = insurance org id, {test} = test org id, {flow} = surgery flow id,
+# Path templates: {ins} = insurance team id, {test} = test team id, {flow} = surgery flow id,
 #                 {home_case}, {home_fnol}, {kb} (looked up by name at run time).
 
 config:
@@ -22,9 +22,9 @@ config:
     qr_image: docrouter-retractable-banner-qr.png   # in brand_dir
 
   insurance:
-    org_id: 6afe2e5ec0d7f78066bd49dd
+    team_id: 6afe2e5ec0d7f78066bd49dd
     # Tags that exist before the agent runs. Any other tag, schema or prompt
-    # in this org is treated as agent output and removed by reset.py.
+    # in this team is treated as agent output and removed by reset.py.
     baseline_tags: [auto, home, claim, policy]
     home_claim_case_id: 6afe2eac606230c58b94b9ca
     home_fnol_doc_id: 6afe30c2c0d7f78066bd4a09
@@ -48,7 +48,7 @@ config:
         quote the passage you used.
 
   test:
-    org_id: 6795345439604beca2b2808d
+    team_id: 6795345439604beca2b2808d
     surgery_flow_id: 6a386e942647557e5dab4082
 
 # Each step: `part` (shown as a chip), `caption` (the voice-over), `actions`, optional `hold`
@@ -65,7 +65,7 @@ steps:
   - part: 1 · The document store
     caption: "This is a carrier's document store: claim files and policy packets, auto and home, as they come in. DocRouter indexes it and sits beside your system of record. It doesn't replace it."
     actions:
-      - goto: /orgs/{ins}/docs
+      - goto: /teams/{ins}/docs
       - wait_for: { text: "01_first_notice_of_loss.pdf" }
       - highlight: { selector: "table", ms: 2500 }
 
@@ -110,7 +110,7 @@ steps:
   - part: 2 · The agent builds a pipeline
     caption: "The prompt is versioned and tied to a tag and a schema. A change to it is a release, not an edit in a chat log."
     actions:
-      - goto: /orgs/{ins}/prompts
+      - goto: /teams/{ins}/prompts
       - wait_for: { text: "gemini", timeout: 15 }
       - highlight: { selector: "table", ms: 3000 }
 
@@ -118,7 +118,7 @@ steps:
   - part: 3 · Tags trigger the work
     caption: "From now on it's a rule. A new loss notice arrives, from the UI, the API or a connector, tagged First Notice of Loss…"
     actions:
-      - goto: /orgs/{ins}/docs?tab=upload
+      - goto: /teams/{ins}/docs?tab=upload
       - upload: { file: .cache/FNOL_CLAIM-AUTO-0001.pdf }
       - click: { selector: button, text: "Continue" }
       - click_agent_tag: {}
@@ -140,7 +140,7 @@ steps:
   - part: 4 · Cited answers
     caption: "This is the agent part. It answers from the policy the carrier actually issued, and it quotes the passage it read."
     actions:
-      - goto: /orgs/{ins}/knowledge-bases?tab=edit&kbId={kb}
+      - goto: /teams/{ins}/knowledge-bases?tab=edit&kbId={kb}
       - click: { selector: button, text: "Chat" }
       - select_kb_model: {}
       - type:
@@ -161,7 +161,7 @@ steps:
   - part: 5 · A mixed packet, end to end
     caption: "Real packets arrive mixed. This flow starts whenever a document is uploaded with the tag Surgery Pre-Op Schedule."
     actions:
-      - goto: /orgs/{test}/flows/{flow}
+      - goto: /teams/{test}/flows/{flow}
       - wait_for: { selector: ".react-flow__node" }
       - open_node: "Document event trigger"
     hold: 3

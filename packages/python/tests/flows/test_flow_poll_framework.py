@@ -9,7 +9,7 @@ import pytest
 from bson import ObjectId
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 from tests.flows.poll_trigger_node import TestsPollTriggerNode
 
 
@@ -83,7 +83,7 @@ async def test_poll_empty_tick_does_not_enqueue(test_db, register_poll_node, flo
     )
     db = ad.common.get_async_db(aclient)
     try:
-        await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+        await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
         await registry._run_tick(
             registry._triggers["flow1"][0],
             rule_index=0,
@@ -109,7 +109,7 @@ async def test_poll_tick_enqueues_and_persists_static_data(
     )
     db = ad.common.get_async_db(aclient)
     try:
-        await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+        await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
         reg = registry._triggers["flow1"][0]
         await registry._run_tick(reg, rule_index=0, tick_key="2026-05-21T12:00", trigger_kind="poll")
 
@@ -147,7 +147,7 @@ async def test_poll_registry_run_immediately_enqueues(test_db, register_poll_nod
     db = ad.common.get_async_db(aclient)
     try:
         await registry.register_flow(
-            "org1",
+            "team1",
             "flow1",
             str(flow_revision["_id"]),
             flow_revision,
@@ -166,7 +166,7 @@ async def test_poll_registry_run_immediately_enqueues(test_db, register_poll_nod
 async def test_poll_trigger_execute_replays_trigger_items(register_poll_node):
     nt = ad.flows.get("tests.poll_trigger")
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -191,7 +191,7 @@ async def test_run_poll_activation_tests_allows_empty_output(
     flow_revision["nodes"][0]["parameters"] = {"items_per_poll": 0}
     await ad.flows.run_poll_activation_tests(
         aclient,
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow1",
         flow_revid=str(flow_revision["_id"]),
         revision=flow_revision,
@@ -206,7 +206,7 @@ async def test_run_poll_activation_tests_raises_on_poll_failure(
     with pytest.raises(ad.flows.FlowValidationError, match="activation test failed"):
         await ad.flows.run_poll_activation_tests(
             aclient,
-            organization_id="org1",
+            team_id="team1",
             flow_id="flow1",
             flow_revid=str(flow_revision["_id"]),
             revision=flow_revision,
@@ -216,7 +216,7 @@ async def test_run_poll_activation_tests_raises_on_poll_failure(
 @pytest.mark.asyncio
 async def test_activate_blocks_on_poll_activation_failure(test_db, mock_auth, register_poll_node):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Poll activate block"},
         headers=get_auth_headers(),
     )
@@ -255,7 +255,7 @@ async def test_activate_blocks_on_poll_activation_failure(test_db, mock_auth, re
     ]
     conns = {"poll1": {"main": [[{"dest_node_id": "c1", "connection_type": "main", "index": 0}]]}}
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Poll activate block",
@@ -271,7 +271,7 @@ async def test_activate_blocks_on_poll_activation_failure(test_db, mock_auth, re
     monkeypatch_trigger = patch.object(ad.flows, "get_flow_trigger_service", return_value=None)
     with monkeypatch_trigger:
         r_act = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+            f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
             json={},
             headers=get_auth_headers(),
         )
@@ -287,7 +287,7 @@ async def test_activate_blocks_on_poll_activation_failure(test_db, mock_auth, re
 @pytest.mark.asyncio
 async def test_post_trigger_test_poll_enqueues_run(test_db, mock_auth, register_poll_node):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Poll test trigger"},
         headers=get_auth_headers(),
     )
@@ -328,7 +328,7 @@ async def test_post_trigger_test_poll_enqueues_run(test_db, mock_auth, register_
     snapshot = {"nodes": nodes, "connections": conns, "settings": {}, "pin_data": None}
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/trigger-test/poll",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/trigger-test/poll",
         json={"revision_snapshot": snapshot, "trigger_node_id": "poll1"},
         headers=get_auth_headers(),
     )
@@ -358,7 +358,7 @@ async def test_registry_persists_poll_trigger_registrations(
     )
     db = ad.common.get_async_db(aclient)
     try:
-        await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+        await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
         regs = await db.flow_trigger_registrations.find({"flow_id": "flow1"}).to_list(10)
         assert len(regs) == 1
         assert regs[0]["node_id"] == "poll1"

@@ -291,7 +291,7 @@ async def worker_kb_reconcile(worker_id: str) -> None:
             
             for kb in kbs:
                 kb_id = str(kb["_id"])
-                organization_id = kb["organization_id"]
+                team_id = kb["team_id"]
                 reconcile_interval = kb.get("reconcile_interval_seconds")
                 last_reconciled = kb.get("last_reconciled_at")
                 
@@ -336,7 +336,7 @@ async def worker_kb_reconcile(worker_id: str) -> None:
                         logger.info(f"Running periodic reconciliation for KB {kb_id} (interval: {reconcile_interval}s)")
                         await ad.kb.reconciliation.reconcile_knowledge_base(
                             analytiq_client,
-                            organization_id,
+                            team_id,
                             kb_id=kb_id,
                             dry_run=False
                         )

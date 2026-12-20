@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Local imports
 from app import startup
-from app.deployment import ensure_org_types
+from app.deployment import ensure_team_types
 from app.session_jwt import SESSION_COOKIE_NAME, ensure_legacy_sessions_cutoff, set_session_cookie
 from app.routes.payments import payments_router, init_payments
 from app.routes.documents import documents_router
@@ -44,8 +44,8 @@ from app.routes.system_settings import system_settings_router
 from app.routes.token import token_router
 from app.routes.account_auth import account_auth_router
 from app.routes.feedback import feedback_router
-from app.routes.orgs import orgs_router
-from app.routes.org_permissions import org_permissions_router
+from app.routes.teams import teams_router
+from app.routes.team_permissions import team_permissions_router
 from app.routes.users import users_router
 from app.routes.emails import emails_router
 from app.routes.redirect import redirect_router
@@ -101,8 +101,8 @@ async def lifespan(app):
 
     analytiq_client = ad.common.get_analytiq_client()
     await startup.setup_admin(analytiq_client)
-    # AWS Marketplace mode: every organization is enterprise (no credits or plans).
-    await ensure_org_types(ad.common.get_async_db(analytiq_client))
+    # AWS Marketplace mode: every team is enterprise (no credits or plans).
+    await ensure_team_types(ad.common.get_async_db(analytiq_client))
     # Re-sync LLM providers/models from source config on every startup so that
     # code changes (new models, renames) propagate to the llm_providers
     # collection. The upsert preserves user-set tokens, enabled models, and
@@ -240,8 +240,8 @@ app.include_router(system_settings_router)
 app.include_router(license_router)
 app.include_router(account_auth_router)
 app.include_router(feedback_router)
-app.include_router(orgs_router)
-app.include_router(org_permissions_router)
+app.include_router(teams_router)
+app.include_router(team_permissions_router)
 app.include_router(users_router)
 app.include_router(emails_router)
 app.include_router(webhooks_router)

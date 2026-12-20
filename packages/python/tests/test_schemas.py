@@ -6,7 +6,7 @@ from datetime import datetime, UTC, timedelta
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -66,7 +66,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=schema_data,
             headers=get_auth_headers()
         )
@@ -82,7 +82,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 2: List schemas to verify it was created
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             headers=get_auth_headers()
         )
         
@@ -97,7 +97,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 3: Get the specific schema to verify its content
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_revid}",
             headers=get_auth_headers()
         )
         
@@ -165,7 +165,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_id}",
             json=update_data,
             headers=get_auth_headers()
         )
@@ -178,7 +178,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 5: Get the schema again to verify the update
         get_updated_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{updated_schema_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{updated_schema_revid}",
             headers=get_auth_headers()
         )
         
@@ -192,7 +192,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 6: Delete the schema
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_id}",
             headers=get_auth_headers()
         )
         
@@ -200,7 +200,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 7: List schemas again to verify it was deleted
         list_after_delete_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             headers=get_auth_headers()
         )
         
@@ -213,7 +213,7 @@ async def test_json_schema_lifecycle(test_db, mock_auth):
         
         # Step 8: Verify that getting the deleted schema returns 404
         get_deleted_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_id}",
             headers=get_auth_headers()
         )
         
@@ -262,7 +262,7 @@ async def test_schema_validation(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=schema_data,
             headers=get_auth_headers()
         )
@@ -281,7 +281,7 @@ async def test_schema_validation(test_db, mock_auth):
         }
         
         valid_validation_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_revid}/validate",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_revid}/validate",
             json=valid_data,
             headers=get_auth_headers()
         )
@@ -301,7 +301,7 @@ async def test_schema_validation(test_db, mock_auth):
         }
         
         invalid_validation_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_revid}/validate",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_revid}/validate",
             json=invalid_data,
             headers=get_auth_headers()
         )
@@ -314,7 +314,7 @@ async def test_schema_validation(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_revid}",
             headers=get_auth_headers()
         )
         
@@ -357,7 +357,7 @@ async def test_schema_version_deletion(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=original_schema_data,
             headers=get_auth_headers()
         )
@@ -400,7 +400,7 @@ async def test_schema_version_deletion(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=updated_schema_data,
             headers=get_auth_headers()
         )
@@ -425,7 +425,7 @@ async def test_schema_version_deletion(test_db, mock_auth):
         
         # Step 4: Delete the schema using the original ID
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             headers=get_auth_headers()
         )
         
@@ -448,7 +448,7 @@ async def test_schema_version_deletion(test_db, mock_auth):
         # Step 7: Verify that trying to get either version returns 404
         for schema_revid in [original_schema_revid, updated_schema_revid]:
             get_response = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_revid}",
+                f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_revid}",
                 headers=get_auth_headers()
             )
             assert get_response.status_code == 404, f"Schema with ID {schema_revid} should not exist"
@@ -488,7 +488,7 @@ async def test_schema_latest_version_listing(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=original_schema_data,
             headers=get_auth_headers()
         )
@@ -523,7 +523,7 @@ async def test_schema_latest_version_listing(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=renamed_schema_data,
             headers=get_auth_headers()
         )
@@ -537,7 +537,7 @@ async def test_schema_latest_version_listing(test_db, mock_auth):
         
         # Step 3: List schemas and verify only the renamed version is returned
         list_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             headers=get_auth_headers()
         )
         
@@ -557,7 +557,7 @@ async def test_schema_latest_version_listing(test_db, mock_auth):
         
         # Step 4: Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             headers=get_auth_headers()
         )
         
@@ -574,7 +574,7 @@ async def test_schema_latest_version_listing_when_id_order_differs(test_db, mock
     await test_db.schemas.insert_one({
         "_id": schema_id,
         "name": "Migrated Schema",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "schema_version": 2,
     })
 
@@ -582,7 +582,7 @@ async def test_schema_latest_version_listing_when_id_order_differs(test_db, mock
     newer_oid = ObjectId.from_datetime(datetime.now(UTC) - timedelta(days=1))
     base_revision = {
         "schema_id": str(schema_id),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
@@ -611,7 +611,7 @@ async def test_schema_latest_version_listing_when_id_order_differs(test_db, mock
     })
 
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         headers=get_auth_headers(),
     )
     assert list_response.status_code == 200
@@ -656,7 +656,7 @@ async def test_schema_name_only_update(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=original_schema_data,
             headers=get_auth_headers()
         )
@@ -674,7 +674,7 @@ async def test_schema_name_only_update(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=name_update_data,
             headers=get_auth_headers()
         )
@@ -725,7 +725,7 @@ async def test_schema_name_only_update(test_db, mock_auth):
         }
         
         content_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=content_update_data,
             headers=get_auth_headers()
         )
@@ -749,7 +749,7 @@ async def test_schema_name_only_update(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             headers=get_auth_headers()
         )
         
@@ -788,7 +788,7 @@ async def test_list_schema_versions(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=original_schema_data,
             headers=get_auth_headers()
         )
@@ -826,7 +826,7 @@ async def test_list_schema_versions(test_db, mock_auth):
         }
         
         update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=updated_schema_data,
             headers=get_auth_headers()
         )
@@ -838,7 +838,7 @@ async def test_list_schema_versions(test_db, mock_auth):
         
         # Step 3: List all versions
         versions_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}/versions",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}/versions",
             headers=get_auth_headers()
         )
         
@@ -863,14 +863,14 @@ async def test_list_schema_versions(test_db, mock_auth):
         # Step 6: Test with non-existent schema_id
         fake_id = str(ObjectId())
         not_found_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{fake_id}/versions",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{fake_id}/versions",
             headers=get_auth_headers()
         )
         assert not_found_response.status_code == 404
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             headers=get_auth_headers()
         )
         
@@ -909,7 +909,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         }
         
         create_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas",
             json=original_schema_data,
             headers=get_auth_headers()
         )
@@ -927,7 +927,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         }
         
         name_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=name_only_update,
             headers=get_auth_headers()
         )
@@ -970,7 +970,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         }
         
         response_format_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=response_format_only_update,
             headers=get_auth_headers()
         )
@@ -1018,7 +1018,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         }
         
         both_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json=both_update,
             headers=get_auth_headers()
         )
@@ -1044,7 +1044,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         
         # Step 6: Test that updating with empty object fails
         empty_update_response = client.put(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             json={},
             headers=get_auth_headers()
         )
@@ -1053,7 +1053,7 @@ async def test_schema_partial_updates(test_db, mock_auth):
         
         # Clean up
         client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/schemas/{original_schema_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/schemas/{original_schema_id}",
             headers=get_auth_headers()
         )
         

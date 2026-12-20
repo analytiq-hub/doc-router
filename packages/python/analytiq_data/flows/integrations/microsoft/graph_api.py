@@ -95,7 +95,7 @@ def format_graph_user_error(exc: MicrosoftGraphApiError) -> str:
 
 
 async def resolve_graph_oauth_token(
-    organization_id: str,
+    team_id: str,
     node: dict[str, Any],
     credential_slot: str,
     *,
@@ -108,7 +108,7 @@ async def resolve_graph_oauth_token(
             f"{product_label} requires a {credential_slot} credential on the node."
         )
     _kind, fields = await ad.flows.fetch_credential_kind_and_fields(
-        organization_id, str(cred_id)
+        team_id, str(cred_id)
     )
     token = str(fields.get("oauthAccessToken") or "").strip()
     if not token:

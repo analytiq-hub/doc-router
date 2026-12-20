@@ -1,17 +1,17 @@
-"""Map document agent tools to org capabilities (phase 4)."""
+"""Map document agent tools to team capabilities (phase 4)."""
 
 from __future__ import annotations
 
 from typing import Any, Iterable
 
-from analytiq_data.org_permissions import (
+from analytiq_data.team_permissions import (
     ALL_CAPABILITIES,
     CAPABILITY_CONFIG_READ,
     CAPABILITY_CONFIG_WRITE,
     CAPABILITY_DOCUMENTS_READ,
     CAPABILITY_DOCUMENTS_WRITE,
     CAPABILITY_RUNS_EXECUTE,
-    load_org_member_context,
+    load_team_member_context,
 )
 
 # Required capability per tool name (must cover every registered agent tool).
@@ -94,11 +94,11 @@ def filter_tools_metadata(
     return read_only, read_write
 
 
-async def load_member_capabilities(analytiq_client, organization_id: str, user_id: str) -> frozenset[str]:
+async def load_member_capabilities(analytiq_client, team_id: str, user_id: str) -> frozenset[str]:
     import analytiq_data as ad
 
     db = ad.common.get_async_db(analytiq_client)
-    ctx = await load_org_member_context(db, organization_id, user_id)
+    ctx = await load_team_member_context(db, team_id, user_id)
     if ctx is None:
         return frozenset()
     return ctx.capabilities
@@ -111,13 +111,13 @@ async def ensure_context_capabilities(context: dict) -> frozenset[str]:
             return caps
         return frozenset(caps)
 
-    org_id = context.get("organization_id")
+    team_id = context.get("team_id")
     user_id = context.get("created_by")
     client = context.get("analytiq_client")
-    if not org_id or not user_id or not client:
+    if not team_id or not user_id or not client:
         return frozenset()
 
-    loaded = await load_member_capabilities(client, org_id, user_id)
+    loaded = await load_member_capabilities(client, team_id, user_id)
     context["capabilities"] = loaded
     return loaded
 

@@ -21,7 +21,7 @@ from analytiq_data.flows.resume import (
     find_resumable_batch_execution,
 )
 
-from tests.conftest_utils import TEST_ORG_ID
+from tests.conftest_utils import TEST_TEAM_ID
 
 
 @pytest.mark.asyncio
@@ -102,7 +102,7 @@ async def test_ocr_resume_skips_completed_items() -> None:
         "data": {"main": [[items[0], items[1]]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
@@ -139,7 +139,7 @@ async def test_ocr_resume_skips_completed_items() -> None:
 @pytest.mark.asyncio
 async def test_find_resumable_batch_execution(test_db) -> None:
     db = ad.common.get_async_db()
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     flow_id = str(ObjectId())
     doc_id = str(ObjectId())
     exec_oid = ObjectId()
@@ -147,7 +147,7 @@ async def test_find_resumable_batch_execution(test_db) -> None:
     await db.flow_executions.insert_one(
         {
             "_id": exec_oid,
-            "organization_id": org_id,
+            "team_id": team_id,
             "flow_id": flow_id,
             "flow_revid": str(ObjectId()),
             "status": "error",
@@ -167,7 +167,7 @@ async def test_find_resumable_batch_execution(test_db) -> None:
 
     found = await find_resumable_batch_execution(
         db,
-        organization_id=org_id,
+        team_id=team_id,
         flow_id=flow_id,
         document_id=doc_id,
     )
@@ -179,13 +179,13 @@ async def test_find_resumable_batch_execution(test_db) -> None:
 async def test_find_resumable_batch_execution_scans_lightweight_then_fetches_full() -> None:
     """Candidate scan should not load full run_data until a match is found."""
 
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     flow_id = str(ObjectId())
     doc_id = str(ObjectId())
     match_oid = ObjectId()
     full_doc = {
         "_id": match_oid,
-        "organization_id": org_id,
+        "team_id": team_id,
         "flow_id": flow_id,
         "flow_revid": str(ObjectId()),
         "status": "error",
@@ -261,7 +261,7 @@ async def test_find_resumable_batch_execution_scans_lightweight_then_fetches_ful
     db = _FakeDb()
     found = await find_resumable_batch_execution(
         db,
-        organization_id=org_id,
+        team_id=team_id,
         flow_id=flow_id,
         document_id=doc_id,
     )

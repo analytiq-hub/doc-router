@@ -12,7 +12,7 @@ from bson import ObjectId
 import analytiq_data as ad
 
 import app.routes.flows as flows_routes
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _std_manual_node() -> dict:
@@ -35,14 +35,14 @@ def _std_manual_node() -> dict:
 @pytest_asyncio.fixture
 async def flow_with_execution(mock_auth, test_db):
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "execution blob test"},
         headers=get_auth_headers(),
     )
     assert r0.status_code == 200, r0.text
     flow_id = r0.json()["flow"]["flow_id"]
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "execution blob test",
@@ -64,7 +64,7 @@ async def flow_with_execution(mock_auth, test_db):
             "_id": exec_oid,
             "flow_id": flow_id,
             "flow_revid": rev_id,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "manual",
             "status": "success",
             "started_at": datetime.now(UTC),
@@ -87,7 +87,7 @@ def test_parse_binary_storage_id_rejects_malformed() -> None:
 async def test_execution_blob_unknown_bucket_rejected(flow_with_execution, mock_auth, test_db):
     flow_id, _rev_id, exec_id = flow_with_execution
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": "unknown_bucket:some/key", "action": "download"},
         headers=get_auth_headers(),
     )
@@ -109,7 +109,7 @@ async def test_execution_blob_flow_blobs_roundtrip(flow_with_execution, mock_aut
     )
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": f"flow_blobs:{key}", "action": "download"},
         headers=get_auth_headers(),
     )
@@ -124,7 +124,7 @@ async def test_execution_blob_flow_blobs_wrong_execution_forbidden(flow_with_exe
     other_exec = str(ObjectId())
     key = f"{other_exec}/n1/0/pdf"
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": f"flow_blobs:{key}", "action": "download"},
         headers=get_auth_headers(),
     )
@@ -149,7 +149,7 @@ async def test_execution_blob_files_roundtrip(flow_with_execution, mock_auth, te
     await db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "document_id": document_id,
             "user_file_name": "invoice.pdf",
             "mongo_file_name": file_key,
@@ -163,7 +163,7 @@ async def test_execution_blob_files_roundtrip(flow_with_execution, mock_auth, te
     )
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": f"files:{file_key}", "action": "download"},
         headers=get_auth_headers(),
     )
@@ -173,9 +173,9 @@ async def test_execution_blob_files_roundtrip(flow_with_execution, mock_auth, te
 
 
 @pytest.mark.asyncio
-async def test_execution_blob_files_wrong_org_not_found(flow_with_execution, mock_auth, test_db):
+async def test_execution_blob_files_wrong_team_not_found(flow_with_execution, mock_auth, test_db):
     flow_id, _rev_id, exec_id = flow_with_execution
-    other_org = str(ObjectId())
+    other_team = str(ObjectId())
     document_id = str(ObjectId())
     file_key = f"{document_id}.pdf"
     aq_client = ad.common.get_analytiq_client()
@@ -185,7 +185,7 @@ async def test_execution_blob_files_wrong_org_not_found(flow_with_execution, moc
     await db.docs.insert_one(
         {
             "_id": ObjectId(document_id),
-            "organization_id": other_org,
+            "team_id": other_team,
             "document_id": document_id,
             "user_file_name": "secret.pdf",
             "mongo_file_name": file_key,
@@ -199,7 +199,7 @@ async def test_execution_blob_files_wrong_org_not_found(flow_with_execution, moc
     )
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": f"files:{file_key}", "action": "download"},
         headers=get_auth_headers(),
     )
@@ -213,7 +213,7 @@ async def test_execution_blob_flow_pins_roundtrip(flow_with_execution, mock_auth
     files = {"file": ("pin.bin", BytesIO(payload), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers={"Authorization": "Bearer test_token"},
@@ -222,7 +222,7 @@ async def test_execution_blob_flow_pins_roundtrip(flow_with_execution, mock_auth
     storage_id = r_up.json()["storage_id"]
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": storage_id, "action": "download"},
         headers=get_auth_headers(),
     )
@@ -236,7 +236,7 @@ async def test_execution_blob_flow_pins_wrong_revision_forbidden(flow_with_execu
     files = {"file": ("pin.bin", BytesIO(b"x"), "application/octet-stream")}
     data = {"node_id": "n1", "slot": "0", "item_index": "0", "property": "data"}
     r_up = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{rev_id}/pins/binary",
         data=data,
         files=files,
         headers={"Authorization": "Bearer test_token"},
@@ -252,7 +252,7 @@ async def test_execution_blob_flow_pins_wrong_revision_forbidden(flow_with_execu
     )
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}/blob",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}/blob",
         params={"storage_id": storage_id, "action": "download"},
         headers=get_auth_headers(),
     )

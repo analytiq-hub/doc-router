@@ -4,20 +4,20 @@ import { describe, expect, it } from 'vitest'
 import { settingsItemActive, settingsNavGroups } from './SettingsNav'
 
 describe('settingsNavGroups', () => {
-  it('includes organization General, Users, OCR, and system Queues when an org and sysadmin are present', () => {
+  it('includes team General, Users, OCR, and system Queues when a team and sysadmin are present', () => {
     const groups = settingsNavGroups({
-      organizationId: 'org-1',
-      organizationName: 'Acme',
+      teamId: 'team-1',
+      teamName: 'Acme',
       isSysadmin: true,
     })
-    const org = groups.find((g) => g.key === 'organization')
+    const team = groups.find((g) => g.key === 'team')
     const system = groups.find((g) => g.key === 'system')
-    expect(org?.items.map((i) => i.to)).toEqual(
+    expect(team?.items.map((i) => i.to)).toEqual(
       expect.arrayContaining([
-        '/settings/organizations/org-1',
-        '/settings/organizations/org-1/users',
-        '/settings/organizations/org-1/ocr',
-        '/settings/organizations/org-1/subscription',
+        '/settings/teams/team-1',
+        '/settings/teams/team-1/users',
+        '/settings/teams/team-1/ocr',
+        '/settings/teams/team-1/subscription',
       ]),
     )
     expect(system?.items.map((i) => i.text)).toEqual(
@@ -25,15 +25,15 @@ describe('settingsNavGroups', () => {
     )
   })
 
-  it('shows only Your organizations when no org is selected', () => {
+  it('shows only Your teams when no team is selected', () => {
     const groups = settingsNavGroups({
-      organizationId: null,
-      organizationName: null,
+      teamId: null,
+      teamName: null,
       isSysadmin: false,
     })
-    const org = groups.find((g) => g.key === 'organization')
-    expect(org?.items).toEqual([
-      expect.objectContaining({ text: 'Your organizations', to: '/settings/organizations' }),
+    const team = groups.find((g) => g.key === 'team')
+    expect(team?.items).toEqual([
+      expect.objectContaining({ text: 'Your teams', to: '/settings/teams' }),
     ])
     expect(groups.some((g) => g.key === 'system')).toBe(false)
   })
@@ -52,15 +52,15 @@ describe('settingsItemActive', () => {
     expect(settingsItemActive('/settings/account/limits', queues)).toBe(false)
   })
 
-  it('does not match General when a longer organization path is open', () => {
+  it('does not match General when a longer team path is open', () => {
     const general = {
       text: 'General',
       icon: undefined as never,
-      to: '/settings/organizations/org-1',
+      to: '/settings/teams/team-1',
       exact: true,
     }
-    expect(settingsItemActive('/settings/organizations/org-1', general)).toBe(true)
-    expect(settingsItemActive('/settings/organizations/org-1/users', general)).toBe(false)
-    expect(settingsItemActive('/settings/organizations/org-1/ocr', general)).toBe(false)
+    expect(settingsItemActive('/settings/teams/team-1', general)).toBe(true)
+    expect(settingsItemActive('/settings/teams/team-1/users', general)).toBe(false)
+    expect(settingsItemActive('/settings/teams/team-1/ocr', general)).toBe(false)
   })
 })

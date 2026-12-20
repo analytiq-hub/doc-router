@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { Schema } from '@docrouter/sdk';
 import { toastActionError } from '@/utils/toastActionError';
 import { ArrowLeftRight } from 'lucide-react';
@@ -7,7 +7,7 @@ import { ArrowLeftRight } from 'lucide-react';
 interface SchemaVersionCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
-  organizationId: string;
+  teamId: string;
   schemaId: string;
   currentSchema: Schema;
   onCompare: (leftSchema: Schema, rightSchema: Schema) => void;
@@ -16,12 +16,12 @@ interface SchemaVersionCompareModalProps {
 const SchemaVersionCompareModal: React.FC<SchemaVersionCompareModalProps> = ({
   isOpen,
   onClose,
-  organizationId,
+  teamId,
   schemaId,
   currentSchema,
   onCompare
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [versions, setVersions] = useState<Schema[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [leftVersion, setLeftVersion] = useState<number>(currentSchema.schema_version);
@@ -35,7 +35,7 @@ const SchemaVersionCompareModal: React.FC<SchemaVersionCompareModalProps> = ({
       
       setIsLoading(true);
       try {
-        const response = await docRouterOrgApi.listSchemaVersions({ schemaId });
+        const response = await docRouterTeamApi.listSchemaVersions({ schemaId });
         const sorted = response.schemas.sort((a, b) => b.schema_version - a.schema_version);
         setVersions(sorted);
         // Set defaults: left = oldest, right = current
@@ -52,7 +52,7 @@ const SchemaVersionCompareModal: React.FC<SchemaVersionCompareModalProps> = ({
     };
 
     loadVersions();
-  }, [isOpen, schemaId, docRouterOrgApi, currentSchema.schema_version]);
+  }, [isOpen, schemaId, docRouterTeamApi, currentSchema.schema_version]);
 
   const handleCompare = () => {
     const leftSchema = versions.find(v => v.schema_version === leftVersion);

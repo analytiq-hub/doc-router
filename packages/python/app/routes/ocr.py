@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 # Local imports
 import analytiq_data as ad
 from app.licensing_deps import require_feature
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
 # Configure logger
@@ -73,20 +73,20 @@ class BulkAnalyzeOCRResponse(BaseModel):
     total_executions: int
     executions: list[BulkAnalyzeOCRExecutionItem]
 
-@ocr_router.post("/v0/orgs/{organization_id}/ocr/run/{document_id}")
+@ocr_router.post("/v0/teams/{team_id}/ocr/run/{document_id}")
 async def run_ocr(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     force: bool = Query(default=True, description="Force re-run even if OCR result exists"),
     ocr_only: bool = Query(default=False, description="Skip LLM and KB indexing after OCR completes"),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Re-run OCR on a document."""
     logger.info(f"run_ocr(): document_id={document_id}, force={force}, ocr_only={ocr_only}")
     analytiq_client = ad.common.get_analytiq_client()
 
     document = await ad.common.get_doc(
-        analytiq_client, document_id, organization_id
+        analytiq_client, document_id, team_id
     )
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -112,18 +112,18 @@ async def run_ocr(
 
 
 @ocr_router.post(
-    "/v0/orgs/{organization_id}/ocr/bulk-analyze",
+    "/v0/teams/{team_id}/ocr/bulk-analyze",
     response_model=BulkAnalyzeOCRResponse,
 )
 async def bulk_analyze_ocr(
-    organization_id: str,
+    team_id: str,
     request: BulkAnalyzeOCRRequest = Body(...),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Analyze which documents need OCR for bulk run."""
     _ = current_user
     logger.info(
-        f"bulk_analyze_ocr(): org={organization_id} tag_id={request.tag_id} mode={request.mode}"
+        f"bulk_analyze_ocr(): team={team_id} tag_id={request.tag_id} mode={request.mode}"
     )
     analytiq_client = ad.common.get_analytiq_client()
     filters = request.document_filters
@@ -136,7 +136,7 @@ async def bulk_analyze_ocr(
 
     result = await ad.ocr.bulk_analyze_ocr_executions(
         analytiq_client,
-        organization_id,
+        team_id,
         request.mode,
         tag_id=request.tag_id,
         tag_ids=filters.tag_ids,
@@ -148,15 +148,15 @@ async def bulk_analyze_ocr(
     return BulkAnalyzeOCRResponse(**result)
 
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/download/json/{document_id}")
+@ocr_router.get("/v0/teams/{team_id}/ocr/download/json/{document_id}")
 async def download_ocr_json(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     format: Literal["plain", "gzip"] = Query(
         "plain",
         description="Response format: 'plain' (default, raw JSON) or 'gzip' (gzip-compressed JSON)",
     ),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """
     Download stored OCR JSON as persisted (decoded UTF-8 JSON from GridFS).
@@ -172,7 +172,7 @@ async def download_ocr_json(
     analytiq_client = ad.common.get_analytiq_client()
 
     document = await ad.common.get_doc(
-        analytiq_client, document_id, organization_id
+        analytiq_client, document_id, team_id
     )
 
     if not document:
@@ -204,19 +204,19 @@ async def download_ocr_json(
     return JSONResponse(content=ocr_json, headers=headers)
 
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/download/text/{document_id}", response_model=str)
+@ocr_router.get("/v0/teams/{team_id}/ocr/download/text/{document_id}", response_model=str)
 async def download_ocr_text(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     page_num: Optional[int] = Query(None, description="Specific page number to retrieve"),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Download OCR text for a document"""
     logger.debug(f"download_ocr_text() start: document_id: {document_id}, page_num: {page_num}")
     
     analytiq_client = ad.common.get_analytiq_client()
     document = await ad.common.get_doc(
-        analytiq_client, document_id, organization_id
+        analytiq_client, document_id, team_id
     )
 
     if not document:
@@ -238,18 +238,18 @@ async def download_ocr_text(
     
     return Response(content=text, media_type="text/plain")
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/download/metadata/{document_id}", response_model=GetOCRMetadataResponse)
+@ocr_router.get("/v0/teams/{team_id}/ocr/download/metadata/{document_id}", response_model=GetOCRMetadataResponse)
 async def get_ocr_metadata(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Get OCR metadata for a document"""
     logger.debug(f"get_ocr_metadata() start: document_id: {document_id}")
     
     analytiq_client = ad.common.get_analytiq_client()
     document = await ad.common.get_doc(
-        analytiq_client, document_id, organization_id
+        analytiq_client, document_id, team_id
     )
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -281,20 +281,20 @@ def _ocr_export_http_errors(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail=msg)
 
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/export/markdown/{document_id}")
+@ocr_router.get("/v0/teams/{team_id}/ocr/export/markdown/{document_id}")
 async def get_ocr_export_markdown(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Return OCR linearized as Markdown (textractor), computed from stored OCR JSON."""
     logger.info(
-        f"get_ocr_export_markdown() document_id={document_id} org={organization_id}"
+        f"get_ocr_export_markdown() document_id={document_id} team={team_id}"
     )
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": organization_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -307,7 +307,7 @@ async def get_ocr_export_markdown(
 
     try:
         body = await ad.ocr.export_ocr_markdown(
-            analytiq_client, document_id, org_id=organization_id
+            analytiq_client, document_id, team_id=team_id
         )
     except (ValueError, RuntimeError) as e:
         raise _ocr_export_http_errors(e) from e
@@ -319,18 +319,18 @@ async def get_ocr_export_markdown(
     )
 
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/export/html/{document_id}")
+@ocr_router.get("/v0/teams/{team_id}/ocr/export/html/{document_id}")
 async def get_ocr_export_html(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Return OCR linearized as HTML (textractor), computed from stored OCR JSON."""
-    logger.debug(f"get_ocr_export_html() document_id={document_id} org={organization_id}")
+    logger.debug(f"get_ocr_export_html() document_id={document_id} team={team_id}")
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": organization_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -343,7 +343,7 @@ async def get_ocr_export_html(
 
     try:
         body = await ad.ocr.export_ocr_html(
-            analytiq_client, document_id, org_id=organization_id
+            analytiq_client, document_id, team_id=team_id
         )
     except (ValueError, RuntimeError) as e:
         raise _ocr_export_http_errors(e) from e
@@ -355,25 +355,25 @@ async def get_ocr_export_html(
     )
 
 
-@ocr_router.get("/v0/orgs/{organization_id}/ocr/export/tables.xlsx/{document_id}")
+@ocr_router.get("/v0/teams/{team_id}/ocr/export/tables.xlsx/{document_id}")
 async def get_ocr_export_tables_xlsx(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     table_index: Optional[int] = Query(
         None,
         description="0-based table index; omit to export all tables (one sheet per table)",
     ),
-    current_user: User = Depends(require_org_documents_read),
+    current_user: User = Depends(require_team_documents_read),
 ):
     """Export detected table(s) to Excel (.xlsx) via textractor, from stored OCR JSON."""
     logger.debug(
-        f"get_ocr_export_tables_xlsx() document_id={document_id} org={organization_id} "
+        f"get_ocr_export_tables_xlsx() document_id={document_id} team={team_id} "
         f"table_index={table_index}"
     )
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     document = await db.docs.find_one(
-        {"_id": ObjectId(document_id), "organization_id": organization_id}
+        {"_id": ObjectId(document_id), "team_id": team_id}
     )
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -388,7 +388,7 @@ async def get_ocr_export_tables_xlsx(
         body = await ad.ocr.export_ocr_tables_excel(
             analytiq_client,
             document_id,
-            org_id=organization_id,
+            team_id=team_id,
             table_index=table_index,
         )
     except (ValueError, RuntimeError) as e:

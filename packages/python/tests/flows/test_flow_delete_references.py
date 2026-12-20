@@ -8,7 +8,7 @@ import pytest
 from bson import ObjectId
 
 from analytiq_data.flows.flow_references import find_flows_referencing_target
-from tests.conftest_utils import TEST_ORG_ID, TEST_USER_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, TEST_USER_ID, client, get_auth_headers
 
 
 def _std_node(id_: str, ntype: str, *, parameters: dict | None = None) -> dict:
@@ -52,8 +52,8 @@ async def _insert_latest_revision(db, *, flow_id: str, flow_version: int, nodes:
 @pytest.mark.asyncio
 async def test_find_flows_referencing_target(test_db) -> None:
     db = test_db
-    target_oid = (await db.flows.insert_one({"organization_id": TEST_ORG_ID, "name": "Target"})).inserted_id
-    parent_oid = (await db.flows.insert_one({"organization_id": TEST_ORG_ID, "name": "Parent"})).inserted_id
+    target_oid = (await db.flows.insert_one({"team_id": TEST_TEAM_ID, "name": "Target"})).inserted_id
+    parent_oid = (await db.flows.insert_one({"team_id": TEST_TEAM_ID, "name": "Parent"})).inserted_id
     target_id = str(target_oid)
     parent_id = str(parent_oid)
 
@@ -70,7 +70,7 @@ async def test_find_flows_referencing_target(test_db) -> None:
         ],
     )
 
-    refs = await find_flows_referencing_target(db, organization_id=TEST_ORG_ID, target_flow_id=target_id)
+    refs = await find_flows_referencing_target(db, team_id=TEST_TEAM_ID, target_flow_id=target_id)
     assert len(refs) == 1
     assert refs[0].flow_id == parent_id
     assert refs[0].flow_name == "Parent"
@@ -81,14 +81,14 @@ async def test_find_flows_referencing_target(test_db) -> None:
 async def test_delete_flow_blocked_when_referenced_by_flow_tool(test_db, mock_auth) -> None:
     db = test_db
     r_target = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Callable target"},
         headers=get_auth_headers(),
     )
     target_id = r_target.json()["flow"]["flow_id"]
 
     r_parent = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Agent parent"},
         headers=get_auth_headers(),
     )
@@ -111,28 +111,28 @@ async def test_delete_flow_blocked_when_referenced_by_flow_tool(test_db, mock_au
     )
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{target_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{target_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 409, r_del.text
     assert "Agent parent" in r_del.json()["detail"]
     assert "Flow Tool" in r_del.json()["detail"]
 
-    assert client.get(f"/v0/orgs/{TEST_ORG_ID}/flows/{target_id}", headers=get_auth_headers()).status_code == 200
+    assert client.get(f"/v0/teams/{TEST_TEAM_ID}/flows/{target_id}", headers=get_auth_headers()).status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_delete_flow_blocked_when_referenced_by_execute_flow(test_db, mock_auth) -> None:
     db = test_db
     r_target = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Subflow target"},
         headers=get_auth_headers(),
     )
     target_id = r_target.json()["flow"]["flow_id"]
 
     r_parent = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Orchestrator"},
         headers=get_auth_headers(),
     )
@@ -147,7 +147,7 @@ async def test_delete_flow_blocked_when_referenced_by_execute_flow(test_db, mock
     )
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{target_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{target_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 409, r_del.text
@@ -159,14 +159,14 @@ async def test_delete_flow_blocked_when_referenced_by_execute_flow(test_db, mock
 async def test_delete_flow_allowed_after_reference_removed(test_db, mock_auth) -> None:
     db = test_db
     r_target = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Removable target"},
         headers=get_auth_headers(),
     )
     target_id = r_target.json()["flow"]["flow_id"]
 
     r_parent = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Temporary parent"},
         headers=get_auth_headers(),
     )
@@ -195,7 +195,7 @@ async def test_delete_flow_allowed_after_reference_removed(test_db, mock_auth) -
     )
 
     r_del = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{target_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{target_id}",
         headers=get_auth_headers(),
     )
     assert r_del.status_code == 200, r_del.text

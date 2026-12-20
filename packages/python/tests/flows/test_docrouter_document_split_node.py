@@ -14,7 +14,7 @@ from analytiq_data.docrouter_flows.nodes.document_split_node import DocRouterDoc
 
 def _ctx(*, analytiq_client: object | None = None) -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",

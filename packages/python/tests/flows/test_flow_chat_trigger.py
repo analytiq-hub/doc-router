@@ -10,7 +10,7 @@ import pytest
 from bson import ObjectId
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 _ECHO_CODE = (
     "def run(items, context):\n"
@@ -75,7 +75,7 @@ def _register_nodes() -> None:
 @pytest.mark.asyncio
 async def test_chat_test_buffered_returns_text(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Chat test flow"},
         headers=get_auth_headers(),
     )
@@ -83,7 +83,7 @@ async def test_chat_test_buffered_returns_text(test_db, mock_auth) -> None:
     flow_id = r_flow.json()["flow"]["flow_id"]
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat/test",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat/test",
         json={
             "chatInput": "Hello from test panel",
             "revision_snapshot": _chat_snapshot(response_mode="last_node"),
@@ -106,7 +106,7 @@ async def test_chat_test_buffered_returns_text(test_db, mock_auth) -> None:
 @pytest.mark.asyncio
 async def test_buffered_chat_timeout_finalizes_execution(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Chat timeout flow"},
         headers=get_auth_headers(),
     )
@@ -118,7 +118,7 @@ async def test_buffered_chat_timeout_finalizes_execution(test_db, mock_auth) -> 
 
     with patch("app.routes.flow_chat.asyncio.wait_for", side_effect=_wait_for_raises_timeout):
         r = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat/test",
+            f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat/test",
             json={
                 "chatInput": "Slow reply",
                 "revision_snapshot": _chat_snapshot(response_mode="last_node"),
@@ -141,14 +141,14 @@ async def test_buffered_chat_timeout_finalizes_execution(test_db, mock_auth) -> 
 @pytest.mark.asyncio
 async def test_chat_test_streaming_returns_ndjson_meta(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Chat stream flow"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat/test",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat/test",
         json={
             "chatInput": "Stream please",
             "revision_snapshot": _chat_snapshot(response_mode="streaming"),
@@ -174,14 +174,14 @@ async def test_chat_test_streaming_returns_ndjson_meta(test_db, mock_auth) -> No
 @pytest.mark.asyncio
 async def test_chat_active_flow_required(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Inactive chat"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat",
         json={"chatInput": "Should fail"},
         headers=get_auth_headers(),
     )
@@ -192,14 +192,14 @@ async def test_chat_active_flow_required(test_db, mock_auth) -> None:
 @pytest.mark.asyncio
 async def test_chat_active_flow_buffered(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Active chat"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
 
     r_rev = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Active chat",
@@ -210,14 +210,14 @@ async def test_chat_active_flow_buffered(test_db, mock_auth) -> None:
     assert r_rev.status_code == 200, r_rev.text
 
     r_act = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
     assert r_act.status_code == 200, r_act.text
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat",
         json={"chatInput": "Live chat message"},
         headers=get_auth_headers(),
     )
@@ -228,14 +228,14 @@ async def test_chat_active_flow_buffered(test_db, mock_auth) -> None:
 @pytest.mark.asyncio
 async def test_chat_test_rejects_missing_chat_trigger(test_db, mock_auth) -> None:
     r_flow = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "No chat trigger"},
         headers=get_auth_headers(),
     )
     flow_id = r_flow.json()["flow"]["flow_id"]
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/chat/test",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/chat/test",
         json={
             "chatInput": "Hi",
             "revision_snapshot": {

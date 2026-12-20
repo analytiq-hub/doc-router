@@ -10,7 +10,7 @@ Generated from `steps.yaml`. Edit the captions there, not here.
 ## 1 · The document store
 
 1. This is a carrier's document store: claim files and policy packets, auto and home, as they come in. DocRouter indexes it and sits beside your system of record. It doesn't replace it.
-   _Screen: open /orgs/{ins}/docs_
+   _Screen: open /teams/{ins}/docs_
 2. Cases group what belongs together. This is one homeowner claim: eight documents from five sources, in one place.
    _Screen: click a[href$="/cases/{home_case}"]_
 
@@ -23,25 +23,25 @@ Generated from `steps.yaml`. Edit the captions there, not here.
 5. Structured fields, from a document nobody had configured five minutes ago.
    _Screen: click Extraction_
 6. The prompt is versioned and tied to a tag and a schema. A change to it is a release, not an edit in a chat log.
-   _Screen: open /orgs/{ins}/prompts_
+   _Screen: open /teams/{ins}/prompts_
 
 ## 3 · Tags trigger the work
 
 7. From now on it's a rule. A new loss notice arrives, from the UI, the API or a connector, tagged First Notice of Loss…
-   _Screen: open /orgs/{ins}/docs?tab=upload → upload FNOL copy → click Continue → click claim → click auto → click Continue → click Upload files_
+   _Screen: open /teams/{ins}/docs?tab=upload → upload FNOL copy → click Continue → click claim → click auto → click Continue → click Upload files_
 8. …and the pipeline runs on its own: OCR, then the same extraction. A different line of business, the same schema.
    _Screen: extraction runs (~30s live)_
 
 ## 4 · Cited answers
 
 9. This is the agent part. It answers from the policy the carrier actually issued, and it quotes the passage it read.
-   _Screen: open /orgs/{ins}/knowledge-bases?tab=edit&kbId={kb} → click Chat → type "What deductible applies to a roof claim at 12 Maple Lane, and which policy form governs it? Quote the passages you used."_
+   _Screen: open /teams/{ins}/knowledge-bases?tab=edit&kbId={kb} → click Chat → type "What deductible applies to a roof claim at 12 Maple Lane, and which policy form governs it? Quote the passages you used."_
 10. A model that remembers a form won't survive an audit. One that quotes the form will.
 
 ## 5 · A mixed packet, end to end
 
 11. Real packets arrive mixed. This flow starts whenever a document is uploaded with the tag Surgery Pre-Op Schedule.
-   _Screen: open /orgs/{test}/flows/{flow} → open node "Document event trigger"_
+   _Screen: open /teams/{test}/flows/{flow} → open node "Document event trigger"_
 12. To show it now, we've pinned a sample packet on the trigger: 13 pages, three patients, one PDF.
 13. Watch it run.
    _Screen: click button_

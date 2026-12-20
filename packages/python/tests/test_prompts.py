@@ -6,7 +6,7 @@ import logging
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -32,7 +32,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -48,7 +48,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 2: List prompts to verify it was created
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         headers=get_auth_headers()
     )
     
@@ -63,7 +63,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 3: Get the specific prompt to verify its content
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
@@ -83,7 +83,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     }
     
     update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_id}",
         json=update_data,
         headers=get_auth_headers()
     )
@@ -95,7 +95,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 5: Get the prompt again to verify the update
     get_updated_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{updated_prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{updated_prompt_revid}",
         headers=get_auth_headers()
     )
     
@@ -109,7 +109,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 6: Delete the prompt
     delete_response = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_id}",
         headers=get_auth_headers()
     )
     
@@ -117,7 +117,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 7: List prompts again to verify it was deleted
     list_after_delete_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         headers=get_auth_headers()
     )
     
@@ -130,7 +130,7 @@ async def test_prompt_lifecycle(test_db, mock_auth, setup_test_models):
     
     # Step 8: Verify that getting the deleted prompt returns 404
     get_deleted_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
@@ -175,7 +175,7 @@ async def test_prompt_with_schema(test_db, mock_auth, setup_test_models):
     }
     
     schema_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         json=schema_data,
         headers=get_auth_headers()
     )
@@ -195,7 +195,7 @@ async def test_prompt_with_schema(test_db, mock_auth, setup_test_models):
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -206,7 +206,7 @@ async def test_prompt_with_schema(test_db, mock_auth, setup_test_models):
     
     # Step 3: Get the prompt to verify it has the schema attached
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
@@ -217,12 +217,12 @@ async def test_prompt_with_schema(test_db, mock_auth, setup_test_models):
     
     # Step 4: Delete the prompt and schema for cleanup
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_result['schema_revid']}",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_result['schema_revid']}",
         headers=get_auth_headers()
     )
 
@@ -257,7 +257,7 @@ async def test_prompt_with_schema_id_only(test_db, mock_auth, setup_test_models)
     }
     
     schema_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas",
         json=schema_data,
         headers=get_auth_headers()
     )
@@ -278,7 +278,7 @@ async def test_prompt_with_schema_id_only(test_db, mock_auth, setup_test_models)
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -293,7 +293,7 @@ async def test_prompt_with_schema_id_only(test_db, mock_auth, setup_test_models)
     
     # Step 4: Get the prompt to double-check
     get_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
@@ -304,12 +304,12 @@ async def test_prompt_with_schema_id_only(test_db, mock_auth, setup_test_models)
     
     # Step 5: Cleanup
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
         headers=get_auth_headers()
     )
     
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/schemas/{schema_result['schema_revid']}",
+        f"/v0/teams/{TEST_TEAM_ID}/schemas/{schema_result['schema_revid']}",
         headers=get_auth_headers()
     )
 
@@ -332,13 +332,13 @@ async def test_prompt_filtering(test_db, mock_auth, setup_test_models):
     }
     
     tag1_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json=tag1_data,
         headers=get_auth_headers()
     )
     
     tag2_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json=tag2_data,
         headers=get_auth_headers()
     )
@@ -372,19 +372,19 @@ async def test_prompt_filtering(test_db, mock_auth, setup_test_models):
     }
     
     prompt1_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt1_data,
         headers=get_auth_headers()
     )
     
     prompt2_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt2_data,
         headers=get_auth_headers()
     )
     
     prompt3_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=prompt3_data,
         headers=get_auth_headers()
     )
@@ -399,7 +399,7 @@ async def test_prompt_filtering(test_db, mock_auth, setup_test_models):
     
     # Step 3: Filter prompts by tag1
     filter_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts?tag_ids={tag1_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts?tag_ids={tag1_id}",
         headers=get_auth_headers()
     )
     
@@ -414,7 +414,7 @@ async def test_prompt_filtering(test_db, mock_auth, setup_test_models):
     
     # Step 4: Filter prompts by tag2
     filter_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts?tag_ids={tag2_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts?tag_ids={tag2_id}",
         headers=get_auth_headers()
     )
     
@@ -428,11 +428,11 @@ async def test_prompt_filtering(test_db, mock_auth, setup_test_models):
     assert prompt1_id not in prompt_ids
     
     # Step 5: Clean up
-    client.delete(f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt1_id}", headers=get_auth_headers())
-    client.delete(f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt2_id}", headers=get_auth_headers())
-    client.delete(f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt3_id}", headers=get_auth_headers())
-    client.delete(f"/v0/orgs/{TEST_ORG_ID}/tags/{tag1_id}", headers=get_auth_headers())
-    client.delete(f"/v0/orgs/{TEST_ORG_ID}/tags/{tag2_id}", headers=get_auth_headers())
+    client.delete(f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt1_id}", headers=get_auth_headers())
+    client.delete(f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt2_id}", headers=get_auth_headers())
+    client.delete(f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt3_id}", headers=get_auth_headers())
+    client.delete(f"/v0/teams/{TEST_TEAM_ID}/tags/{tag1_id}", headers=get_auth_headers())
+    client.delete(f"/v0/teams/{TEST_TEAM_ID}/tags/{tag2_id}", headers=get_auth_headers())
     
     logger.info(f"test_prompt_filtering() end") 
 
@@ -450,7 +450,7 @@ async def test_prompt_version_deletion(test_db, mock_auth, setup_test_models):
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=original_prompt_data,
         headers=get_auth_headers()
     )
@@ -470,7 +470,7 @@ async def test_prompt_version_deletion(test_db, mock_auth, setup_test_models):
     }
     
     update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         json=updated_prompt_data,
         headers=get_auth_headers()
     )
@@ -496,7 +496,7 @@ async def test_prompt_version_deletion(test_db, mock_auth, setup_test_models):
     
     # Step 4: Delete the prompt using the original ID
     delete_response = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         headers=get_auth_headers()
     )
     
@@ -519,7 +519,7 @@ async def test_prompt_version_deletion(test_db, mock_auth, setup_test_models):
     # Step 7: Verify that trying to get either version returns 404
     for prompt_revid in [original_prompt_revid, updated_prompt_revid]:
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_revid}",
             headers=get_auth_headers()
         )
         assert get_response.status_code == 404, f"Prompt with ID {prompt_revid} should not exist"
@@ -540,7 +540,7 @@ async def test_prompt_latest_version_listing(test_db, mock_auth, setup_test_mode
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=original_prompt_data,
         headers=get_auth_headers()
     )
@@ -560,7 +560,7 @@ async def test_prompt_latest_version_listing(test_db, mock_auth, setup_test_mode
     }
     
     update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         json=renamed_prompt_data,
         headers=get_auth_headers()
     )
@@ -573,7 +573,7 @@ async def test_prompt_latest_version_listing(test_db, mock_auth, setup_test_mode
     
     # Step 3: List prompts and verify only the renamed version is returned
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         headers=get_auth_headers()
     )
     
@@ -593,7 +593,7 @@ async def test_prompt_latest_version_listing(test_db, mock_auth, setup_test_mode
     
     # Step 4: Clean up
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         headers=get_auth_headers()
     )
     
@@ -608,7 +608,7 @@ async def test_prompt_latest_version_listing_when_id_order_differs(test_db, mock
     await test_db.prompts.insert_one({
         "_id": prompt_id,
         "name": "Migrated Prompt",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "prompt_version": 2,
     })
 
@@ -616,7 +616,7 @@ async def test_prompt_latest_version_listing_when_id_order_differs(test_db, mock
     newer_oid = ObjectId.from_datetime(datetime.now(UTC) - timedelta(days=1))
     base_revision = {
         "prompt_id": str(prompt_id),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "content": "content",
         "model": "gpt-4o-mini",
         "tag_ids": [],
@@ -637,7 +637,7 @@ async def test_prompt_latest_version_listing_when_id_order_differs(test_db, mock
     })
 
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         headers=get_auth_headers(),
     )
     assert list_response.status_code == 200
@@ -654,13 +654,13 @@ async def test_prompt_latest_version_listing_when_id_order_differs(test_db, mock
 
 
 @pytest.mark.asyncio
-async def test_prompt_latest_version_listing_without_revision_org_id(test_db, mock_auth, setup_test_models):
-    """Latest revision is returned even when only older revisions carry organization_id."""
+async def test_prompt_latest_version_listing_without_revision_team_id(test_db, mock_auth, setup_test_models):
+    """Latest revision is returned even when only older revisions carry team_id."""
     prompt_id = ObjectId()
     await test_db.prompts.insert_one({
         "_id": prompt_id,
         "name": "cv2",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "prompt_version": 2,
     })
 
@@ -679,7 +679,7 @@ async def test_prompt_latest_version_listing_without_revision_org_id(test_db, mo
         "_id": v1_oid,
         "prompt_version": 1,
         "content": "version 1 content",
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
     })
     await test_db.prompt_revisions.insert_one({
         **base_revision,
@@ -689,7 +689,7 @@ async def test_prompt_latest_version_listing_without_revision_org_id(test_db, mo
     })
 
     list_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         headers=get_auth_headers(),
     )
     assert list_response.status_code == 200
@@ -718,7 +718,7 @@ async def test_prompt_name_only_update(test_db, mock_auth, setup_test_models):
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=original_prompt_data,
         headers=get_auth_headers()
     )
@@ -738,7 +738,7 @@ async def test_prompt_name_only_update(test_db, mock_auth, setup_test_models):
     }
     
     update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         json=name_update_data,
         headers=get_auth_headers()
     )
@@ -771,7 +771,7 @@ async def test_prompt_name_only_update(test_db, mock_auth, setup_test_models):
     }
     
     content_update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         json=content_update_data,
         headers=get_auth_headers()
     )
@@ -796,7 +796,7 @@ async def test_prompt_name_only_update(test_db, mock_auth, setup_test_models):
     
     # Clean up
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         headers=get_auth_headers()
     )
 
@@ -816,7 +816,7 @@ async def test_list_prompt_versions(test_db, mock_auth, setup_test_models):
     }
     
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json=original_prompt_data,
         headers=get_auth_headers()
     )
@@ -835,7 +835,7 @@ async def test_list_prompt_versions(test_db, mock_auth, setup_test_models):
     }
     
     update_response = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         json=updated_prompt_data,
         headers=get_auth_headers()
     )
@@ -847,7 +847,7 @@ async def test_list_prompt_versions(test_db, mock_auth, setup_test_models):
     
     # Step 3: List all versions
     versions_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}/versions",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}/versions",
         headers=get_auth_headers()
     )
     
@@ -872,14 +872,14 @@ async def test_list_prompt_versions(test_db, mock_auth, setup_test_models):
     # Step 6: Test with non-existent prompt_id
     fake_id = str(ObjectId())
     not_found_response = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{fake_id}/versions",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{fake_id}/versions",
         headers=get_auth_headers()
     )
     assert not_found_response.status_code == 404
     
     # Clean up
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{original_prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{original_prompt_id}",
         headers=get_auth_headers()
     )
     
@@ -890,7 +890,7 @@ async def test_list_prompt_versions(test_db, mock_auth, setup_test_models):
 async def test_legacy_peer_match_keys_request_ignored(test_db, mock_auth, setup_test_models):
     """Requests may still send removed peer_match_keys; API ignores them."""
     create_resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts",
         json={
             "name": "Peer legacy prompt",
             "content": "Body",
@@ -912,14 +912,14 @@ async def test_legacy_peer_match_keys_request_ignored(test_db, mock_auth, setup_
     )
 
     get_resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{rev_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{rev_id}",
         headers=get_auth_headers(),
     )
     assert get_resp.status_code == 200
     assert "peer_match_keys" not in get_resp.json()
 
     update_resp = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_id}",
         json={
             "name": "Peer legacy prompt",
             "content": "Body",
@@ -934,6 +934,6 @@ async def test_legacy_peer_match_keys_request_ignored(test_db, mock_auth, setup_
     assert "peer_match_keys" not in update_resp.json()
 
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/prompts/{prompt_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/prompts/{prompt_id}",
         headers=get_auth_headers(),
     )

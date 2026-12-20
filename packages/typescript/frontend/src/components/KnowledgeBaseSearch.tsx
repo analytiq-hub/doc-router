@@ -2,13 +2,13 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useMemo, useCallback } from 'react';
-import { DocRouterOrgApi, getApiErrorMsg } from '@/utils/api';
+import { DocRouterTeamApi, getApiErrorMsg } from '@/utils/api';
 import { KBSearchResult } from '@docrouter/sdk';
 import { toast } from 'sonner';
 import { Filter, Loader2, Search, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useOrgAllTags } from '@/api/orgQueries';
+import { useTeamAllTags } from '@/api/teamQueries';
 import { TagCheckboxList } from '@/components/TagCheckboxList';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
 interface KnowledgeBaseSearchProps {
-  organizationId: string;
+  teamId: string;
   kbId: string;
 }
 
@@ -29,8 +29,8 @@ function formatRelevanceScore(value: number): string {
   return value.toExponential(2);
 }
 
-const KnowledgeBaseSearch: React.FC<KnowledgeBaseSearchProps> = ({ organizationId, kbId }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const KnowledgeBaseSearch: React.FC<KnowledgeBaseSearchProps> = ({ teamId, kbId }) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [query, setQuery] = useState('');
   const [topK, setTopK] = useState(5);
   const [isSearching, setIsSearching] = useState(false);
@@ -39,7 +39,7 @@ const KnowledgeBaseSearch: React.FC<KnowledgeBaseSearchProps> = ({ organizationI
   
   // Filter states
   const [showFilters, setShowFilters] = useState(false);
-  const { data: availableTags = [] } = useOrgAllTags(organizationId);
+  const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [uploadDateFrom, setUploadDateFrom] = useState('');
   const [uploadDateTo, setUploadDateTo] = useState('');
@@ -88,7 +88,7 @@ const KnowledgeBaseSearch: React.FC<KnowledgeBaseSearchProps> = ({ organizationI
         searchParams.upload_date_to = date.toISOString();
       }
       
-      const response = await docRouterOrgApi.searchKnowledgeBase({
+      const response = await docRouterTeamApi.searchKnowledgeBase({
         kbId,
         search: searchParams
       });

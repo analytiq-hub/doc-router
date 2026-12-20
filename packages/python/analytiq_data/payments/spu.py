@@ -73,17 +73,17 @@ async def get_spu_cost(llm_model: str) -> int:
     """Conservative pre-check floor: 1 SPU per agent step regardless of model."""
     return 1
 
-async def check_spu_limits(org_id: str, spus: int) -> bool:
-    """Check if organization has hit usage limits and needs to upgrade"""
+async def check_spu_limits(team_id: str, spus: int) -> bool:
+    """Check if team has hit usage limits and needs to upgrade"""
 
     # If a hook is set, use it to check payment limits
     if check_payment_limits:
-        return await check_payment_limits(org_id, spus)
+        return await check_payment_limits(team_id, spus)
 
     # Otherwise, payments are not enabled
     return True
 
-async def record_spu_usage(org_id: str, spus: int, 
+async def record_spu_usage(team_id: str, spus: int, 
                           llm_provider: str = None,
                           llm_model: str = None,
                           prompt_tokens: int = None, 
@@ -93,12 +93,12 @@ async def record_spu_usage(org_id: str, spus: int,
                           operation: str = "document_llm") -> bool:
     """Record SPU usage with LLM metrics"""
 
-    logger.info(f"Recording {spus} spu usage for org_id: {org_id}, operation: {operation}, provider: {llm_provider}, model: {llm_model}")
+    logger.info(f"Recording {spus} spu usage for team_id: {team_id}, operation: {operation}, provider: {llm_provider}, model: {llm_model}")
 
     # If a hook is set, use it to record payment usage
     if record_payment_usage:
         await record_payment_usage(
-            org_id,
+            team_id,
             spus,
             llm_provider,
             llm_model,

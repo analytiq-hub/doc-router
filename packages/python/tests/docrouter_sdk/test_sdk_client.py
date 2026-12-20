@@ -14,7 +14,7 @@ from datetime import datetime, UTC
 
 # Import shared test utilities
 from tests.conftest_utils import (
-    client, TEST_ORG_ID, 
+    client, TEST_TEAM_ID, 
     get_auth_headers
 )
 import analytiq_data as ad
@@ -125,14 +125,14 @@ async def test_documents_api(test_db, mock_auth, mock_docrouter_client, small_pd
         "color": "#00FF00"
     }
 
-    tag_1 = mock_docrouter_client.tags.create(TEST_ORG_ID, tag_data_1)
-    tag_2 = mock_docrouter_client.tags.create(TEST_ORG_ID, tag_data_2)
+    tag_1 = mock_docrouter_client.tags.create(TEST_TEAM_ID, tag_data_1)
+    tag_2 = mock_docrouter_client.tags.create(TEST_TEAM_ID, tag_data_2)
 
     # Test 1: Create a document with metadata and tags
     small_pdf["metadata"] = {"test_client": "sdk", "suite": "integration", "upload_test": "true"}
     small_pdf["tag_ids"] = [tag_1.id, tag_2.id]
 
-    upload_result = mock_docrouter_client.documents.upload(TEST_ORG_ID, [small_pdf])
+    upload_result = mock_docrouter_client.documents.upload(TEST_TEAM_ID, [small_pdf])
     assert "documents" in upload_result
     assert len(upload_result["documents"]) == 1
     assert upload_result["documents"][0]["document_name"] == "small_test.pdf"
@@ -142,7 +142,7 @@ async def test_documents_api(test_db, mock_auth, mock_docrouter_client, small_pd
     document_id = upload_result["documents"][0]["document_id"]
     
     # Test 2: List documents
-    documents = mock_docrouter_client.documents.list(TEST_ORG_ID)
+    documents = mock_docrouter_client.documents.list(TEST_TEAM_ID)
     assert isinstance(documents, ListDocumentsResponse)
     assert documents.total_count >= 1
     
@@ -155,7 +155,7 @@ async def test_documents_api(test_db, mock_auth, mock_docrouter_client, small_pd
     assert created_doc.tag_ids == [tag_1.id, tag_2.id]
     
     # Test 3: Get a document
-    doc = mock_docrouter_client.documents.get(TEST_ORG_ID, document_id)
+    doc = mock_docrouter_client.documents.get(TEST_TEAM_ID, document_id)
     assert doc.id == document_id
     assert doc.document_name == "small_test.pdf"
     assert doc.metadata == {"test_client": "sdk", "suite": "integration", "upload_test": "true"}
@@ -163,7 +163,7 @@ async def test_documents_api(test_db, mock_auth, mock_docrouter_client, small_pd
     
     # Test 4: Update a document with metadata and tags
     update_result = mock_docrouter_client.documents.update(
-        TEST_ORG_ID,
+        TEST_TEAM_ID,
         document_id,
         document_name="small_test_updated.pdf",
         tag_ids=[tag_1.id],  # Remove one tag
@@ -173,25 +173,25 @@ async def test_documents_api(test_db, mock_auth, mock_docrouter_client, small_pd
     assert update_result["message"] == "Document updated successfully"
 
     # Get the document again to verify the update
-    updated_doc = mock_docrouter_client.documents.get(TEST_ORG_ID, document_id)
+    updated_doc = mock_docrouter_client.documents.get(TEST_TEAM_ID, document_id)
     assert updated_doc.document_name == "small_test_updated.pdf"
     assert updated_doc.metadata == {"test_client": "sdk", "suite": "integration", "updated": "true"}
     assert updated_doc.tag_ids == [tag_1.id]
     
     # Test 5: Delete a document
-    delete_result = mock_docrouter_client.documents.delete(TEST_ORG_ID, document_id)
+    delete_result = mock_docrouter_client.documents.delete(TEST_TEAM_ID, document_id)
     assert "message" in delete_result
     assert delete_result["message"] == "Document deleted successfully"
     
     # List documents again to verify it was deleted
-    documents_after_delete = mock_docrouter_client.documents.list(TEST_ORG_ID)
+    documents_after_delete = mock_docrouter_client.documents.list(TEST_TEAM_ID)
     deleted_doc = next((doc for doc in documents_after_delete.documents
                        if doc.id == document_id), None)
     assert deleted_doc is None, "Document should have been deleted"
 
     # Clean up created tags
-    mock_docrouter_client.tags.delete(TEST_ORG_ID, tag_1.id)
-    mock_docrouter_client.tags.delete(TEST_ORG_ID, tag_2.id)
+    mock_docrouter_client.tags.delete(TEST_TEAM_ID, tag_1.id)
+    mock_docrouter_client.tags.delete(TEST_TEAM_ID, tag_2.id)
     
     logger.info(f"test_documents_api() end")
 
@@ -202,7 +202,7 @@ async def test_tags_api(test_db, mock_auth, mock_docrouter_client):
     logger.info(f"test_tags_api() start")
     
     # Test: List tags
-    tags = mock_docrouter_client.tags.list(TEST_ORG_ID)
+    tags = mock_docrouter_client.tags.list(TEST_TEAM_ID)
     assert hasattr(tags, "total_count")
     initial_tag_count = tags.total_count
     
@@ -212,7 +212,7 @@ async def test_tags_api(test_db, mock_auth, mock_docrouter_client):
         "color": "#FF0000"
     }
     create_response = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json=tag_data,
         headers=get_auth_headers()
     )
@@ -220,12 +220,12 @@ async def test_tags_api(test_db, mock_auth, mock_docrouter_client):
     created_tag = create_response.json()
     
     # List tags again to verify it was created
-    tags_after_create = mock_docrouter_client.tags.list(TEST_ORG_ID)
+    tags_after_create = mock_docrouter_client.tags.list(TEST_TEAM_ID)
     assert tags_after_create.total_count == initial_tag_count + 1
     
     # Clean up
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/tags/{created_tag['id']}",
+        f"/v0/teams/{TEST_TEAM_ID}/tags/{created_tag['id']}",
         headers=get_auth_headers()
     )
     
@@ -248,22 +248,22 @@ async def test_llm_api(test_db, mock_auth, mock_docrouter_client):
         prompt_id = "default_prompt"
         
         # Test: Run LLM analysis
-        run_response = mock_docrouter_client.llm.run(TEST_ORG_ID, document_id, prompt_id)
+        run_response = mock_docrouter_client.llm.run(TEST_TEAM_ID, document_id, prompt_id)
         assert run_response["status"] == "success"
         assert "result_id" in run_response
         
         # Test: Get LLM result
         result_id = run_response["result_id"]
-        get_response = mock_docrouter_client.llm.get_result(organization_id=TEST_ORG_ID, document_id=document_id, prompt_revid=result_id)
+        get_response = mock_docrouter_client.llm.get_result(team_id=TEST_TEAM_ID, document_id=document_id, prompt_revid=result_id)
         assert get_response["status"] == "completed"
         assert "output" in get_response
         
         # Test: Update LLM result
-        update_response = mock_docrouter_client.llm.update_result(TEST_ORG_ID, document_id, result_id, {"new_data": "value"})
+        update_response = mock_docrouter_client.llm.update_result(TEST_TEAM_ID, document_id, result_id, {"new_data": "value"})
         assert update_response["message"] == "Result updated successfully"
         
         # Test: Delete LLM result
-        delete_response = mock_docrouter_client.llm.delete_result(TEST_ORG_ID, document_id, result_id)
+        delete_response = mock_docrouter_client.llm.delete_result(TEST_TEAM_ID, document_id, result_id)
         assert delete_response["message"] == "Result deleted successfully"
     
     logger.info(f"test_llm_api() end")
@@ -282,18 +282,18 @@ async def test_ocr_api(test_db, mock_auth, mock_docrouter_client, small_pdf):
         document_id = str(ObjectId())  # This generates a valid ObjectId
         
         # Test: Get OCR text
-        ocr_text = mock_docrouter_client.ocr.get_text(TEST_ORG_ID, document_id)
+        ocr_text = mock_docrouter_client.ocr.get_text(TEST_TEAM_ID, document_id)
         assert isinstance(ocr_text, str)
         assert len(ocr_text) > 0  # Ensure some text is returned
         
         # Test: Get OCR metadata
-        ocr_metadata = mock_docrouter_client.ocr.get_metadata(TEST_ORG_ID, document_id)
+        ocr_metadata = mock_docrouter_client.ocr.get_metadata(TEST_TEAM_ID, document_id)
         assert isinstance(ocr_metadata, dict)
         assert "n_pages" in ocr_metadata
         assert "ocr_date" in ocr_metadata
         
         # Test: Get OCR blocks
-        ocr_blocks = mock_docrouter_client.ocr.get_blocks(TEST_ORG_ID, document_id)
+        ocr_blocks = mock_docrouter_client.ocr.get_blocks(TEST_TEAM_ID, document_id)
         assert isinstance(ocr_blocks, dict)
         assert "blocks" in ocr_blocks
         assert len(ocr_blocks["blocks"]) > 0
@@ -348,7 +348,7 @@ async def test_schemas_api(test_db, mock_auth, mock_docrouter_client):
         }
     }
     
-    create_response = mock_docrouter_client.schemas.create(TEST_ORG_ID, schema_data)
+    create_response = mock_docrouter_client.schemas.create(TEST_TEAM_ID, schema_data)
     assert hasattr(create_response, "schema_revid")
     assert create_response.name == "Test Invoice Schema"
     
@@ -356,7 +356,7 @@ async def test_schemas_api(test_db, mock_auth, mock_docrouter_client):
     schema_revid = create_response.schema_revid
     
     # Step 2: List schemas to verify it was created
-    list_response = mock_docrouter_client.schemas.list(TEST_ORG_ID)
+    list_response = mock_docrouter_client.schemas.list(TEST_TEAM_ID)
     assert list_response.total_count > 0
     
     # Find our schema in the list
@@ -365,7 +365,7 @@ async def test_schemas_api(test_db, mock_auth, mock_docrouter_client):
     assert created_schema.name == "Test Invoice Schema"
     
     # Step 3: Get the specific schema to verify its content
-    get_response = mock_docrouter_client.schemas.get(TEST_ORG_ID, schema_revid)
+    get_response = mock_docrouter_client.schemas.get(TEST_TEAM_ID, schema_revid)
     assert get_response.schema_revid == schema_revid
     assert get_response.name == "Test Invoice Schema"
     
@@ -404,11 +404,11 @@ async def test_schemas_api(test_db, mock_auth, mock_docrouter_client):
         }
     }
     
-    update_response = mock_docrouter_client.schemas.update(TEST_ORG_ID, schema_id, update_data)
+    update_response = mock_docrouter_client.schemas.update(TEST_TEAM_ID, schema_id, update_data)
     assert update_response.name == "Updated Invoice Schema"
     
     # Step 5: Delete the schema
-    delete_response = mock_docrouter_client.schemas.delete(TEST_ORG_ID, schema_id)
+    delete_response = mock_docrouter_client.schemas.delete(TEST_TEAM_ID, schema_id)
     assert delete_response["message"] == "Schema deleted successfully"
     
     logger.info(f"test_schemas_api() end")
@@ -447,7 +447,7 @@ async def test_prompts_api(test_db, mock_auth, mock_docrouter_client, setup_test
     }
     
     logger.info(f"Creating schema: {schema_data['name']}")
-    schema_response = mock_docrouter_client.schemas.create(TEST_ORG_ID, schema_data)
+    schema_response = mock_docrouter_client.schemas.create(TEST_TEAM_ID, schema_data)
     assert hasattr(schema_response, "schema_revid")
     assert schema_response.name == "Test Prompt Schema"
 
@@ -467,7 +467,7 @@ async def test_prompts_api(test_db, mock_auth, mock_docrouter_client, setup_test
     }
     
     logger.info(f"Creating prompt: {prompt_data['name']}")
-    create_response = mock_docrouter_client.prompts.create(TEST_ORG_ID, prompt_data)
+    create_response = mock_docrouter_client.prompts.create(TEST_TEAM_ID, prompt_data)
     assert hasattr(create_response, "prompt_revid")
     assert create_response.name == "Test Prompt"
     
@@ -480,7 +480,7 @@ async def test_prompts_api(test_db, mock_auth, mock_docrouter_client, setup_test
 
     # Step 3: List prompts to verify it was created
     logger.info(f"Listing prompts")
-    list_response = mock_docrouter_client.prompts.list(TEST_ORG_ID)
+    list_response = mock_docrouter_client.prompts.list(TEST_TEAM_ID)
     logger.info(f"List prompts response: {list_response}")
     assert list_response.total_count > 0
     
@@ -491,7 +491,7 @@ async def test_prompts_api(test_db, mock_auth, mock_docrouter_client, setup_test
     
     # Step 4: Get the specific prompt to verify its content
     logger.info(f"Getting prompt: {prompt_revid}")
-    get_response = mock_docrouter_client.prompts.get(TEST_ORG_ID, prompt_revid)
+    get_response = mock_docrouter_client.prompts.get(TEST_TEAM_ID, prompt_revid)
     logger.info(f"Get prompt response: {get_response}")
     assert get_response.prompt_revid == prompt_revid
     assert get_response.name == "Test Prompt"
@@ -504,19 +504,19 @@ async def test_prompts_api(test_db, mock_auth, mock_docrouter_client, setup_test
     }
     
     logger.info(f"Updating prompt: {prompt_id}")
-    update_response = mock_docrouter_client.prompts.update(TEST_ORG_ID, prompt_id, update_data)
+    update_response = mock_docrouter_client.prompts.update(TEST_TEAM_ID, prompt_id, update_data)
     logger.info(f"Update prompt response: {update_response}")
     assert update_response.name == "Updated Test Prompt"
     
     # Step 6: Delete the prompt
     logger.info(f"Deleting prompt: {prompt_id}")
-    delete_response = mock_docrouter_client.prompts.delete(TEST_ORG_ID, prompt_id)
+    delete_response = mock_docrouter_client.prompts.delete(TEST_TEAM_ID, prompt_id)
     logger.info(f"Delete prompt response: {delete_response}")
     assert delete_response["message"] == "Prompt deleted successfully"
     
     # Step 7: Delete the schema
     logger.info(f"Deleting schema: {schema_id}")
-    delete_schema_response = mock_docrouter_client.schemas.delete(TEST_ORG_ID, schema_id)
+    delete_schema_response = mock_docrouter_client.schemas.delete(TEST_TEAM_ID, schema_id)
     logger.info(f"Delete schema response: {delete_schema_response}")
     assert delete_schema_response["message"] == "Schema deleted successfully"
     

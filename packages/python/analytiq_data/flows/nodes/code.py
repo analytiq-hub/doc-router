@@ -7,7 +7,7 @@ The user code runs in the sandbox chosen by ``FLOW_CODE_RUNNER`` (WASI by defaul
 by key:
 
 - ``read_binary(storage_id)`` only returns the input items' own files, fetched here through the
-  organization-scoped ``get_binary_stream`` and passed in (capped per file and per run).
+  team-scoped ``get_binary_stream`` and passed in (capped per file and per run).
 - ``store_binary(...)`` returns a ``pending:N`` id; the files are stored here, for this run, and an
   output item may only reference an input file or a file stored by the code.
 """
@@ -134,7 +134,7 @@ class FlowsCodeNode:
             "node_name": node.get("name"),
             "mode": context.mode,
             "nodes": ad.flows.materialize_node_data(context.run_data),
-            "organization_id": context.organization_id,
+            "team_id": context.team_id,
             "execution_id": context.execution_id,
             "flow_id": context.flow_id,
             "flow_revid": context.flow_revid,
@@ -218,7 +218,7 @@ async def _input_files(
                 continue
             try:
                 data = await ad.flows.get_binary_stream(
-                    ref, context.analytiq_client, organization_id=context.organization_id
+                    ref, context.analytiq_client, team_id=context.team_id
                 )
             except Exception:
                 continue  # listed on the item; read_binary says it is not available

@@ -2,25 +2,25 @@
 
 import { toastActionError } from '@/utils/toastActionError';
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { useRouter } from '@/utils/appRouter';
 import { toast } from 'sonner';
 import InfoTooltip from '@/components/InfoTooltip';
-import { useOrgAllTags } from '@/api/orgQueries';
+import { useTeamAllTags } from '@/api/teamQueries';
 import { TagCheckboxList } from '@/components/TagCheckboxList';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
-  organizationId,
+const CaseCreate: React.FC<{ teamId: string; caseId?: string }> = ({
+  teamId,
   caseId: editCaseId,
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
-  const { data: availableTags = [] } = useOrgAllTags(organizationId);
+  const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [displayName, setDisplayName] = useState('');
   const [caseIdReadonly, setCaseIdReadonly] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
@@ -31,7 +31,7 @@ const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
       if (!editCaseId) return;
       setIsLoading(true);
       try {
-        const c = await docRouterOrgApi.getCase({ caseId: decodeURIComponent(editCaseId) });
+        const c = await docRouterTeamApi.getCase({ caseId: decodeURIComponent(editCaseId) });
         setCaseIdReadonly(c.case_id);
         setDisplayName(c.name);
         setSelectedTagIds(c.tag_ids || []);
@@ -49,7 +49,7 @@ const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
       }
     }
     void load();
-  }, [editCaseId, docRouterOrgApi]);
+  }, [editCaseId, docRouterTeamApi]);
 
   const metadataObject = () => {
     const out: Record<string, string> = {};
@@ -67,7 +67,7 @@ const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
     try {
       const metadata = metadataObject();
       if (editCaseId) {
-        await docRouterOrgApi.updateCase({
+        await docRouterTeamApi.updateCase({
           caseId: decodeURIComponent(editCaseId),
           body: {
             name: displayName.trim() || undefined,
@@ -75,7 +75,7 @@ const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
             metadata,
           },
         });
-        router.push(`/orgs/${organizationId}/cases/${encodeURIComponent(decodeURIComponent(editCaseId))}`);
+        router.push(`/teams/${teamId}/cases/${encodeURIComponent(decodeURIComponent(editCaseId))}`);
       } else {
         const name = displayName.trim();
         if (!name) {
@@ -83,14 +83,14 @@ const CaseCreate: React.FC<{ organizationId: string; caseId?: string }> = ({
           setIsLoading(false);
           return;
         }
-        const created = await docRouterOrgApi.createCase({
+        const created = await docRouterTeamApi.createCase({
           body: {
             name,
             tag_ids: selectedTagIds,
             metadata,
           },
         });
-        router.push(`/orgs/${organizationId}/cases/${encodeURIComponent(created.case_id)}`);
+        router.push(`/teams/${teamId}/cases/${encodeURIComponent(created.case_id)}`);
       }
     } catch (error) {
       toastActionError('Failed to save case', error);

@@ -16,7 +16,7 @@ from bson import ObjectId
 
 # Local imports
 import analytiq_data as ad
-from analytiq_data.common.kb_list import list_knowledge_base_docs_for_org
+from analytiq_data.common.kb_list import list_knowledge_base_docs_for_team
 from analytiq_data.kb.chunking_config import (
     ChunkingPreprocessConfig,
     ChunkingPresetName,
@@ -27,7 +27,7 @@ from analytiq_data.kb_search_indexes import (
     kb_lexical_search_index_definition,
     kb_vector_search_index_definition,
 )
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 from app.routes.agent import CreateThreadBody, CreateThreadResponse, ThreadDetail, ThreadSummary
 from analytiq_data.payments.exceptions import SPUCreditException
@@ -377,7 +377,7 @@ async def create_vector_search_index(
     analytiq_client,
     kb_id: str,
     embedding_dimensions: int,
-    organization_id: str
+    team_id: str
 ) -> None:
     """
     Create MongoDB Search indexes on the KB vector collection: vector search (embeddings)
@@ -387,7 +387,7 @@ async def create_vector_search_index(
         analytiq_client: AnalytiqClient instance
         kb_id: Knowledge base ID
         embedding_dimensions: Number of dimensions in the embedding vectors
-        organization_id: Organization ID for filtering
+        team_id: Team ID for filtering
         
     Raises:
         HTTPException: If index creation fails
@@ -470,13 +470,13 @@ async def create_vector_search_index(
             f"Ensure MongoDB supports Vector Search and Atlas Search (Atlas or 8.2+ with mongot)."
         )
 
-async def validate_tag_ids(tag_ids: List[str], organization_id: str, analytiq_client) -> None:
+async def validate_tag_ids(tag_ids: List[str], team_id: str, analytiq_client) -> None:
     """
-    Validate that all tag IDs exist and belong to the organization.
+    Validate that all tag IDs exist and belong to the team.
     
     Args:
         tag_ids: List of tag IDs to validate
-        organization_id: Organization ID
+        team_id: Team ID
         analytiq_client: AnalytiqClient instance
         
     Raises:
@@ -495,10 +495,10 @@ async def validate_tag_ids(tag_ids: List[str], organization_id: str, analytiq_cl
         except Exception:
             raise HTTPException(status_code=400, detail=f"Invalid tag ID format: {tag_id}")
     
-    # Check all tags exist and belong to org
+    # Check all tags exist and belong to team
     tags = await db.tags.find({
         "_id": {"$in": tag_object_ids},
-        "organization_id": organization_id
+        "team_id": team_id
     }).to_list(None)
     
     found_tag_ids = {str(tag["_id"]) for tag in tags}
@@ -512,7 +512,7 @@ async def validate_tag_ids(tag_ids: List[str], organization_id: str, analytiq_cl
 
 
 async def _finalize_knowledge_base_creation(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     embedding_dimensions: int,
 ) -> None:
@@ -524,7 +524,7 @@ async def _finalize_knowledge_base_creation(
         analytiq_client = ad.common.get_analytiq_client()
         db = ad.common.get_async_db(analytiq_client)
         doc = await db.knowledge_bases.find_one(
-            {"_id": ObjectId(kb_id), "organization_id": organization_id}
+            {"_id": ObjectId(kb_id), "team_id": team_id}
         )
         if not doc:
             logger.info(f"KB finalize skipped: {kb_id} not found")
@@ -539,7 +539,7 @@ async def _finalize_knowledge_base_creation(
             analytiq_client,
             kb_id,
             embedding_dimensions,
-            organization_id,
+            team_id,
         )
         await db.knowledge_bases.update_one(
             {"_id": ObjectId(kb_id)},
@@ -551,7 +551,7 @@ async def _finalize_knowledge_base_creation(
             analytiq_client = ad.common.get_analytiq_client()
             db = ad.common.get_async_db(analytiq_client)
             await db.knowledge_bases.update_one(
-                {"_id": ObjectId(kb_id), "organization_id": organization_id},
+                {"_id": ObjectId(kb_id), "team_id": team_id},
                 {"$set": {"status": "error", "updated_at": datetime.now(UTC)}},
             )
         except Exception:
@@ -567,7 +567,7 @@ async def _finalize_knowledge_base_creation(
         analytiq_client = ad.common.get_analytiq_client()
         await ad.kb.reconciliation.reconcile_knowledge_base(
             analytiq_client=analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             kb_id=kb_id,
             dry_run=False,
         )
@@ -577,21 +577,21 @@ async def _finalize_knowledge_base_creation(
 
 
 # API Endpoints
-@knowledge_bases_router.post("/v0/orgs/{organization_id}/knowledge-bases", response_model=KnowledgeBase)
+@knowledge_bases_router.post("/v0/teams/{team_id}/knowledge-bases", response_model=KnowledgeBase)
 async def create_knowledge_base(
-    organization_id: str,
+    team_id: str,
     background_tasks: BackgroundTasks,
     config: KnowledgeBaseConfig = Body(...),
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Create a new knowledge base (returns immediately with status indexing; poll GET until active or error)."""
-    logger.info(f"Creating KB for org {organization_id}: {config.name}")
+    logger.info(f"Creating KB for team {team_id}: {config.name}")
     
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     
     # Validate tag IDs
-    await validate_tag_ids(config.tag_ids, organization_id, analytiq_client)
+    await validate_tag_ids(config.tag_ids, team_id, analytiq_client)
     
     # Auto-detect embedding dimensions
     embedding_dimensions = await detect_embedding_dimensions(config.embedding_model, analytiq_client)
@@ -599,7 +599,7 @@ async def create_knowledge_base(
     # Create KB document
     now = datetime.now(UTC)
     kb_doc = {
-        "organization_id": organization_id,
+        "team_id": team_id,
         "name": config.name,
         "description": config.description,
         "system_prompt": config.system_prompt,
@@ -628,7 +628,7 @@ async def create_knowledge_base(
 
     background_tasks.add_task(
         _finalize_knowledge_base_creation,
-        organization_id,
+        team_id,
         kb_id,
         embedding_dimensions,
     )
@@ -660,17 +660,17 @@ async def create_knowledge_base(
     kb_dict["last_reconciled_at"] = last_reconciled_at
     return KnowledgeBase(**kb_dict)
 
-@knowledge_bases_router.get("/v0/orgs/{organization_id}/knowledge-bases", response_model=ListKnowledgeBasesResponse)
+@knowledge_bases_router.get("/v0/teams/{team_id}/knowledge-bases", response_model=ListKnowledgeBasesResponse)
 async def list_knowledge_bases(
-    organization_id: str,
+    team_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     name_search: Optional[str] = Query(None),
     sort: Optional[str] = Query(None, description="JSON-encoded MUI DataGrid sortModel (array)."),
     filters: Optional[str] = Query(None, description="JSON-encoded MUI DataGrid filterModel (object)."),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """List knowledge bases for an organization"""
+    """List knowledge bases for a team"""
     sort_model = None
     filter_model = None
     if sort:
@@ -685,15 +685,15 @@ async def list_knowledge_bases(
             raise HTTPException(status_code=400, detail="Invalid filters JSON")
 
     logger.info(
-        f"list_knowledge_bases(): org={organization_id} skip={skip} limit={limit} "
+        f"list_knowledge_bases(): team={team_id} skip={skip} limit={limit} "
         f"name_search={name_search} sort_model={sort_model} filter_model={filter_model}"
     )
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
 
-    kbs, total_count = await list_knowledge_base_docs_for_org(
+    kbs, total_count = await list_knowledge_base_docs_for_team(
         db,
-        organization_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -747,11 +747,11 @@ async def list_knowledge_bases(
         total_count=total_count
     )
 
-@knowledge_bases_router.get("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}", response_model=KnowledgeBase)
+@knowledge_bases_router.get("/v0/teams/{team_id}/knowledge-bases/{kb_id}", response_model=KnowledgeBase)
 async def get_knowledge_base(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Get a knowledge base by ID"""
     analytiq_client = ad.common.get_analytiq_client()
@@ -759,7 +759,7 @@ async def get_knowledge_base(
     
     kb = await db.knowledge_bases.find_one({
         "_id": ObjectId(kb_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not kb:
@@ -804,21 +804,21 @@ async def get_knowledge_base(
         chunking_preprocess=cprep,
     )
 
-@knowledge_bases_router.put("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}", response_model=KnowledgeBase)
+@knowledge_bases_router.put("/v0/teams/{team_id}/knowledge-bases/{kb_id}", response_model=KnowledgeBase)
 async def update_knowledge_base(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     update: KnowledgeBaseUpdate = Body(...),
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Update a knowledge base (only mutable fields)"""
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     
-    # Verify KB exists and belongs to org
+    # Verify KB exists and belongs to team
     kb = await db.knowledge_bases.find_one({
         "_id": ObjectId(kb_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not kb:
@@ -826,7 +826,7 @@ async def update_knowledge_base(
     
     # Validate tag IDs if provided
     if update.tag_ids is not None:
-        await validate_tag_ids(update.tag_ids, organization_id, analytiq_client)
+        await validate_tag_ids(update.tag_ids, team_id, analytiq_client)
     
     # Check if tags are being updated (for reconciliation trigger)
     tags_changed = False
@@ -896,7 +896,7 @@ async def update_knowledge_base(
         try:
             await ad.kb.reconciliation.reconcile_knowledge_base(
                 analytiq_client=analytiq_client,
-                organization_id=organization_id,
+                team_id=team_id,
                 kb_id=kb_id,
                 dry_run=False
             )
@@ -947,22 +947,22 @@ async def update_knowledge_base(
         chunking_preprocess=cprep,
     )
 
-@knowledge_bases_router.delete("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}")
+@knowledge_bases_router.delete("/v0/teams/{team_id}/knowledge-bases/{kb_id}")
 async def delete_knowledge_base(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
-    current_user: User = Depends(require_org_config_write)
+    current_user: User = Depends(require_team_config_write)
 ):
     """Delete a knowledge base and all associated data"""
-    logger.info(f"Deleting KB {kb_id} for org {organization_id}")
+    logger.info(f"Deleting KB {kb_id} for team {team_id}")
     
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     
-    # Verify KB exists and belongs to org
+    # Verify KB exists and belongs to team
     kb = await db.knowledge_bases.find_one({
         "_id": ObjectId(kb_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not kb:
@@ -992,22 +992,22 @@ async def delete_knowledge_base(
     
     return {"message": "Knowledge base deleted successfully"}
 
-@knowledge_bases_router.get("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/documents", response_model=ListKBDocumentsResponse)
+@knowledge_bases_router.get("/v0/teams/{team_id}/knowledge-bases/{kb_id}/documents", response_model=ListKBDocumentsResponse)
 async def list_kb_documents(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """List documents in a knowledge base"""
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     
-    # Verify KB exists and belongs to org
+    # Verify KB exists and belongs to team
     kb = await db.knowledge_bases.find_one({
         "_id": ObjectId(kb_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not kb:
@@ -1023,7 +1023,7 @@ async def list_kb_documents(
     document_ids = [entry["document_id"] for entry in index_entries]
     docs = await db.docs.find({
         "_id": {"$in": [ObjectId(doc_id) for doc_id in document_ids]},
-        "organization_id": organization_id
+        "team_id": team_id
     }).to_list(None)
     
     doc_map = {str(doc["_id"]): doc for doc in docs}
@@ -1044,32 +1044,32 @@ async def list_kb_documents(
         total_count=total_count
     )
 
-@knowledge_bases_router.get("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/documents/{document_id}/chunks", response_model=ListKBChunksResponse)
+@knowledge_bases_router.get("/v0/teams/{team_id}/knowledge-bases/{kb_id}/documents/{document_id}/chunks", response_model=ListKBChunksResponse)
 async def list_kb_document_chunks(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     document_id: str,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """List chunks for a specific document in a knowledge base"""
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
     
-    # Verify KB exists and belongs to org
+    # Verify KB exists and belongs to team
     kb = await db.knowledge_bases.find_one({
         "_id": ObjectId(kb_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     
-    # Verify document exists and belongs to org
+    # Verify document exists and belongs to team
     doc = await db.docs.find_one({
         "_id": ObjectId(document_id),
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     if not doc:
@@ -1091,13 +1091,13 @@ async def list_kb_document_chunks(
     # Get total count
     total_count = await vectors_collection.count_documents({
         "document_id": document_id,
-        "organization_id": organization_id
+        "team_id": team_id
     })
     
     # Get chunks with pagination, sorted by chunk_index
     chunks_cursor = vectors_collection.find({
         "document_id": document_id,
-        "organization_id": organization_id
+        "team_id": team_id
     }).sort("chunk_index", 1).skip(skip).limit(limit)
     
     chunks_list = await chunks_cursor.to_list(length=limit)
@@ -1123,12 +1123,12 @@ async def list_kb_document_chunks(
         total_count=total_count
     )
 
-@knowledge_bases_router.post("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/search", response_model=KBSearchResponse)
+@knowledge_bases_router.post("/v0/teams/{team_id}/knowledge-bases/{kb_id}/search", response_model=KBSearchResponse)
 async def search_knowledge_base(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     search_request: KBSearchRequest = Body(...),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Search a knowledge base using vector search"""
     analytiq_client = ad.common.get_analytiq_client()
@@ -1138,7 +1138,7 @@ async def search_knowledge_base(
             analytiq_client=analytiq_client,
             kb_id=kb_id,
             query=search_request.query,
-            organization_id=organization_id,
+            team_id=team_id,
             top_k=search_request.top_k,
             skip=search_request.skip,
             metadata_filter=search_request.metadata_filter,
@@ -1174,12 +1174,12 @@ async def search_knowledge_base(
         logger.error(f"Error searching KB {kb_id}: {e}")
         raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}")
 
-@knowledge_bases_router.post("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/chat")
+@knowledge_bases_router.post("/v0/teams/{team_id}/knowledge-bases/{kb_id}/chat")
 async def chat_knowledge_base(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     request: KBChatRequest = Body(...),
-    current_user: User = Depends(require_org_runs_execute)
+    current_user: User = Depends(require_team_runs_execute)
 ):
     """Chat with a knowledge base using LLM with tool calling support"""
     analytiq_client = ad.common.get_analytiq_client()
@@ -1188,7 +1188,7 @@ async def chat_knowledge_base(
         return await ad.kb.run_kb_chat(
             analytiq_client=analytiq_client,
             kb_id=kb_id,
-            organization_id=organization_id,
+            team_id=team_id,
             request=request,
             current_user=current_user
         )
@@ -1204,23 +1204,23 @@ async def chat_knowledge_base(
 
 
 @knowledge_bases_router.get(
-    "/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/chat/threads",
+    "/v0/teams/{team_id}/knowledge-bases/{kb_id}/chat/threads",
     response_model=List[ThreadSummary],
 )
 async def list_kb_chat_threads(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     limit: int = Query(50, ge=1, le=100),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """List chat threads for this knowledge base, most recent first."""
     db = ad.common.get_async_db(ad.common.get_analytiq_client())
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     items = await ad.agent.agent_threads.list_threads(
         ad.common.get_analytiq_client(),
-        organization_id,
+        team_id,
         current_user.user_id,
         limit=limit,
         kb_id=kb_id,
@@ -1229,24 +1229,24 @@ async def list_kb_chat_threads(
 
 
 @knowledge_bases_router.post(
-    "/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/chat/threads",
+    "/v0/teams/{team_id}/knowledge-bases/{kb_id}/chat/threads",
     response_model=CreateThreadResponse,
 )
 async def create_kb_chat_thread(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     body: CreateThreadBody | None = Body(None),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """Create a new KB chat thread."""
     db = ad.common.get_async_db(ad.common.get_analytiq_client())
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     title = body.title if body else None
     thread_id = await ad.agent.agent_threads.create_thread(
         ad.common.get_analytiq_client(),
-        organization_id,
+        team_id,
         current_user.user_id,
         title=title,
         kb_id=kb_id,
@@ -1255,24 +1255,24 @@ async def create_kb_chat_thread(
 
 
 @knowledge_bases_router.get(
-    "/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
+    "/v0/teams/{team_id}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
     response_model=ThreadDetail,
 )
 async def get_kb_chat_thread(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     thread_id: str,
-    current_user: User = Depends(require_org_config_read),
+    current_user: User = Depends(require_team_config_read),
 ):
     """Get a KB chat thread with full messages."""
     db = ad.common.get_async_db(ad.common.get_analytiq_client())
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     thread_doc = await ad.agent.agent_threads.get_thread_scoped(
         ad.common.get_analytiq_client(),
         thread_id,
-        organization_id,
+        team_id,
         current_user.user_id,
         kb_id=kb_id,
     )
@@ -1282,23 +1282,23 @@ async def get_kb_chat_thread(
 
 
 @knowledge_bases_router.delete(
-    "/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
+    "/v0/teams/{team_id}/knowledge-bases/{kb_id}/chat/threads/{thread_id}",
 )
 async def delete_kb_chat_thread(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     thread_id: str,
-    current_user: User = Depends(require_org_config_write),
+    current_user: User = Depends(require_team_config_write),
 ):
     """Delete a KB chat thread."""
     db = ad.common.get_async_db(ad.common.get_analytiq_client())
-    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "organization_id": organization_id})
+    kb = await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id})
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     deleted = await ad.agent.agent_threads.delete_thread(
         ad.common.get_analytiq_client(),
         thread_id,
-        organization_id,
+        team_id,
         current_user.user_id,
         kb_id=kb_id,
     )
@@ -1307,12 +1307,12 @@ async def delete_kb_chat_thread(
     return {"ok": True}
 
 
-@knowledge_bases_router.post("/v0/orgs/{organization_id}/knowledge-bases/{kb_id}/reconcile")
+@knowledge_bases_router.post("/v0/teams/{team_id}/knowledge-bases/{kb_id}/reconcile")
 async def reconcile_knowledge_base_endpoint(
-    organization_id: str,
+    team_id: str,
     kb_id: str,
     dry_run: bool = Query(False, description="If true, only report issues without fixing them"),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """Reconcile a knowledge base (fix drift between tags and indexes)"""
     analytiq_client = ad.common.get_analytiq_client()
@@ -1334,7 +1334,7 @@ async def reconcile_knowledge_base_endpoint(
     try:
         results = await ad.kb.reconciliation.reconcile_knowledge_base(
             analytiq_client=analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             kb_id=kb_id,
             dry_run=dry_run
         )
@@ -1352,22 +1352,22 @@ async def reconcile_knowledge_base_endpoint(
             worker_id
         )
 
-@knowledge_bases_router.post("/v0/orgs/{organization_id}/knowledge-bases/reconcile-all")
+@knowledge_bases_router.post("/v0/teams/{team_id}/knowledge-bases/reconcile-all")
 async def reconcile_all_knowledge_bases_endpoint(
-    organization_id: str,
+    team_id: str,
     dry_run: bool = Query(False, description="If true, only report issues without fixing them"),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """Reconcile all knowledge bases for an organization"""
+    """Reconcile all knowledge bases for a team"""
     analytiq_client = ad.common.get_analytiq_client()
     
     try:
         results = await ad.kb.reconciliation.reconcile_all_knowledge_bases(
             analytiq_client=analytiq_client,
-            organization_id=organization_id,
+            team_id=team_id,
             dry_run=dry_run
         )
         return results
     except Exception as e:
-        logger.error(f"Error reconciling all KBs for org {organization_id}: {e}")
+        logger.error(f"Error reconciling all KBs for team {team_id}: {e}")
         raise HTTPException(status_code=500, detail=f"Reconciliation failed: {str(e)}")

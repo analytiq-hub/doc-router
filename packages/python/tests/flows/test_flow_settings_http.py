@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import analytiq_data as ad
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _std_manual_node() -> dict:
@@ -89,7 +89,7 @@ async def test_put_flow_revision_accepts_intl_timezones(test_db, mock_auth) -> N
     sample = list(dict.fromkeys([browser_tz, "UTC", intl_zones[0], intl_zones[-1], "Europe/Berlin"]))
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={
             "name": "Timezone settings",
             "nodes": [_std_manual_node()],
@@ -106,7 +106,7 @@ async def test_put_flow_revision_accepts_intl_timezones(test_db, mock_auth) -> N
     try:
         for i, tz in enumerate(sample):
             r1 = client.put(
-                f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+                f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
                 json={
                     "base_flow_revid": base_revid,
                     "name": "Timezone settings",
@@ -126,7 +126,7 @@ async def test_put_flow_revision_accepts_intl_timezones(test_db, mock_auth) -> N
             assert rev["settings"].get("timezone") == tz
             base_revid = rev["flow_revid"]
     finally:
-        client.delete(f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}", headers=get_auth_headers())
+        client.delete(f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}", headers=get_auth_headers())
 
 
 @pytest.mark.asyncio
@@ -140,7 +140,7 @@ async def test_timezone_frontend_persist_round_trips_via_http(test_db, mock_auth
     ]
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={
             "name": "Timezone round-trip",
             "nodes": [_std_manual_node()],
@@ -163,7 +163,7 @@ async def test_timezone_frontend_persist_round_trips_via_http(test_db, mock_auth
                 stored_revid = base_revid
             else:
                 r1 = client.put(
-                    f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+                    f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
                     json={
                         "base_flow_revid": base_revid,
                         "name": "Timezone round-trip",
@@ -181,10 +181,10 @@ async def test_timezone_frontend_persist_round_trips_via_http(test_db, mock_auth
                 base_revid = stored_revid
 
             r_get = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/revisions/{stored_revid}",
+                f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/revisions/{stored_revid}",
                 headers=get_auth_headers(),
             )
             assert r_get.status_code == 200, r_get.text
             assert r_get.json()["settings"].get("timezone") == persisted_tz
     finally:
-        client.delete(f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}", headers=get_auth_headers())
+        client.delete(f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}", headers=get_auth_headers())

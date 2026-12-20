@@ -15,10 +15,10 @@ import { toast } from 'sonner';
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 
 interface SubscriptionProps {
-  organizationId: string;
+  teamId: string;
 }
 
-const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) => {
+const SubscriptionManager: React.FC<SubscriptionProps> = ({ teamId }) => {
   const searchParams = useSearchParams();
   const [customerPortalUrl, setCustomerPortalUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -50,7 +50,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
     const fetchPortalUrl = async () => {
       try {
         setLoading(true);
-        const response = await docRouterAccountApi.getCustomerPortal(organizationId);
+        const response = await docRouterAccountApi.getCustomerPortal(teamId);
         // Set URL only if it's not empty, otherwise leave as null
         setCustomerPortalUrl(response.payment_portal_url || null);
         // Set Stripe enabled status
@@ -64,7 +64,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
     };
 
     fetchPortalUrl();
-  }, [organizationId, docRouterAccountApi]);
+  }, [teamId, docRouterAccountApi]);
 
   useEffect(() => {
     // Check for success/cancel parameters in URL
@@ -127,14 +127,14 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
 
 
   const handleCancelSubscription = async () => {
-    if (!organizationId) return;
+    if (!teamId) return;
     const confirmed = confirm(
       'Are you sure you want to cancel your subscription? You will continue to have access until the end of your current billing period.'
     );
     if (!confirmed) return;
     setLoading(true);
     try {
-      await docRouterAccountApi.cancelSubscription(organizationId);
+      await docRouterAccountApi.cancelSubscription(teamId);
       setSubscriptionStatus('cancelling');
     } catch (e) {
       console.error('Error cancelling subscription:', e);
@@ -145,12 +145,12 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
 
 
 
-  const orgSettingsHref = `/settings/organizations/${organizationId}`;
+  const teamSettingsHref = `/settings/teams/${teamId}`;
 
   const billingPageHeader = (
     <SettingsPageHeader
       title="Billing"
-      subtitle="Plans, usage, and payment methods for this organization."
+      subtitle="Plans, usage, and payment methods for this team."
       actions={
         <>
           {stripePaymentsPortal && customerPortalUrl ? (
@@ -171,9 +171,9 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
               {currentPlan === 'enterprise' ? 'Previous Plan Billing' : 'Manage Billing'}
             </a>
           ) : null}
-          <Button render={<Link to={orgSettingsHref} />}>
+          <Button render={<Link to={teamSettingsHref} />}>
             <Settings className="size-4" />
-            Org settings
+            Team settings
           </Button>
         </>
       }
@@ -197,22 +197,22 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
       <div className="max-w-4xl mx-auto bg-white p-6 rounded-lg shadow min-h-[calc(100vh-80px)]">
         <SettingsPageHeader
           title="Billing"
-          subtitle="Usage for this organization."
+          subtitle="Usage for this team."
           actions={
-            <Button render={<Link to={orgSettingsHref} />}>
+            <Button render={<Link to={teamSettingsHref} />}>
               <Settings className="size-4" />
-              Org settings
+              Team settings
             </Button>
           }
         />
         <div className="mb-4 rounded-md border border-primary-200 bg-primary-50 p-4" data-testid="marketplace-billing">
           <h4 className="mb-1 text-sm font-medium text-primary-900">Billed through AWS Marketplace</h4>
           <p className="text-sm text-primary-800">
-            This organization is on the Enterprise plan with unlimited usage. DocRouter is billed by AWS
+            This team is on the Enterprise plan with unlimited usage. DocRouter is billed by AWS
             through your AWS Marketplace subscription, per instance hour; there are no credits to buy.
           </p>
         </div>
-        <SubscriptionUsage organizationId={organizationId} />
+        <SubscriptionUsage teamId={teamId} />
       </div>
     );
   }
@@ -266,13 +266,13 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
           {/* Side-by-Side Credits and Purchase/Grant Widgets */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <SubscriptionCredits 
-              organizationId={organizationId}
+              teamId={teamId}
               currentPlan={currentPlan}
               subscriptionStatus={subscriptionStatus}
               refreshKey={creditsRefreshKey}
             />
             <SubscriptionPurchase 
-              organizationId={organizationId}
+              teamId={teamId}
               currentPlan={currentPlan}
               subscriptionStatus={subscriptionStatus}
               refreshKey={creditsRefreshKey}
@@ -321,7 +321,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
               <ul className="text-sm text-green-800 space-y-0.5">
                 <li>• Best for regular document processing</li>
                 <li>• Includes SPUs with better per-unit pricing</li>
-                <li>• Collaboration features in the Team plan</li>
+                <li>• Collaboration features in the Business plan</li>
                 <li>• Predictable monthly costs</li>
               </ul>
             </div>
@@ -329,7 +329,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
 
           {/* Subscription Plans */}
           <SubscriptionPlans 
-            organizationId={organizationId}
+            teamId={teamId}
             onPaymentMethodStatusChange={handlePaymentMethodStatusChange}
             onSubscriptionStatusChange={handleSubscriptionStatusChange}
             onCancellationInfoChange={handleCancellationInfoChange}
@@ -388,7 +388,7 @@ const SubscriptionManager: React.FC<SubscriptionProps> = ({ organizationId }) =>
       {activeTab === 'usage' && (
         <div className="space-y-4">
           <SubscriptionUsage 
-            organizationId={organizationId} 
+            teamId={teamId} 
           />
         </div>
       )}

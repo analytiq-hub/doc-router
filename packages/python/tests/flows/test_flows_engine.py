@@ -567,7 +567,7 @@ async def test_run_flow_full_run_requires_start_trigger_when_multiple() -> None:
     }
     rev = {"nodes": nodes, "connections": connections, "settings": {}, "pin_data": None}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -648,7 +648,7 @@ async def test_run_flow_two_triggers_with_explicit_start_executes_that_branch_on
     }
     rev = {"nodes": nodes, "connections": connections, "settings": {}, "pin_data": None}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -694,7 +694,7 @@ async def test_run_flow_executes_code_node() -> None:
     }
 
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -759,7 +759,7 @@ async def test_run_flow_code_emits_multiple_items_and_branch_maps_string_equals(
         "c1": {"main": [[ad.flows.NodeConnection(dest_node_id="b1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -826,7 +826,7 @@ async def test_run_flow_code_batches_all_upstream_items_in_one_execute() -> None
         "e1": {"main": [[ad.flows.NodeConnection(dest_node_id="c1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -866,7 +866,7 @@ async def test_run_flow_branch_and_merge_flush_when_one_branch_skipped() -> None
     }
 
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -923,7 +923,7 @@ async def test_run_flow_list_shaped_node_parameters() -> None:
         }
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -973,7 +973,7 @@ async def test_run_flow_merge_both_inputs_concat_in_slot_order() -> None:
         },
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1021,7 +1021,7 @@ async def test_merge_waits_for_all_wired_optional_ports() -> None:
         },
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1059,7 +1059,7 @@ async def test_merge_optional_unwired_second_port_runs_after_first() -> None:
         },
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1089,7 +1089,7 @@ async def test_run_flow_records_source_on_downstream_node() -> None:
         "t1": {"main": [[ad.flows.NodeConnection(dest_node_id="p1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1129,7 +1129,7 @@ async def test_run_flow_branch_true_and_false_outputs_by_json_field() -> None:
         }
         pin_data = {"t1": [{"json": {"k": 1}, "binary": {}, "meta": {}, "paired_item": None}]}
         ctx = ad.flows.ExecutionContext(
-            organization_id="org",
+            team_id="team",
             execution_id="exec",
             flow_id="flow",
             flow_revid="rev",
@@ -1179,7 +1179,7 @@ async def test_run_flow_flowitem_binary_propagates_through_passthrough() -> None
         },
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1222,7 +1222,7 @@ async def test_run_flow_pin_data_coerces_raw_dict_items_to_flowitems() -> None:
         ]
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1266,7 +1266,7 @@ async def test_run_flow_event_mode_ignores_pin_data() -> None:
         ]
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1312,7 +1312,7 @@ async def test_run_flow_pin_data_accepts_sdk_main_lane_shape() -> None:
     }
     pin_data = {"p1": {"main": [[{"json": {"hello": "from_pin"}, "binary": {}, "meta": {}, "paired_item": None}]]}}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1362,7 +1362,7 @@ async def test_run_flow_pin_data_coerces_binary_ref_dicts() -> None:
         ]
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1432,7 +1432,7 @@ async def test_persist_run_data_offloads_binaryref_data_and_persists_storage_id(
 
     exec_id = "64f3a1b2c3d4e5f6a7b8c9d0"
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id=exec_id,
         flow_id="flow",
         flow_revid="rev",
@@ -1521,7 +1521,7 @@ async def test_flows_code_context_includes_nodes_materialized_run_data() -> None
     pin_data = {"p1": [{"json": {"a": 41}, "binary": {}, "meta": {}, "paired_item": None}]}
 
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1547,7 +1547,7 @@ async def test_manual_trigger_emits_single_empty_json_item() -> None:
 
     n = ad.flows.FlowsManualTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o1",
+        team_id="o1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -1570,7 +1570,7 @@ async def test_manual_trigger_legacy_stored_payload_is_ignored() -> None:
 
     n = ad.flows.FlowsManualTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o1",
+        team_id="o1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -1652,7 +1652,7 @@ async def test_run_flow_stops_after_current_per_item_step(monkeypatch) -> None:
         "p1": {"main": [[ad.flows.NodeConnection(dest_node_id="b1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -1705,7 +1705,7 @@ async def test_run_flow_stops_between_nodes_after_batch_node(monkeypatch) -> Non
         "c1": {"main": [[ad.flows.NodeConnection(dest_node_id="b1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",

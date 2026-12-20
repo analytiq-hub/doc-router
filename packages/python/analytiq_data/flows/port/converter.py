@@ -150,7 +150,7 @@ def map_credentials(description: dict[str, Any]) -> list[dict[str, Any]]:
                 "slot": nm,
                 "label": str(c.get("displayName") or nm),
                 "required": c.get("required") is not False,
-                "docrouter_binding": f"organization_credential_kind:{nm}",
+                "docrouter_binding": f"team_credential_kind:{nm}",
             }
         )
     return out

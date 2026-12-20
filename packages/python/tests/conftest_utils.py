@@ -31,7 +31,7 @@ TEST_USER = User(
 )
 
 # Use a valid ObjectId format (24-character hex string)
-TEST_ORG_ID = "6579a94b1f1d8f5a8e9c0123"
+TEST_TEAM_ID = "6579a94b1f1d8f5a8e9c0123"
 
 def setup_env():
     """Set up the environment variables for the tests"""
@@ -63,7 +63,7 @@ def get_auth_headers():
         "Content-Type": "application/json"
     }
 
-def create_tagged_prompt(org_id: str, headers: dict | None = None, *, name: str = "Test Extraction Prompt") -> tuple[str, str]:
+def create_tagged_prompt(team_id: str, headers: dict | None = None, *, name: str = "Test Extraction Prompt") -> tuple[str, str]:
     """Create a tag and a prompt bound to it (no schema) through the API.
 
     Documents uploaded with the returned tag ID get this prompt (and OCR, which it needs) on
@@ -73,14 +73,14 @@ def create_tagged_prompt(org_id: str, headers: dict | None = None, *, name: str 
 
     headers = headers or get_auth_headers()
     tag = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json={"name": f"test-tag-{uuid.uuid4().hex[:8]}", "color": "#3366FF"},
         headers=headers,
     )
     assert tag.status_code == 200, tag.text
     tag_id = tag.json()["id"]
     prompt = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json={"name": f"{name} {uuid.uuid4().hex[:8]}", "content": "Extract the key fields of this document as JSON.",
               "model": "gpt-4o-mini", "tag_ids": [tag_id]},
         headers=headers,

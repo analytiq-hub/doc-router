@@ -8,7 +8,7 @@ import { reconcileSummary } from '@/utils/kbReconcile'
 import { PropertiesDialog, type Property } from '@/components/PropertiesDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { toastActionError } from '@/utils/toastActionError'
 import { formatLocalDate } from '@/utils/date'
 import { toast } from 'sonner'
@@ -17,7 +17,7 @@ interface KnowledgeBaseInfoModalProps {
   isOpen: boolean
   onClose: () => void
   kb: KnowledgeBase
-  organizationId: string
+  teamId: string
   onReconcile?: () => void
 }
 
@@ -49,11 +49,11 @@ const KnowledgeBaseInfoModal: React.FC<KnowledgeBaseInfoModalProps> = ({
   isOpen,
   onClose,
   kb,
-  organizationId,
+  teamId,
   onReconcile,
 }) => {
   const [isReconciling, setIsReconciling] = useState(false)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
 
   const properties = useMemo<Property[]>(() => {
     const preprocess = kb.chunking_preprocess
@@ -170,7 +170,7 @@ const KnowledgeBaseInfoModal: React.FC<KnowledgeBaseInfoModalProps> = ({
   const handleReconcile = async () => {
     setIsReconciling(true)
     try {
-      const result = await docRouterOrgApi.reconcileKnowledgeBase({
+      const result = await docRouterTeamApi.reconcileKnowledgeBase({
         kbId: kb.kb_id,
         dry_run: false,
       })

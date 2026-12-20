@@ -1,7 +1,7 @@
 import axios, { isAxiosError } from 'axios';
 import { AppSession } from '@/types/AppSession';
-import { DocRouterOrg, DocRouterAccount } from '@docrouter/sdk';
-import type { ListOrganizationsResponse } from '@docrouter/sdk';
+import { DocRouterTeam, DocRouterAccount } from '@docrouter/sdk';
+import type { ListTeamsResponse } from '@docrouter/sdk';
 
 // Session cache to avoid repeated calls
 let sessionCache: { session: AppSession | null; timestamp: number } | null = null;
@@ -189,12 +189,12 @@ api.interceptors.response.use(
   }
 );
 
-export class DocRouterOrgApi extends DocRouterOrg {
- constructor(organizationId: string) {
+export class DocRouterTeamApi extends DocRouterTeam {
+ constructor(teamId: string) {
     super({
       baseURL: fastApiBrowserBaseUrl,
-      orgToken: '', // Empty token so tokenProvider will be used
-      organizationId: organizationId,
+      teamToken: '', // Empty token so tokenProvider will be used
+      teamId: teamId,
     });
 
     // Cookie auth: an empty token means no Authorization header; the session cookie is sent.
@@ -208,22 +208,22 @@ export class DocRouterOrgApi extends DocRouterOrg {
   }): Promise<{ message: string; status: number }> {
     const { caseId, cascade = false } = params;
     const response = await apiClient.delete<{ message: string }>(
-      `/v0/orgs/${this.organizationId}/cases/${encodeURIComponent(caseId)}`,
+      `/v0/teams/${this.teamId}/cases/${encodeURIComponent(caseId)}`,
       { params: { cascade } },
     );
     return { message: response.data?.message ?? '', status: response.status };
   }
 }
 
-// In-flight promise cache for listOrganizations to avoid duplicate concurrent requests
-const listOrgsInFlight = new Map<string, Promise<ListOrganizationsResponse>>();
+// In-flight promise cache for listTeams to avoid duplicate concurrent requests
+const listTeamsInFlight = new Map<string, Promise<ListTeamsResponse>>();
 // Short-lived TTL cache so sequential calls (e.g. right after first resolves) reuse the response
-const LIST_ORGS_TTL_MS = 5000;
-const listOrgsTtlCache = new Map<string, { response: ListOrganizationsResponse; ts: number }>();
+const LIST_TEAMS_TTL_MS = 5000;
+const listTeamsTtlCache = new Map<string, { response: ListTeamsResponse; ts: number }>();
 
-function listOrgsCacheKey(params?: {
+function listTeamsCacheKey(params?: {
   userId?: string;
-  organizationId?: string;
+  teamId?: string;
   nameSearch?: string;
   memberSearch?: string;
   skip?: number;
@@ -233,7 +233,7 @@ function listOrgsCacheKey(params?: {
   const p = params;
   return [
     p.userId ?? '',
-    p.organizationId ?? '',
+    p.teamId ?? '',
     p.nameSearch ?? '',
     p.memberSearch ?? '',
     p.skip ?? 0,
@@ -252,26 +252,26 @@ export class DocRouterAccountApi extends DocRouterAccount {
   }
 
   /**
-   * Override to deduplicate listOrganizations: in-flight requests share one promise,
+   * Override to deduplicate listTeams: in-flight requests share one promise,
    * and a short TTL cache avoids a second network call when a duplicate runs right after the first resolves.
    */
-  override async listOrganizations(params?: Parameters<DocRouterAccount['listOrganizations']>[0]): Promise<ListOrganizationsResponse> {
-    const key = listOrgsCacheKey(params);
+  override async listTeams(params?: Parameters<DocRouterAccount['listTeams']>[0]): Promise<ListTeamsResponse> {
+    const key = listTeamsCacheKey(params);
 
     const now = Date.now();
-    const ttlEntry = listOrgsTtlCache.get(key);
-    if (ttlEntry && now - ttlEntry.ts < LIST_ORGS_TTL_MS) return ttlEntry.response;
+    const ttlEntry = listTeamsTtlCache.get(key);
+    if (ttlEntry && now - ttlEntry.ts < LIST_TEAMS_TTL_MS) return ttlEntry.response;
 
-    const inFlight = listOrgsInFlight.get(key);
+    const inFlight = listTeamsInFlight.get(key);
     if (inFlight) return inFlight;
 
-    const promise = super.listOrganizations(params).then((response) => {
-      listOrgsTtlCache.set(key, { response, ts: Date.now() });
+    const promise = super.listTeams(params).then((response) => {
+      listTeamsTtlCache.set(key, { response, ts: Date.now() });
       return response;
     }).finally(() => {
-      listOrgsInFlight.delete(key);
+      listTeamsInFlight.delete(key);
     });
-    listOrgsInFlight.set(key, promise);
+    listTeamsInFlight.set(key, promise);
     return promise;
   }
 }

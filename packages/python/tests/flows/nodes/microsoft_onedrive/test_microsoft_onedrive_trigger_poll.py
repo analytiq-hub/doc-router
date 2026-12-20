@@ -29,7 +29,7 @@ def _poll_ctx(
     static: dict | None = None,
 ) -> ad.flows.PollContext:
     return ad.flows.PollContext(
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow1",
         flow_revid="rev1",
         node_id="od1",
@@ -66,7 +66,7 @@ async def test_poll_schedule_returns_items() -> None:
     ]
     with (
         patch(
-            f"{_POLL}.resolve_oauth_access_token_for_org",
+            f"{_POLL}.resolve_oauth_access_token_for_team",
             new_callable=AsyncMock,
             return_value="tok",
         ),
@@ -89,7 +89,7 @@ async def test_poll_manual_no_matches_raises() -> None:
     node = _node({"event": "fileCreated"})
     with (
         patch(
-            f"{_POLL}.resolve_oauth_access_token_for_org",
+            f"{_POLL}.resolve_oauth_access_token_for_team",
             new_callable=AsyncMock,
             return_value="tok",
         ),
@@ -115,7 +115,7 @@ async def test_poll_testing_probes_delta_then_optional_file() -> None:
     )
     with (
         patch(
-            f"{_POLL}.resolve_oauth_access_token_for_org",
+            f"{_POLL}.resolve_oauth_access_token_for_team",
             new_callable=AsyncMock,
             return_value="tok",
         ),
@@ -141,7 +141,7 @@ async def test_poll_testing_spo_error_is_actionable() -> None:
     node = _node({"event": "fileCreated"})
     with (
         patch(
-            f"{_POLL}.resolve_oauth_access_token_for_org",
+            f"{_POLL}.resolve_oauth_access_token_for_team",
             new_callable=AsyncMock,
             return_value="tok",
         ),

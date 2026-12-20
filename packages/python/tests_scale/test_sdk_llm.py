@@ -7,7 +7,7 @@ import asyncio
 from datetime import datetime, UTC
 from bson import ObjectId
 from typing import Any
-from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_TEAM_ID, get_auth_headers
 from tests.conftest_llm import WorkerAppliance, MockLLMResponse
 from tests.docrouter_sdk.test_sdk_client import mock_docrouter_client
 import analytiq_data as ad
@@ -28,7 +28,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
     }
 
     # Upload the document with the tag of a prompt (no schema)
-    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_TEAM_ID)
     upload_data = [{
         "name": test_pdf["name"],
         "content": test_pdf["content"],
@@ -39,7 +39,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
     # Start the worker appliance with mocked functions
     with WorkerAppliance(n_docrouter_workers=1) as worker_appliance:
         # Upload the document using SDK
-        upload_result = mock_docrouter_client.documents.upload(TEST_ORG_ID, upload_data)
+        upload_result = mock_docrouter_client.documents.upload(TEST_TEAM_ID, upload_data)
         assert "documents" in upload_result, f"Failed to upload document: {upload_result}"
         document_id = upload_result["documents"][0]["document_id"]
 
@@ -50,7 +50,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
 
         while retry_count < max_retries:
             # Check document status using SDK
-            doc_data = mock_docrouter_client.documents.get(TEST_ORG_ID, document_id)
+            doc_data = mock_docrouter_client.documents.get(TEST_TEAM_ID, document_id)
 
             logger.info(f"Document state: {doc_data.state}")
 
@@ -65,14 +65,14 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
         assert ocr_completed, f"OCR processing did not complete within expected time. Final state: {doc_data.state}"
 
         # Test OCR metadata endpoint using SDK
-        metadata_data = mock_docrouter_client.ocr.get_metadata(TEST_ORG_ID, document_id)
+        metadata_data = mock_docrouter_client.ocr.get_metadata(TEST_TEAM_ID, document_id)
 
         assert "n_pages" in metadata_data, "OCR metadata should contain n_pages"
         assert "ocr_date" in metadata_data, "OCR metadata should contain ocr_date"
         assert metadata_data["n_pages"] > 0, "Document should have at least 1 page"
 
         # Test OCR text endpoint using SDK
-        ocr_text = mock_docrouter_client.ocr.get_text(TEST_ORG_ID, document_id)
+        ocr_text = mock_docrouter_client.ocr.get_text(TEST_TEAM_ID, document_id)
         
         # Handle both string and bytes responses
         if isinstance(ocr_text, bytes):
@@ -84,13 +84,13 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
         assert "Vendor: Acme Corp" in ocr_text, "OCR text should contain mocked vendor"
 
         # Test OCR text endpoint with specific page using SDK
-        page_text = mock_docrouter_client.ocr.get_text(TEST_ORG_ID, document_id, page_num=1)
+        page_text = mock_docrouter_client.ocr.get_text(TEST_TEAM_ID, document_id, page_num=1)
         if isinstance(page_text, bytes):
             page_text = page_text.decode('utf-8')
         assert "INVOICE #12345" in page_text, "Page 1 OCR text should contain mocked invoice data"
 
         # Test OCR blocks/JSON endpoint using SDK
-        blocks_data = mock_docrouter_client.ocr.get_blocks(TEST_ORG_ID, document_id)["Blocks"]
+        blocks_data = mock_docrouter_client.ocr.get_blocks(TEST_TEAM_ID, document_id)["Blocks"]
 
         # Verify we got the mocked Textract blocks
         assert isinstance(blocks_data, list), "OCR blocks should be a list"
@@ -104,7 +104,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
         assert invoice_block["Confidence"] >= 98, "Invoice block should have high confidence"
 
         # Verify the document status shows OCR processing completed
-        final_doc_data = mock_docrouter_client.documents.get(TEST_ORG_ID, document_id)
+        final_doc_data = mock_docrouter_client.documents.get(TEST_TEAM_ID, document_id)
 
         logger.info(f"Final document data: {final_doc_data}")
 
@@ -118,7 +118,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
         llm_completed = False
 
         while retry_count < max_retries:
-            doc_data = mock_docrouter_client.documents.get(TEST_ORG_ID, document_id)
+            doc_data = mock_docrouter_client.documents.get(TEST_TEAM_ID, document_id)
 
             logger.info(f"Document state: {doc_data.state}")
 
@@ -134,7 +134,7 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
 
         # Check that the tagged prompt has run and retrieve the result using SDK
         try:
-            llm_result_data = mock_docrouter_client.llm.get_result(organization_id=TEST_ORG_ID, document_id=document_id, prompt_revid=prompt_revid)
+            llm_result_data = mock_docrouter_client.llm.get_result(team_id=TEST_TEAM_ID, document_id=document_id, prompt_revid=prompt_revid)
 
             if llm_result_data:
                 logger.info("LLM prompt has completed")
@@ -159,20 +159,20 @@ async def test_textract_and_llm_pipeline_sdk(test_db, mock_auth, setup_test_mode
 
 
 @pytest.mark.asyncio
-async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_test_models, test_db):
+async def test_full_document_llm_processing_pipeline_sdk(team_and_users, setup_test_models, test_db):
     """Test the complete document processing pipeline with schema, tag, prompt, upload, and LLM processing using SDK"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create a custom mock client that uses the proper authentication headers
     from docrouter_sdk import DocRouterClient
     from unittest.mock import patch
     
     def mock_request_with_auth(self, method: str, path: str, **kwargs) -> Any:
-        """Custom mock request that uses proper auth headers for org_and_users"""
+        """Custom mock request that uses proper auth headers for team_and_users"""
         url = f"{path}"
         
-        # Use the admin token from org_and_users fixture
+        # Use the admin token from team_and_users fixture
         headers = kwargs.pop("headers", {})
         headers.update(get_token_headers(admin["token"]))
         
@@ -270,7 +270,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
             }
         }
 
-        schema_result = mock_docrouter_client.schemas.create(org_id, schema_data)
+        schema_result = mock_docrouter_client.schemas.create(team_id, schema_data)
         assert hasattr(schema_result, "schema_revid"), f"Failed to create schema: {schema_result}"
         schema_revid = schema_result.schema_revid
 
@@ -281,7 +281,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
             "description": "Invoice documents"
         }
 
-        tag_result = mock_docrouter_client.tags.create(org_id, tag_data)
+        tag_result = mock_docrouter_client.tags.create(team_id, tag_data)
         assert hasattr(tag_result, "id"), f"Failed to create tag: {tag_result}"
         tag_id = tag_result.id
 
@@ -294,7 +294,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
             "schema_revid": schema_revid
         }
 
-        prompt_result = mock_docrouter_client.prompts.create(org_id, prompt_data)
+        prompt_result = mock_docrouter_client.prompts.create(team_id, prompt_data)
         assert hasattr(prompt_result, "prompt_revid"), f"Failed to create prompt: {prompt_result}"
         prompt_revid = prompt_result.prompt_revid
 
@@ -314,7 +314,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         }]
 
         # Upload the document
-        upload_result = mock_docrouter_client.documents.upload(org_id, upload_data)
+        upload_result = mock_docrouter_client.documents.upload(team_id, upload_data)
         assert "documents" in upload_result, f"Failed to upload document: {upload_result}"
         document_id = upload_result["documents"][0]["document_id"]
 
@@ -324,7 +324,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         ocr_completed = False
 
         while retry_count < max_retries:
-            doc_data = mock_docrouter_client.documents.get(org_id, document_id)
+            doc_data = mock_docrouter_client.documents.get(team_id, document_id)
 
             logger.info(f"Document state: {doc_data.state}")
 
@@ -344,7 +344,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
 
         while retry_count < max_retries:
             try:
-                llm_result = mock_docrouter_client.llm.get_result(organization_id=org_id, document_id=document_id, prompt_revid=prompt_revid)
+                llm_result = mock_docrouter_client.llm.get_result(team_id=team_id, document_id=document_id, prompt_revid=prompt_revid)
 
                 if llm_result:
                     logger.info(f"LLM result found: {llm_result}")
@@ -376,7 +376,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         assert extracted_data["vendor"]["name"] == "Acme Corp"
 
         # Verify document status and metadata
-        final_doc_data = mock_docrouter_client.documents.get(org_id, document_id)
+        final_doc_data = mock_docrouter_client.documents.get(team_id, document_id)
 
         logger.info(f"Final document data: {final_doc_data}")
 
@@ -405,7 +405,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         }
         
         update_result = mock_docrouter_client.llm.update_result(
-            org_id, 
+            team_id, 
             document_id, 
             updated_llm_result=updated_data,
             prompt_revid=prompt_revid,
@@ -426,7 +426,7 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         # Step 3: Download all LLM results and verify them using SDK
         # Note: download_results method may not be available in SDK, using direct API call for now
         download_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/results/{document_id}/download",
+            f"/v0/teams/{team_id}/llm/results/{document_id}/download",
             headers=get_token_headers(admin["token"])
         )
         assert download_resp.status_code == 200, f"Failed to download LLM results: {download_resp.text}"
@@ -453,12 +453,12 @@ async def test_full_document_llm_processing_pipeline_sdk(org_and_users, setup_te
         assert found_updated_result, "Updated result should be found in downloaded data"
         
         # Step 4: Delete the LLM result using SDK
-        delete_result = mock_docrouter_client.llm.delete_result(org_id, document_id, prompt_revid=prompt_revid)
+        delete_result = mock_docrouter_client.llm.delete_result(team_id, document_id, prompt_revid=prompt_revid)
         assert delete_result.get("status") == "success", f"Delete should return success status: {delete_result}"
         
         # Verify the LLM result was actually deleted
         try:
-            verify_delete_result = mock_docrouter_client.llm.get_result(organization_id=org_id, document_id=document_id, prompt_revid=prompt_revid)
+            verify_delete_result = mock_docrouter_client.llm.get_result(team_id=team_id, document_id=document_id, prompt_revid=prompt_revid)
             assert verify_delete_result is None, "LLM result should no longer exist after deletion"
         except Exception:
             # Expected behavior - result should not exist

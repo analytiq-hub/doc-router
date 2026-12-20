@@ -21,7 +21,7 @@ from bson import ObjectId
 import analytiq_data as ad
 import analytiq_data.queue.queue as queue_mod
 from analytiq_data.msg_handlers import process_flow_run_msg
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 
 def _std_node(
@@ -74,7 +74,7 @@ _CODE_SNIPPET = (
     "    for it in items:\n"
     "        d = dict(it.get('json') or {})\n"
     "        d['e2e'] = context.get('trigger', {}).get('type')\n"
-    "        d['org_id_echo'] = context.get('organization_id')\n"
+    "        d['team_id_echo'] = context.get('team_id')\n"
     "        d['execution_id_echo'] = context.get('execution_id')\n"
     "        d['flow_id_echo'] = context.get('flow_id')\n"
     "        d['flow_revid_echo'] = context.get('flow_revid')\n"
@@ -144,7 +144,7 @@ async def test_put_flow_unchanged_graph_and_name_does_not_create_revision(test_d
     """Same graph + same name + latest base_revid → revision None; no extra row in flow_revisions."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Idempotent save"},
         headers=get_auth_headers(),
     )
@@ -154,7 +154,7 @@ async def test_put_flow_unchanged_graph_and_name_does_not_create_revision(test_d
     nodes = [_std_node("t1", "Start", "flows.trigger.manual", 0)]
     conns: dict = {}
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Idempotent save",
@@ -173,7 +173,7 @@ async def test_put_flow_unchanged_graph_and_name_does_not_create_revision(test_d
     count_before = await db.flow_revisions.count_documents({"flow_id": flow_id})
 
     r2 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_id,
             "name": "Idempotent save",
@@ -195,7 +195,7 @@ async def test_put_flow_position_only_change_does_not_create_revision(test_db, m
     """Moving nodes on the canvas must not bump flow_version; layout is patched on the latest revision."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Layout only"},
         headers=get_auth_headers(),
     )
@@ -205,7 +205,7 @@ async def test_put_flow_position_only_change_does_not_create_revision(test_db, m
     nodes = [_std_node("t1", "Start", "flows.trigger.manual", 0)]
     conns: dict = {}
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Layout only",
@@ -225,7 +225,7 @@ async def test_put_flow_position_only_change_does_not_create_revision(test_db, m
     count_before = await db.flow_revisions.count_documents({"flow_id": flow_id})
 
     r2 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_id,
             "name": "Layout only",
@@ -252,7 +252,7 @@ async def test_put_flow_rename_only_change_does_not_create_revision(test_db, moc
     """Renaming a node must not bump flow_version; the new label is patched on the latest revision."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Rename only"},
         headers=get_auth_headers(),
     )
@@ -262,7 +262,7 @@ async def test_put_flow_rename_only_change_does_not_create_revision(test_db, moc
     nodes = [_std_node("t1", "Original label", "flows.trigger.manual", 0)]
     conns: dict = {}
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Rename only",
@@ -282,7 +282,7 @@ async def test_put_flow_rename_only_change_does_not_create_revision(test_db, moc
     count_before = await db.flow_revisions.count_documents({"flow_id": flow_id})
 
     r2 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": rev_id,
             "name": "Rename only",
@@ -310,7 +310,7 @@ async def test_preview_expression_rejects_oversized_run_data_entry(test_db, mock
 
     huge = "x" * 600_000
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/preview-expression",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/preview-expression",
         json={
             "expression": "=_json",
             "run_data": {
@@ -334,7 +334,7 @@ async def test_post_run_enqueues_queued_flow_run_message(test_db, mock_auth):
     """POST /run creates a queued execution and a `queues.flow_run` message."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "E2E flow"},
         headers=get_auth_headers(),
     )
@@ -359,7 +359,7 @@ async def test_post_run_enqueues_queued_flow_run_message(test_db, mock_auth):
         }
     }
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "E2E flow",
@@ -373,7 +373,7 @@ async def test_post_run_enqueues_queued_flow_run_message(test_db, mock_auth):
     assert r1.status_code == 200, r1.text
 
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/run",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/run",
         json={},
         headers=get_auth_headers(),
     )
@@ -396,7 +396,7 @@ async def test_post_run_revision_snapshot_without_saved_revision(test_db, mock_a
     """POST /run with `revision_snapshot` works when the flow has no saved revisions yet."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Snapshot-only run"},
         headers=get_auth_headers(),
     )
@@ -426,7 +426,7 @@ async def test_post_run_revision_snapshot_without_saved_revision(test_db, mock_a
     assert rv_count == 0
 
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/run",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/run",
         json={
             "revision_snapshot": {
                 "nodes": nodes,
@@ -454,7 +454,7 @@ async def test_delete_flow_header_removes_flow(test_db, mock_auth):
     """DELETE /flows/{flow_id} deletes the flow header; subsequent GET returns 404."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "E2E flow delete"},
         headers=get_auth_headers(),
     )
@@ -462,20 +462,20 @@ async def test_delete_flow_header_removes_flow(test_db, mock_auth):
     flow_id = r0.json()["flow"]["flow_id"]
 
     r1 = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r1.status_code == 200, r1.text
 
     r2 = client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r2.status_code == 200, r2.text
     assert r2.json().get("ok") is True
 
     r3 = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         headers=get_auth_headers(),
     )
     assert r3.status_code == 404
@@ -536,7 +536,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
     _MockAsyncHttpClient.last_request = None
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "E2E flow run"},
         headers=get_auth_headers(),
     )
@@ -568,7 +568,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
                 "body_params": [
                     {"name": "e2e", "value": "=_json['e2e']"},
                     {"name": "context_ids", "value": "=_json['context_ids']"},
-                    {"name": "org_id_echo", "value": "=_json['org_id_echo']"},
+                    {"name": "team_id_echo", "value": "=_json['team_id_echo']"},
                     {"name": "execution_id_echo", "value": "=_json['execution_id_echo']"},
                     {"name": "flow_id_echo", "value": "=_json['flow_id_echo']"},
                     {"name": "flow_revid_echo", "value": "=_json['flow_revid_echo']"},
@@ -601,7 +601,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
         },
     }
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "E2E flow run",
@@ -616,7 +616,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
     flow_revid = r1.json()["revision"]["flow_revid"]
 
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/run",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/run",
         json={},
         headers=get_auth_headers(),
     )
@@ -644,7 +644,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
     assert isinstance(posted, dict)
     assert posted.get("e2e") == "manual"
     assert posted.get("context_ids") == ["a", "b", "c"]
-    assert posted.get("org_id_echo") == TEST_ORG_ID
+    assert posted.get("team_id_echo") == TEST_TEAM_ID
     assert posted.get("execution_id_echo") == exec_id
     assert posted.get("flow_id_echo") == flow_id
     assert posted.get("flow_revid_echo") == flow_revid
@@ -675,7 +675,7 @@ async def test_process_flow_run_msg_completes_http_triggered_run(test_db, mock_a
     assert hook_out["json"]["body"]["from_server"] == "e2e-webhook-mock"
 
     r3 = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}",
         headers=get_auth_headers(),
     )
     assert r3.status_code == 200
@@ -699,7 +699,7 @@ async def test_schedule_immediate_run_completes(test_db, mock_auth, monkeypatch)
     monkeypatch.setattr(ad.flows, "get_flow_trigger_service", lambda: None)
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Schedule E2E"},
         headers=get_auth_headers(),
     )
@@ -728,7 +728,7 @@ async def test_schedule_immediate_run_completes(test_db, mock_auth, monkeypatch)
         },
     }
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Schedule E2E",
@@ -743,7 +743,7 @@ async def test_schedule_immediate_run_completes(test_db, mock_auth, monkeypatch)
     flow_revid = r1.json()["revision"]["flow_revid"]
 
     r_act = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/activate",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/activate",
         json={},
         headers=get_auth_headers(),
     )
@@ -764,7 +764,7 @@ async def test_schedule_immediate_run_completes(test_db, mock_auth, monkeypatch)
     )
     try:
         await registry.register_flow(
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             flow_id,
             flow_revid,
             rev,
@@ -803,7 +803,7 @@ async def test_schedule_immediate_run_completes(test_db, mock_auth, monkeypatch)
 async def test_post_trigger_test_schedule_enqueues_run(test_db, mock_auth):
     """POST trigger-test/schedule enqueues a schedule-mode run from the editor snapshot."""
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Schedule test trigger"},
         headers=get_auth_headers(),
     )
@@ -839,7 +839,7 @@ async def test_post_trigger_test_schedule_enqueues_run(test_db, mock_auth):
     }
 
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/trigger-test/schedule",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/trigger-test/schedule",
         json={"revision_snapshot": snapshot, "trigger_node_id": "trig1"},
         headers=get_auth_headers(),
     )

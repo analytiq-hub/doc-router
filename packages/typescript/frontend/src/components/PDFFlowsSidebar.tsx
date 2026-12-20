@@ -5,13 +5,13 @@ import { Link } from 'react-router-dom';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { PdfPanelMoreMenu, PdfPanelReloadButton } from '@/components/pdf/PdfPanelMoreMenu';
 import type { FlowDocumentResult, FlowListItem } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { getStatusFromError, pollFlowRerunUntilDone } from '@/utils/flowRerunPoll';
 import { readBulkFlowRerunModeFromSession } from '@/utils/bulkFlowRerunMode';
 import { IoViewer } from '@/components/flows/IoViewer';
 
 interface Props {
-  organizationId: string;
+  teamId: string;
   id: string;
   /** True when the Flows sidebar tab is the active panel (not Extraction/Forms). */
   panelActive: boolean;
@@ -35,7 +35,7 @@ type FlowTabCompressionLevel = 0 | 1 | 2;
 const FLOW_TAB_MIN_TEXT_WIDTH_PX = 72;
 
 interface FlowTabHeaderProps {
-  organizationId: string;
+  teamId: string;
   flowId: string;
   flowName: string;
   tabVersion: number | undefined;
@@ -50,7 +50,7 @@ interface FlowTabHeaderProps {
 }
 
 const FlowTabHeader: React.FC<FlowTabHeaderProps> = ({
-  organizationId,
+  teamId,
   flowId,
   flowName,
   tabVersion,
@@ -99,7 +99,7 @@ const FlowTabHeader: React.FC<FlowTabHeaderProps> = ({
     >
       <span className="text-sm text-gray-900">
         <Link
-          to={`/orgs/${organizationId}/flows/${flowId}`}
+          to={`/teams/${teamId}/flows/${flowId}`}
           onClick={(e) => e.stopPropagation()}
           className="font-medium text-primary-700 hover:underline"
           title={flowName}
@@ -137,8 +137,8 @@ const FlowTabHeader: React.FC<FlowTabHeaderProps> = ({
   );
 };
 
-const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const PDFFlowsSidebar = ({ teamId, id, panelActive, onHasFlows }: Props) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [flows, setFlows] = useState<FlowListItem[]>([]);
   const [flowResults, setFlowResults] = useState<Record<string, FlowDocumentResult>>({});
   const [loadingFlows, setLoadingFlows] = useState<Set<string>>(new Set());
@@ -168,7 +168,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
 
     void (async () => {
       try {
-        const res = await docRouterOrgApi.listFlows({ documentId: id, limit: 100 });
+        const res = await docRouterTeamApi.listFlows({ documentId: id, limit: 100 });
         if (cancelled) return;
         const items = res.items ?? [];
         setFlows(items);
@@ -188,7 +188,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
       expandFetchGenRef.current += 1;
       rerunGenRef.current = {};
     };
-  }, [docRouterOrgApi, id, onHasFlows]);
+  }, [docRouterTeamApi, id, onHasFlows]);
 
   // Collapse all rows when the Flows panel is opened (mirrors starting collapsed on each visit).
   useLayoutEffect(() => {
@@ -205,7 +205,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
 
       setLoadingFlows((prev) => new Set(prev).add(flowId));
       try {
-        const data = await docRouterOrgApi.getFlowDocumentResult({
+        const data = await docRouterTeamApi.getFlowDocumentResult({
           documentId: id,
           flowId,
         });
@@ -228,7 +228,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
         }
       }
     },
-    [docRouterOrgApi, id],
+    [docRouterTeamApi, id],
   );
 
   const handleFlowToggle = (item: FlowListItem) => {
@@ -251,7 +251,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
 
     void (async () => {
       try {
-        const listRes = await docRouterOrgApi.listFlows({ documentId: id, limit: 100 });
+        const listRes = await docRouterTeamApi.listFlows({ documentId: id, limit: 100 });
         if (!isCurrentExpandFetch()) return;
         setFlows(listRes.items ?? []);
       } catch (e) {
@@ -289,12 +289,12 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
 
     setRunningFlows((prev) => new Set(prev).add(flowId));
     try {
-      const { execution_id: execId } = await docRouterOrgApi.rerunFlowForDocument(flowId, id, {
+      const { execution_id: execId } = await docRouterTeamApi.rerunFlowForDocument(flowId, id, {
         mode: readBulkFlowRerunModeFromSession(),
       });
       if (!execId?.trim() || !isCurrentRerun()) return;
 
-      await pollFlowRerunUntilDone(docRouterOrgApi, {
+      await pollFlowRerunUntilDone(docRouterTeamApi, {
         flowId,
         documentId: id,
         execId,
@@ -364,7 +364,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
         return (
           <div key={flowId} className="border-b border-black/10">
             <FlowTabHeader
-              organizationId={organizationId}
+              teamId={teamId}
               flowId={flowId}
               flowName={flowName}
               tabVersion={tabVersion}
@@ -384,7 +384,7 @@ const PDFFlowsSidebar = ({ organizationId, id, panelActive, onHasFlows }: Props)
                   <div>
                     {resultRow.execution_id ? (
                       <Link
-                        to={`/orgs/${organizationId}/flows/${flowId}?tab=executions`}
+                        to={`/teams/${teamId}/flows/${flowId}?tab=executions`}
                         className="text-xs text-gray-500 hover:text-gray-800 hover:underline"
                       >
                         Last run {formatTimestamp(resultRow.updated_at)}

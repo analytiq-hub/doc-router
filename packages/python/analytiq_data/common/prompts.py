@@ -5,7 +5,7 @@ from typing import Optional, Dict, Any
 
 import analytiq_data as ad
 
-async def get_prompt_id(analytiq_client, prompt_name: str, organization_id: str) -> str:
+async def get_prompt_id(analytiq_client, prompt_name: str, team_id: str) -> str:
     """
     Get a prompt ID by its name
 
@@ -14,8 +14,8 @@ async def get_prompt_id(analytiq_client, prompt_name: str, organization_id: str)
             The analytiq client
         prompt_name: str
             Prompt name
-        organization_id: str
-            Organization ID
+        team_id: str
+            Team ID
     Returns:
         str
             Prompt ID
@@ -26,9 +26,9 @@ async def get_prompt_id(analytiq_client, prompt_name: str, organization_id: str)
     db = analytiq_client.mongodb_async[db_name]
 
     collection = db["prompts"]
-    elem = await collection.find_one({"name": prompt_name, "organization_id": organization_id})
+    elem = await collection.find_one({"name": prompt_name, "team_id": team_id})
     if elem is None:
-        raise ValueError(f"Prompt {prompt_name} not found in organization {organization_id}")
+        raise ValueError(f"Prompt {prompt_name} not found in team {team_id}")
     return str(elem["_id"]), elem["prompt_version"]
 
 async def get_prompt_revid(analytiq_client,

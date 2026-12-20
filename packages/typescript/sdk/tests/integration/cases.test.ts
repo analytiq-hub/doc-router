@@ -1,9 +1,9 @@
-import { DocRouterOrg } from '../../src';
+import { DocRouterTeam } from '../../src';
 import { getTestDatabase, getBaseUrl, createTestFixtures } from '../setup/jest-setup';
 
 describe('Cases Integration Tests', () => {
   let testFixtures: Awaited<ReturnType<typeof createTestFixtures>>;
-  let client: DocRouterOrg;
+  let client: DocRouterTeam;
 
   function createMinimalPdfBase64(): string {
     const pdfContent = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n';
@@ -15,10 +15,10 @@ describe('Cases Integration Tests', () => {
     const baseUrl = getBaseUrl();
     testFixtures = await createTestFixtures(testDb, baseUrl);
 
-    client = new DocRouterOrg({
+    client = new DocRouterTeam({
       baseURL: baseUrl,
-      orgToken: testFixtures.member.token,
-      organizationId: testFixtures.org_id,
+      teamToken: testFixtures.member.token,
+      teamId: testFixtures.team_id,
     });
   });
 

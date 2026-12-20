@@ -8,7 +8,7 @@ import {
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { DocRouterOrg, DocRouterAccount } from '@docrouter/sdk';
+import { DocRouterTeam, DocRouterAccount } from '@docrouter/sdk';
 import { readFileSync, existsSync, writeFileSync, mkdirSync, statSync } from 'fs';
 import { join, dirname, resolve, isAbsolute, extname, basename } from 'path';
 import { fileURLToPath } from 'url';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 // Configuration schema
 const ConfigSchema = z.object({
   baseURL: z.string().default('https://app.docrouter.ai/fastapi'),
-  orgToken: z.string(),
+  teamToken: z.string(),
   timeout: z.number().default(30000),
   retries: z.number().default(3),
 });
@@ -99,7 +99,7 @@ DESCRIPTION:
 OPTIONS:
     --url <URL>              DocRouter API base URL
                             (default: https://app.docrouter.ai/fastapi)
-    --org-token <TOKEN>      DocRouter organization API token (required)
+    --team-token <TOKEN>      DocRouter team API token (required)
     --timeout <MS>           Request timeout in milliseconds (default: 30000)
     --retries <COUNT>        Number of retry attempts (default: 3)
     --tools                  List all supported MCP tools
@@ -108,22 +108,22 @@ OPTIONS:
 
 ENVIRONMENT VARIABLES:
     DOCROUTER_API_URL        DocRouter API base URL
-    DOCROUTER_ORG_API_TOKEN  DocRouter organization API token (required)
+    DOCROUTER_TEAM_API_TOKEN  DocRouter team API token (required)
 
 EXAMPLES:
-    # Using command line arguments (organization ID will be resolved from token)
-    docrouter-mcp --org-token "token456"
+    # Using command line arguments (team ID will be resolved from token)
+    docrouter-mcp --team-token "token456"
 
-    # Using environment variables (organization ID will be resolved from token)
-    export DOCROUTER_ORG_API_TOKEN="token456"
+    # Using environment variables (team ID will be resolved from token)
+    export DOCROUTER_TEAM_API_TOKEN="token456"
     docrouter-mcp
 
     # With custom API URL
-    docrouter-mcp --url "https://custom.docrouter.ai/fastapi" --org-token "token456"
+    docrouter-mcp --url "https://custom.docrouter.ai/fastapi" --team-token "token456"
 
 REQUIRED:
-    DOCROUTER_ORG_API_TOKEN environment variable or --org-token argument.
-    Organization ID will be automatically resolved from the token.
+    DOCROUTER_TEAM_API_TOKEN environment variable or --team-token argument.
+    Team ID will be automatically resolved from the token.
 
 For more information about DocRouter, visit: https://docrouter.ai
 `);
@@ -159,8 +159,8 @@ function parseConfig(): Config {
         case 'url':
           config.baseURL = value;
           break;
-        case 'org-token':
-          config.orgToken = value;
+        case 'team-token':
+          config.teamToken = value;
           break;
         case 'timeout':
           config.timeout = parseInt(value, 10);
@@ -174,7 +174,7 @@ function parseConfig(): Config {
 
   // Fall back to environment variables
   config.baseURL = config.baseURL || process.env.DOCROUTER_API_URL || 'https://app.docrouter.ai/fastapi';
-  config.orgToken = config.orgToken || process.env.DOCROUTER_ORG_API_TOKEN || '';
+  config.teamToken = config.teamToken || process.env.DOCROUTER_TEAM_API_TOKEN || '';
 
   return ConfigSchema.parse(config);
 }
@@ -193,40 +193,40 @@ const server = new Server(
 );
 
 // Global DocRouter clients
-let docrouterClient: DocRouterOrg;
+let docrouterClient: DocRouterTeam;
 let docrouterAccountClient: DocRouterAccount;
-let orgToken: string;
+let teamToken: string;
 
 // Initialize DocRouter client
 async function initializeClient(config: Config) {
   try {
-    console.error('Resolving organization ID from token...');
+    console.error('Resolving team ID from token...');
     docrouterAccountClient = new DocRouterAccount({
       baseURL: config.baseURL,
-      accountToken: config.orgToken,
+      accountToken: config.teamToken,
       timeout: config.timeout,
       retries: config.retries,
     });
-    orgToken = config.orgToken;
+    teamToken = config.teamToken;
 
-    const tokenResponse = await docrouterAccountClient.getOrganizationFromToken(config.orgToken);
-    const organizationId = tokenResponse.organization_id;
+    const tokenResponse = await docrouterAccountClient.getTeamFromToken(config.teamToken);
+    const teamId = tokenResponse.team_id;
 
-    if (!organizationId) {
-      throw new Error('Token is an account-level token, not an organization-specific token. Please use an organization API token.');
+    if (!teamId) {
+      throw new Error('Token is an account-level token, not a team-specific token. Please use a team API token.');
     }
 
-    console.error(`Resolved organization ID: ${organizationId}`);
+    console.error(`Resolved team ID: ${teamId}`);
 
-    docrouterClient = new DocRouterOrg({
+    docrouterClient = new DocRouterTeam({
       baseURL: config.baseURL,
-      orgToken: config.orgToken,
-      organizationId: organizationId,
+      teamToken: config.teamToken,
+      teamId: teamId,
       timeout: config.timeout,
       retries: config.retries,
     });
   } catch (error) {
-    throw new Error(`Failed to resolve organization ID from token: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    throw new Error(`Failed to resolve team ID from token: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
 
@@ -1341,8 +1341,8 @@ const tools: Tool[] = [
     },
   },
   {
-    name: 'get_organization',
-    description: 'Get information about the current organization (name, type, ID)',
+    name: 'get_team',
+    description: 'Get information about the current team (name, type, ID)',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -1350,7 +1350,7 @@ const tools: Tool[] = [
   },
   {
     name: 'list_llm_models',
-    description: 'List enabled LLM models available for use in prompts for this organization',
+    description: 'List enabled LLM models available for use in prompts for this team',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -1686,7 +1686,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'update_document': {
-        const updateParams: Parameters<DocRouterOrg['updateDocument']>[0] = {
+        const updateParams: Parameters<DocRouterTeam['updateDocument']>[0] = {
           documentId: getArg(args, 'documentId'),
           documentName: getOptionalArg(args, 'documentName'),
           tagIds: getOptionalArg(args, 'tagIds'),
@@ -2245,8 +2245,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
-      case 'get_organization': {
-        const result = await docrouterAccountClient.getOrganizationFromToken(orgToken);
+      case 'get_team': {
+        const result = await docrouterAccountClient.getTeamFromToken(teamToken);
         return {
           content: [
             {
@@ -2333,8 +2333,8 @@ This server provides access to DocRouter resources and tools.
 ### LLM Chat
 - \`run_llm_chat(messages, model, temperature, max_tokens, stream)\` - Run chat
 
-### Organization
-- \`get_organization()\` - Get information about the current organization (name, type, ID)
+### Team
+- \`get_team()\` - Get information about the current team (name, type, ID)
 - \`list_llm_models()\` - List enabled LLM models available for use in prompts
 
 ### Help Tools
@@ -2478,10 +2478,10 @@ async function main() {
   try {
     const config = parseConfig();
     
-    if (!config.orgToken) {
-      console.error('Error: DOCROUTER_ORG_API_TOKEN environment variable is required');
-      console.error('Or provide it as command line argument: --org-token <token>');
-      console.error('Organization ID will be automatically resolved from the token.');
+    if (!config.teamToken) {
+      console.error('Error: DOCROUTER_TEAM_API_TOKEN environment variable is required');
+      console.error('Or provide it as command line argument: --team-token <token>');
+      console.error('Team ID will be automatically resolved from the token.');
       process.exit(1);
     }
 

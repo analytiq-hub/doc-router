@@ -8,7 +8,7 @@ Tracks SPA route coverage in `src/router.tsx` (page components under `src/pages/
 | Status | Meaning |
 |--------|---------|
 | ✅ | Wired in `router.tsx` |
-| 🔶 | Partial (e.g. org `*` placeholder for rare nested URLs) |
+| 🔶 | Partial (e.g. team `*` placeholder for rare nested URLs) |
 | ❌ | Not in Vite router |
 
 ## Auth & marketing
@@ -21,12 +21,12 @@ Tracks SPA route coverage in `src/router.tsx` (page components under `src/pages/
 | `/auth/accept-invitation` | ✅ | |
 | `/auth/verify-email` | ✅ | |
 | `/verify-email` | ✅ | Legacy alias |
-| `/dashboard` | ✅ | Org redirect |
+| `/dashboard` | ✅ | Team redirect |
 | `/feedback` | ✅ | |
 | `/admin/feedback` | ✅ | Sysadmin |
 | `/system` | ✅ | About / system info |
 
-## Organizations (`/orgs/:organizationId/…`)
+## Teams (`/teams/:teamId/…`)
 
 | Segment | Status |
 |---------|--------|
@@ -40,7 +40,7 @@ Tracks SPA route coverage in `src/router.tsx` (page components under `src/pages/
 | `forms`, `forms/:formId`, `forms/by-id/:formId` | ✅ |
 | `knowledge-bases` | ✅ |
 | `flows`, `flows/:flowId` | ✅ |
-| Other nested URLs | 🔶 | `OrgPlaceholderPage` |
+| Other nested URLs | 🔶 | `TeamPlaceholderPage` |
 
 ## Settings (`/settings/…`)
 
@@ -50,4 +50,4 @@ All listed `src/pages/settings/**` routes are ✅ (including `account/developmen
 
 ## Maintenance
 
-When adding a page, create it under `src/pages/`, register the path in `router.tsx` (or lazy org/settings modules), and update this file.
+When adding a page, create it under `src/pages/`, register the path in `router.tsx` (or lazy team/settings modules), and update this file.

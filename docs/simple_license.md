@@ -220,7 +220,7 @@ Reserved keys (do not enforce yet):
 | Limit | Meaning | Future enforcement |
 |-------|---------|-------------------|
 | `limits.users` | Max active users in the deployment | Block invite/create when at cap |
-| `limits.workspaces` | Max workspaces (organizations) | Block org create when at cap |
+| `limits.workspaces` | Max workspaces (teams) | Block team create when at cap |
 
 Example future claims fragment:
 
@@ -642,7 +642,7 @@ lazy `__getattr__` shims.
 ### Later — Max users / max workspaces
 
 - Enforce `limits.users` on invite/create user.
-- Enforce `limits.workspaces` on create organization (product “workspace”).
+- Enforce `limits.workspaces` on create team (product “workspace”).
 - Status already carries `limits`; add `LICENSE_LIMIT_EXCEEDED` (`402` or `403`).
 - No token format change required if v1 already accepts the `limits` object.
 

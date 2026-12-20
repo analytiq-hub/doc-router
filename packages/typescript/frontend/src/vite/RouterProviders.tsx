@@ -1,12 +1,12 @@
 import { Outlet } from 'react-router-dom';
 
-import { OrganizationProvider } from '@/contexts/OrganizationContext';
+import { TeamProvider } from '@/contexts/TeamContext';
 
-/** Session-level providers; Formio mounts under `OrgLayout` only. */
+/** Session-level providers; Formio mounts under `TeamLayout` only. */
 export function RouterProviders() {
   return (
-    <OrganizationProvider>
+    <TeamProvider>
       <Outlet />
-    </OrganizationProvider>
+    </TeamProvider>
   );
 }

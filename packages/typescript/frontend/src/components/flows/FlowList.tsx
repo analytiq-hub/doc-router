@@ -16,13 +16,13 @@ import { formatLocalDate } from '@/utils/date';
 import FlowStatusBadge from './FlowStatusBadge';
 import { useFlowApi } from './useFlowApi';
 import type { FlowListItem } from '@docrouter/sdk';
-import { useOrgCapability } from '@/hooks/useOrgPermissions';
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities';
+import { useTeamCapability } from '@/hooks/useTeamPermissions';
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities';
 
-const FlowList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+const FlowList: React.FC<{ teamId: string }> = ({ teamId }) => {
   const router = useRouter();
-  const api = useFlowApi(organizationId);
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE);
+  const api = useFlowApi(teamId);
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE);
 
   const [rows, setRows] = useState<FlowListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -53,11 +53,11 @@ const FlowList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   }, [load]);
 
   const handleEdit = (item: FlowListItem) => {
-    router.push(`/orgs/${organizationId}/flows/${item.flow.flow_id}`);
+    router.push(`/teams/${teamId}/flows/${item.flow.flow_id}`);
   };
 
   const handleView = (item: FlowListItem) => {
-    router.push(`/orgs/${organizationId}/flows/${item.flow.flow_id}`);
+    router.push(`/teams/${teamId}/flows/${item.flow.flow_id}`);
   };
 
   const handleRun = async (item: FlowListItem) => {
@@ -111,7 +111,7 @@ const FlowList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
         pin_data: revision.pin_data,
       });
       await load();
-      router.push(`/orgs/${organizationId}/flows/${res.flow.flow_id}`);
+      router.push(`/teams/${teamId}/flows/${res.flow.flow_id}`);
     } catch (err) {
       setMessage(getApiErrorMsg(err) || 'Failed to clone flow');
     } finally {
@@ -159,7 +159,7 @@ const FlowList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
                 <tr key={item.flow.flow_id} className="hover:bg-gray-50/80">
                   <td className={td}>
                     <Link
-                      to={`/orgs/${organizationId}/flows/${item.flow.flow_id}`}
+                      to={`/teams/${teamId}/flows/${item.flow.flow_id}`}
                       className="font-medium text-primary-700 hover:underline"
                     >
                       {item.flow.name}

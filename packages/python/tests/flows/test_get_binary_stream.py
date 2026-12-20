@@ -1,4 +1,4 @@
-"""Tests for ``ad.flows.get_binary_stream`` (BinaryRef → bytes), scoped to the run's organization."""
+"""Tests for ``ad.flows.get_binary_stream`` (BinaryRef → bytes), scoped to the run's team."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 
-ORG = "org-a"
+TEAM = "team-a"
 EXEC_ID = "65f000000000000000000001"
 REV_ID = "65f000000000000000000002"
 FLOW_ID = "65f000000000000000000003"
@@ -35,10 +35,10 @@ def _match(doc: dict[str, Any], key: str, value: Any) -> bool:
 
 class _FakeDb:
     def __init__(self) -> None:
-        self.docs = _Coll([{"organization_id": ORG, "pdf_file_name": "mine.pdf", "mongo_file_name": "mine.docx"}])
-        self.flow_executions = _Coll([{"_id": ObjectId(EXEC_ID), "organization_id": ORG}])
+        self.docs = _Coll([{"team_id": TEAM, "pdf_file_name": "mine.pdf", "mongo_file_name": "mine.docx"}])
+        self.flow_executions = _Coll([{"_id": ObjectId(EXEC_ID), "team_id": TEAM}])
         self.flow_revisions = _Coll([{"_id": ObjectId(REV_ID), "flow_id": FLOW_ID}])
-        self.flows = _Coll([{"_id": ObjectId(FLOW_ID), "organization_id": ORG}])
+        self.flows = _Coll([{"_id": ObjectId(FLOW_ID), "team_id": TEAM}])
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def fake_blob():
 @pytest.mark.asyncio
 async def test_get_binary_stream_uses_inline_data() -> None:
     ref = ad.flows.BinaryRef(mime_type="text/plain", data=b"hello")
-    out = await ad.flows.get_binary_stream(ref, object(), organization_id=ORG)
+    out = await ad.flows.get_binary_stream(ref, object(), team_id=TEAM)
     assert out == b"hello"
 
 
@@ -68,7 +68,7 @@ async def test_get_binary_stream_uses_inline_data() -> None:
 async def test_get_binary_stream_invalid_storage_id() -> None:
     ref = ad.flows.BinaryRef(mime_type="text/plain", storage_id="no-colon")
     with pytest.raises(ValueError, match="Invalid"):
-        await ad.flows.get_binary_stream(ref, object(), organization_id=ORG)
+        await ad.flows.get_binary_stream(ref, object(), team_id=TEAM)
 
 
 @pytest.mark.asyncio
@@ -81,9 +81,9 @@ async def test_get_binary_stream_invalid_storage_id() -> None:
         f"flow_pins:pin/{REV_ID}/node/0/0/data/a.pdf",
     ],
 )
-async def test_get_binary_stream_reads_own_organization(fake_db, fake_blob, storage_id) -> None:
+async def test_get_binary_stream_reads_own_team(fake_db, fake_blob, storage_id) -> None:
     ref = ad.flows.BinaryRef(mime_type="application/pdf", storage_id=storage_id)
-    out = await ad.flows.get_binary_stream(ref, object(), organization_id=ORG)
+    out = await ad.flows.get_binary_stream(ref, object(), team_id=TEAM)
     assert out == storage_id.encode()
 
 
@@ -102,13 +102,13 @@ async def test_get_binary_stream_reads_own_organization(fake_db, fake_blob, stor
 async def test_get_binary_stream_refuses_other_storage(fake_db, fake_blob, storage_id) -> None:
     ref = ad.flows.BinaryRef(mime_type="application/pdf", storage_id=storage_id)
     with pytest.raises(ad.flows.BinaryAccessError):
-        await ad.flows.get_binary_stream(ref, object(), organization_id=ORG)
+        await ad.flows.get_binary_stream(ref, object(), team_id=TEAM)
     fake_blob.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_get_binary_stream_refuses_another_organization(fake_db, fake_blob) -> None:
+async def test_get_binary_stream_refuses_another_team(fake_db, fake_blob) -> None:
     ref = ad.flows.BinaryRef(mime_type="application/pdf", storage_id="files:mine.pdf")
     with pytest.raises(ad.flows.BinaryAccessError):
-        await ad.flows.get_binary_stream(ref, object(), organization_id="org-b")
+        await ad.flows.get_binary_stream(ref, object(), team_id="team-b")
     fake_blob.assert_not_called()

@@ -24,14 +24,14 @@ and Kubernetes (multi-replica backend).
 2. One code path where **backend choice (filesystem vs. S3-compatible) is orthogonal to orchestrator (Compose vs. Kubernetes)**. Each backend is wired to whichever orchestrator via that orchestrator's own native volume primitive — Docker bind mount/volume for Compose, PV/PVC for Kubernetes — so the same container image and application code run unmodified in both, and an operator can pick filesystem-on-local-disk in either place, not just Compose.
 3. **Zero changes to callers.** Every blob read/write in the codebase already goes through one module (`ad.mongodb.blob`) — the redesign happens there, not at each call site.
 4. Safe, resumable migration of existing GridFS data with no downtime and no silent data loss.
-5. Preserve today's per-org data isolation and the existing `bucket:key` addressing scheme used throughout flows (`BinaryRef.storage_id = "files:{key}"` etc.).
+5. Preserve today's per-team data isolation and the existing `bucket:key` addressing scheme used throughout flows (`BinaryRef.storage_id = "files:{key}"` etc.).
 
 ## Non-goals
 
 - Changing the request/response API (base64 JSON upload, multipart upload, streaming download) — those already fully materialize blobs in memory today and that behavior is unchanged here.
 - Streaming/chunked I/O to reduce memory use during upload/download — real limitation (`save_blob_async`/`get_blob_async` load the whole blob into memory), but orthogonal to *where* bytes end up at rest. Worth a follow-up, not bundled in.
 - Touching `aws/textract.py`'s ephemeral S3 scratch upload (`textract/tmp/{date}/{uuid}`, deleted right after the Textract job completes). That path is already S3, already transient, and unrelated to at-rest storage.
-- Per-org or per-bucket backend selection. v1 is one backend for the whole deployment; call out as a future option.
+- Per-team or per-bucket backend selection. v1 is one backend for the whole deployment; call out as a future option.
 - Encryption-at-rest implementation — S3 backends get SSE for free; filesystem backend relies on infra-level disk encryption (LUKS/dm-crypt), out of app scope.
 
 ---
@@ -107,7 +107,7 @@ This mirrors the shape GridFS already exposed (`{bucket}.files` metadata documen
 
 ### Backend selection
 
-One deployment-wide setting, not per-bucket or per-org in v1:
+One deployment-wide setting, not per-bucket or per-team in v1:
 
 ```
 BLOB_STORAGE_BACKEND=gridfs|fs|s3   # default: gridfs (no behavior change for existing installs)
@@ -210,14 +210,14 @@ Once the backfill reports 100% coverage (row count in `blob_meta` matches `{buck
 | Coverage check | `blob_meta` row count == `{bucket}.files` row count per bucket before Phase 5 runs |
 | Compose smoke test | upload → OCR → download round-trip with `fs` backend and a real bind mount |
 | Kubernetes smoke test | same round-trip against MinIO-backed `s3` backend with `replicaCount.backend: 2` |
-| Org isolation | unchanged — bucket/key namespacing carries over identically to new backends |
+| Team isolation | unchanged — bucket/key namespacing carries over identically to new backends |
 
 ---
 
 ## Open questions
 
 1. **Is the customer's 28TB disk a single node's local disk, or exportable as NFS?** If it's NFS-exportable (or the cluster already has an RWX storage class), `fs` backend + RWX PVC is the simplest match in Kubernetes too. If it's node-local block storage only, MinIO-on-PV is the path that works without standing up NFS. Compose is unaffected either way (single host, bind mount just works).
-2. **Backend granularity** — v1 is one global backend. If a customer later needs per-org region pinning (e.g. data residency), that's a `blob_meta`/config extension, not a redesign, since `backend` is already a per-row field.
+2. **Backend granularity** — v1 is one global backend. If a customer later needs per-team region pinning (e.g. data residency), that's a `blob_meta`/config extension, not a redesign, since `backend` is already a per-row field.
 3. **Should Textract's ephemeral S3 scratch path (`aws/textract.py`) be unified onto `S3BlobStore`'s session/config?** Out of scope per Non-goals above, but worth revisiting once `S3BlobStore` exists, since it would consolidate two separate S3 client setups into one.
 
 ---

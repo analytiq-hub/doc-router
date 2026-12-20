@@ -16,22 +16,22 @@ from bcrypt import checkpw, hashpw, gensalt
 import analytiq_data as ad
 from app.password_policy import validate_password
 from app import users, limits
-from app.deployment import default_org_type
-from analytiq_data.org_permissions import (
+from app.deployment import default_team_type
+from analytiq_data.team_permissions import (
     BUILTIN_ADMIN,
     build_member_entry,
     builtin_permission_groups_document,
     member_has_admin_group,
-    mongo_elem_match_org_admin,
+    mongo_elem_match_team_admin,
 )
 from app.auth import (
     SYSTEM_ROLE_SYSADMIN,
     get_current_user,
     get_admin_user,
-    is_organization_admin,
+    is_team_admin,
     is_system_admin,
     user_document_is_sysadmin,
-    users_share_organization,
+    users_share_team,
 )
 from app.models import User
 from app.routes.payments import sync_customer, delete_payments_customer
@@ -95,7 +95,7 @@ def _user_document_to_response(user: dict) -> UserResponse:
 # User endpoints
 @users_router.get("/v0/account/users", response_model=ListUsersResponse, tags=["account/users"])
 async def list_users(
-    organization_id: str | None = Query(None, description="Filter users by organization ID"),
+    team_id: str | None = Query(None, description="Filter users by team ID"),
     user_id: str | None = Query(None, description="Get a specific user by ID"),
     search_name: str | None = Query(None, description="Case-insensitive search in name or email"),
     skip: int = Query(0, description="Number of users to skip"),
@@ -105,20 +105,20 @@ async def list_users(
     """
     List users or get a specific user.
     - If user_id is provided, returns just that user (requires proper permissions)
-    - If organization_id is provided, returns users from that organization
+    - If team_id is provided, returns users from that team
     - Otherwise returns all users (admin only)
-    - user_id and organization_id are mutually exclusive
+    - user_id and team_id are mutually exclusive
     """
-    logger.debug(f"list_users(): organization_id: {organization_id} user_id: {user_id} current_user: {current_user} skip: {skip} limit: {limit}")
+    logger.debug(f"list_users(): team_id: {team_id} user_id: {user_id} current_user: {current_user} skip: {skip} limit: {limit}")
     
     db = ad.common.get_async_db()
     is_sys_admin = await is_system_admin(current_user.user_id)
 
-    # user_id and organization_id are mutually exclusive
-    if user_id and organization_id:
+    # user_id and team_id are mutually exclusive
+    if user_id and team_id:
         raise HTTPException(
             status_code=400,
-            detail="Cannot specify both user_id and organization_id"
+            detail="Cannot specify both user_id and team_id"
         )
 
     # Build filters and compose final query at the end
@@ -138,15 +138,15 @@ async def list_users(
         is_self = current_user.user_id == user_id
         
         if not (is_sys_admin or is_self):
-            can_view = await users_share_organization(current_user.user_id, user_id)
+            can_view = await users_share_team(current_user.user_id, user_id)
             if not can_view:
-                # Org admins may view profiles of members in orgs they administer
-                user_orgs = await db.organizations.find({
+                # Team admins may view profiles of members in teams they administer
+                user_teams = await db.teams.find({
                     "members.user_id": user_id
                 }).to_list(None)
 
-                for org in user_orgs:
-                    if await is_organization_admin(str(org["_id"]), current_user.user_id):
+                for team in user_teams:
+                    if await is_team_admin(str(team["_id"]), current_user.user_id):
                         can_view = True
                         break
 
@@ -163,28 +163,28 @@ async def list_users(
         )
         return ret
 
-    # Handle organization filter
-    if organization_id:
-        org = await db.organizations.find_one({"_id": ObjectId(organization_id)})
-        if not org:
-            raise HTTPException(status_code=404, detail="Organization not found")
+    # Handle team filter
+    if team_id:
+        team = await db.teams.find_one({"_id": ObjectId(team_id)})
+        if not team:
+            raise HTTPException(status_code=404, detail="Team not found")
             
-        is_org_admin = await is_organization_admin(organization_id, current_user.user_id)
+        caller_is_admin = await is_team_admin(team_id, current_user.user_id)
         
-        if not (is_sys_admin or is_org_admin):
+        if not (is_sys_admin or caller_is_admin):
             raise HTTPException(
                 status_code=403, 
-                detail="Not authorized to view organization users"
+                detail="Not authorized to view team users"
             )
             
-        member_ids = [m["user_id"] for m in org["members"]]
+        member_ids = [m["user_id"] for m in team["members"]]
         and_filters.append({"_id": {"$in": [ObjectId(uid) for uid in member_ids]}})
     elif not is_sys_admin:
-        # List all users in organizations the current user is an admin of
-        orgs = await db.organizations.find(
-            mongo_elem_match_org_admin(current_user.user_id)
+        # List all users in teams the current user is an admin of
+        teams = await db.teams.find(
+            mongo_elem_match_team_admin(current_user.user_id)
         ).to_list(None)
-        member_ids = [m["user_id"] for org in orgs for m in org["members"]]
+        member_ids = [m["user_id"] for team in teams for m in team["members"]]
         
         # Add the current user to the list of users, if they are not already in the list
         if current_user.user_id not in member_ids:
@@ -192,7 +192,7 @@ async def list_users(
         
         and_filters.append({"_id": {"$in": [ObjectId(uid) for uid in member_ids]}})
     else:
-        # A system admin can list all users. No need to filter by organization.
+        # A system admin can list all users. No need to filter by team.
         pass
 
     # Apply search_name filter if provided (search across entire user collection)
@@ -245,12 +245,12 @@ async def create_user(
             detail="Email already registered"
         )
 
-    # Check if an organization exists with same name as the user email
-    existing_org = await db.organizations.find_one({"name": user.email})
-    if existing_org:
+    # Check if a team exists with same name as the user email
+    existing_team = await db.teams.find_one({"name": user.email})
+    if existing_team:
         raise HTTPException(
             status_code=400,
-            detail=f"An organization with the same name as the user email ({user.email}) already exists"
+            detail=f"A team with the same name as the user email ({user.email}) already exists"
         )
     
     validate_password(user.password)
@@ -269,22 +269,22 @@ async def create_user(
     stored = await db.users.find_one({"_id": result.inserted_id})
     logger.info(f"Created new user {user.email} with id {result.inserted_id}")
     
-    # Create default individual organization for new user
+    # Create default individual team for new user
     user_id = str(result.inserted_id)
-    result = await db.organizations.insert_one({
+    result = await db.teams.insert_one({
         "name": user.email,
         "permission_groups": builtin_permission_groups_document(),
         "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
-        "type": default_org_type(),
+        "type": default_team_type(),
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC)
     })
 
-    org_id = str(result.inserted_id)
-    logger.info(f"Created new organization {user.email} with id {org_id}")
+    team_id = str(result.inserted_id)
+    logger.info(f"Created new team {user.email} with id {team_id}")
 
-    # Sync the organization (local and Stripe if configured)
-    await sync_customer(db=db, org_id=org_id)
+    # Sync the team (local and Stripe if configured)
+    await sync_customer(db=db, team_id=team_id)
     
     return _user_document_to_response(stored)
 
@@ -470,42 +470,42 @@ async def delete_user(
             detail="Not authorized to delete this user"
         )
 
-    # Is the user an admin of any organization?
-    orgs = await db.organizations.find({"members.user_id": user_id}).to_list(None)
-    if orgs:
-        for org in orgs:
-            # Is this a single-user organization?
-            members = org["members"]
+    # Is the user an admin of any team?
+    teams = await db.teams.find({"members.user_id": user_id}).to_list(None)
+    if teams:
+        for team in teams:
+            # Is this a single-user team?
+            members = team["members"]
             if len(members) == 1:
-                logger.info(f"Deleting single-user organization {org['_id']}")
-                # Delete the organization
-                await db.organizations.delete_one({"_id": org["_id"]})
-                await delete_payments_customer(db, org_id=org["_id"])
+                logger.info(f"Deleting single-user team {team['_id']}")
+                # Delete the team
+                await db.teams.delete_one({"_id": team["_id"]})
+                await delete_payments_customer(db, team_id=team["_id"])
                 continue
             
-            # Is this the last admin of the organization?
+            # Is this the last admin of the team?
             admin_count = 0
-            is_org_admin = False
+            is_team_admin = False
             for member in members:
                 if member_has_admin_group(member):
                     admin_count += 1
                     if member["user_id"] == user_id:
-                        is_org_admin = True
-            if is_org_admin and admin_count == 1:
+                        is_team_admin = True
+            if is_team_admin and admin_count == 1:
                 raise HTTPException(
                     status_code=400,
-                    detail="User is the last admin of an organization and cannot be deleted"
+                    detail="User is the last admin of a team and cannot be deleted"
                 )
             
-            # Remove the user from the organization
-            logger.info(f"Removing user {user_id} from organization {org['_id']}")
-            await db.organizations.update_one(
-                {"_id": org["_id"]},
+            # Remove the user from the team
+            logger.info(f"Removing user {user_id} from team {team['_id']}")
+            await db.teams.update_one(
+                {"_id": team["_id"]},
                 {"$pull": {"members": {"user_id": user_id}}}
             )
 
             # Update the payments customer (and Stripe if configured)
-            await sync_customer(db=db, org_id=org["_id"])
+            await sync_customer(db=db, team_id=team["_id"])
     
     # Don't allow deleting the last admin user
     target_user = await db.users.find_one({"_id": ObjectId(user_id)})

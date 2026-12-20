@@ -2,13 +2,13 @@ import json
 
 import pytest
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
-from .kb_test_helpers import insert_minimal_kb, insert_org_tag
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
+from .kb_test_helpers import insert_minimal_kb, insert_team_tag
 
 
 def _list_kbs(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
         params=params,
         headers=get_auth_headers(),
     )
@@ -53,14 +53,14 @@ async def test_knowledge_bases_grid_sort_filters_focused(test_db, mock_auth):
     assert r["knowledge_bases"][0]["name"] == "Gamma KB"
 
     bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
         params={"sort": "not-json"},
         headers=get_auth_headers(),
     )
     assert bad.status_code == 400
 
     bad_f = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
         params={"filters": "not-json"},
         headers=get_auth_headers(),
     )
@@ -70,7 +70,7 @@ async def test_knowledge_bases_grid_sort_filters_focused(test_db, mock_auth):
 @pytest.mark.asyncio
 async def test_knowledge_bases_grid_tag_filter_resolves_tag_name(test_db, mock_auth):
     """MUI tag column filters by display name; KB rows store ``tag_ids`` (ids), like prompts."""
-    tag_id = await insert_org_tag(test_db, "UniqueGridTagName")
+    tag_id = await insert_team_tag(test_db, "UniqueGridTagName")
     await insert_minimal_kb(test_db, [tag_id], name="KB With Tag", description="has tag")
     await insert_minimal_kb(test_db, [], name="KB No Tag", description="no tag")
 

@@ -3,7 +3,7 @@ import { useRouter } from '@/utils/appRouter';
 import { NEW_FLOW_URL_SEGMENT } from './flowDefaultNames';
 import { flowInputClass, flowLabelClass } from './flowUiClasses';
 
-const FlowCreate: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+const FlowCreate: React.FC<{ teamId: string }> = ({ teamId }) => {
   const router = useRouter();
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
@@ -17,7 +17,7 @@ const FlowCreate: React.FC<{ organizationId: string }> = ({ organizationId }) =>
     }
     const q = new URLSearchParams();
     q.set('proposedName', name.trim());
-    router.push(`/orgs/${organizationId}/flows/${NEW_FLOW_URL_SEGMENT}?${q.toString()}`);
+    router.push(`/teams/${teamId}/flows/${NEW_FLOW_URL_SEGMENT}?${q.toString()}`);
   };
 
   return (

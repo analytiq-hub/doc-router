@@ -11,7 +11,7 @@ from docrouter_sdk.models.case import CaseOut, ListCasesResponse
 from docrouter_sdk.models.case_llm import CaseLlmResultsResponse, CaseLlmRunStartResponse
 
 
-ORG = "org-123"
+TEAM = "team-123"
 NOW = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 
 
@@ -46,10 +46,10 @@ def documents_api(mock_client):
 class TestCasesAPI:
     def test_create_posts_json(self, cases_api, mock_client):
         mock_client.request.return_value = _case_payload()
-        out = cases_api.create(ORG, {"name": "Claim"})
+        out = cases_api.create(TEAM, {"name": "Claim"})
         mock_client.request.assert_called_once_with(
             "POST",
-            f"/v0/orgs/{ORG}/cases",
+            f"/v0/teams/{TEAM}/cases",
             json={"name": "Claim"},
         )
         assert isinstance(out, CaseOut)
@@ -58,7 +58,7 @@ class TestCasesAPI:
     def test_list_passes_search_params(self, cases_api, mock_client):
         mock_client.request.return_value = {"cases": [], "total_count": 0, "skip": 0}
         cases_api.list(
-            ORG,
+            TEAM,
             skip=10,
             limit=25,
             case_id_search="CLM",
@@ -67,7 +67,7 @@ class TestCasesAPI:
         )
         mock_client.request.assert_called_once_with(
             "GET",
-            f"/v0/orgs/{ORG}/cases",
+            f"/v0/teams/{TEAM}/cases",
             params={
                 "skip": 10,
                 "limit": 25,
@@ -83,7 +83,7 @@ class TestCasesAPI:
         sort = [{"field": "updated_at", "sort": "desc"}]
         filters = {"items": [], "logicOperator": "and"}
         cases_api.list(
-            ORG,
+            TEAM,
             updated_after="2026-01-01T00:00:00Z",
             updated_before="2026-12-31T23:59:59Z",
             sort=sort,
@@ -91,7 +91,7 @@ class TestCasesAPI:
         )
         mock_client.request.assert_called_once_with(
             "GET",
-            f"/v0/orgs/{ORG}/cases",
+            f"/v0/teams/{TEAM}/cases",
             params={
                 "skip": 0,
                 "limit": 50,
@@ -104,45 +104,45 @@ class TestCasesAPI:
 
     def test_get_case_path(self, cases_api, mock_client):
         mock_client.request.return_value = _case_payload("A:B")
-        cases_api.get(ORG, "A:B")
+        cases_api.get(TEAM, "A:B")
         mock_client.request.assert_called_once_with(
             "GET",
-            f"/v0/orgs/{ORG}/cases/A:B",
+            f"/v0/teams/{TEAM}/cases/A:B",
         )
 
     def test_update_puts_body(self, cases_api, mock_client):
         mock_client.request.return_value = _case_payload()
-        cases_api.update(ORG, "CLM-1", {"name": "New name"})
+        cases_api.update(TEAM, "CLM-1", {"name": "New name"})
         mock_client.request.assert_called_once_with(
             "PUT",
-            f"/v0/orgs/{ORG}/cases/CLM-1",
+            f"/v0/teams/{TEAM}/cases/CLM-1",
             json={"name": "New name"},
         )
 
     def test_delete_cascade_param(self, cases_api, mock_client):
         mock_client.request.return_value = {"message": "Case delete started"}
-        cases_api.delete(ORG, "CLM-1", cascade=True)
+        cases_api.delete(TEAM, "CLM-1", cascade=True)
         mock_client.request.assert_called_once_with(
             "DELETE",
-            f"/v0/orgs/{ORG}/cases/CLM-1",
+            f"/v0/teams/{TEAM}/cases/CLM-1",
             params={"cascade": True},
         )
 
     def test_assign_documents(self, cases_api, mock_client):
         mock_client.request.return_value = {"message": "ok", "count": 2}
-        cases_api.assign_documents(ORG, "CLM-1", ["d1", "d2"])
+        cases_api.assign_documents(TEAM, "CLM-1", ["d1", "d2"])
         mock_client.request.assert_called_once_with(
             "POST",
-            f"/v0/orgs/{ORG}/cases/CLM-1/documents",
+            f"/v0/teams/{TEAM}/cases/CLM-1/documents",
             json={"document_ids": ["d1", "d2"]},
         )
 
     def test_remove_document(self, cases_api, mock_client):
         mock_client.request.return_value = {"message": "ok"}
-        cases_api.remove_document(ORG, "CLM-1", "doc-9")
+        cases_api.remove_document(TEAM, "CLM-1", "doc-9")
         mock_client.request.assert_called_once_with(
             "DELETE",
-            f"/v0/orgs/{ORG}/cases/CLM-1/documents/doc-9",
+            f"/v0/teams/{TEAM}/cases/CLM-1/documents/doc-9",
         )
 
     def test_start_llm_run(self, cases_api, mock_client):
@@ -150,10 +150,10 @@ class TestCasesAPI:
             "message": "Case LLM run queued",
             "queue_message_id": "msg-1",
         }
-        out = cases_api.start_llm_run(ORG, "CLM-1", "prompt-abc")
+        out = cases_api.start_llm_run(TEAM, "CLM-1", "prompt-abc")
         mock_client.request.assert_called_once_with(
             "POST",
-            f"/v0/orgs/{ORG}/cases/CLM-1/runs",
+            f"/v0/teams/{TEAM}/cases/CLM-1/runs",
             json={"prompt_id": "prompt-abc"},
         )
         assert isinstance(out, CaseLlmRunStartResponse)
@@ -168,10 +168,10 @@ class TestCasesAPI:
             "current_document_ids": ["d1"],
             "case_run": None,
         }
-        out = cases_api.get_llm_results(ORG, "CLM-1", "prompt-abc")
+        out = cases_api.get_llm_results(TEAM, "CLM-1", "prompt-abc")
         mock_client.request.assert_called_once_with(
             "GET",
-            f"/v0/orgs/{ORG}/cases/CLM-1/results",
+            f"/v0/teams/{TEAM}/cases/CLM-1/results",
             params={"prompt_id": "prompt-abc"},
         )
         assert isinstance(out, CaseLlmResultsResponse)
@@ -181,19 +181,19 @@ class TestCasesAPI:
 class TestDocumentsAPICaseFields:
     def test_list_includes_case_id_param(self, documents_api, mock_client):
         mock_client.request.return_value = {"documents": [], "total_count": 0, "skip": 0}
-        documents_api.list(ORG, case_id="CLM-99")
+        documents_api.list(TEAM, case_id="CLM-99")
         mock_client.request.assert_called_once_with(
             "GET",
-            f"/v0/orgs/{ORG}/documents",
+            f"/v0/teams/{TEAM}/documents",
             params={"skip": 0, "limit": 10, "case_id": "CLM-99"},
         )
 
     def test_update_sends_case_id(self, documents_api, mock_client):
         mock_client.request.return_value = {"message": "ok"}
-        documents_api.update(ORG, "doc-1", case_id=None)
+        documents_api.update(TEAM, "doc-1", case_id=None)
         mock_client.request.assert_called_once_with(
             "PUT",
-            f"/v0/orgs/{ORG}/documents/doc-1",
+            f"/v0/teams/{TEAM}/documents/doc-1",
             json={"case_id": None},
         )
 
@@ -206,10 +206,10 @@ class TestDocumentsAPICaseFields:
                 "case_id": "CLM-1",
             }
         ]
-        documents_api.upload(ORG, payload)
+        documents_api.upload(TEAM, payload)
         mock_client.request.assert_called_once_with(
             "POST",
-            f"/v0/orgs/{ORG}/documents",
+            f"/v0/teams/{TEAM}/documents",
             json={"documents": payload},
         )
 

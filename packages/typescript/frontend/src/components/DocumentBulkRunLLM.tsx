@@ -2,7 +2,7 @@ import { toastActionError } from '@/utils/toastActionError';
 import { forwardRef, useImperativeHandle, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Prompt, BulkAnalyzeLLMResponse } from '@docrouter/sdk';
 import { Tag } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { toast } from 'sonner';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import SingleTagSelector from './SingleTagSelector';
@@ -68,7 +68,7 @@ async function runWithConcurrency(
 }
 
 interface DocumentBulkRunLLMProps {
-  organizationId: string;
+  teamId: string;
   searchParameters: DocumentListSearchParameters;
   totalDocuments: number;
   disabled?: boolean;
@@ -110,8 +110,8 @@ export interface DocumentBulkRunLLMRef {
 type ExecutionMode = 'all' | 'missing' | 'outdated';
 
 export const DocumentBulkRunLLM = forwardRef<DocumentBulkRunLLMRef, DocumentBulkRunLLMProps>(
-  ({ organizationId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
-    const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  ({ teamId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
+    const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
     const [selectedTag, setSelectedTag] = useState<Tag | null>(null);
     const [executionMode, setExecutionMode] = useState<ExecutionMode>('outdated');
     const [parallelRuns, setParallelRuns] = useState(readParallelRunsFromSession);
@@ -226,7 +226,7 @@ export const DocumentBulkRunLLM = forwardRef<DocumentBulkRunLLMRef, DocumentBulk
       setTotalAnalysisItems(0);
 
       try {
-        const response = await docRouterOrgApi.bulkAnalyzeLLM({
+        const response = await docRouterTeamApi.bulkAnalyzeLLM({
           tagId: selectedTag.id,
           mode: executionMode,
           documentFilters: buildDocumentFilters(),
@@ -293,7 +293,7 @@ export const DocumentBulkRunLLM = forwardRef<DocumentBulkRunLLMRef, DocumentBulk
           analysisAbortController.current = null;
         }
       }
-    }, [selectedTag, executionMode, buildDocumentFilters, docRouterOrgApi]);
+    }, [selectedTag, executionMode, buildDocumentFilters, docRouterTeamApi]);
 
     // Analyze what needs to be executed when tag selection, mode, or search parameters change
     useEffect(() => {
@@ -449,7 +449,7 @@ export const DocumentBulkRunLLM = forwardRef<DocumentBulkRunLLMRef, DocumentBulk
             markExecutionStatus(group, execution.documentId, { status: 'running' });
 
             try {
-              await docRouterOrgApi.runLLM({
+              await docRouterTeamApi.runLLM({
                 documentId: execution.documentId,
                 promptRevId: execution.prompt.prompt_revid,
                 force: executionMode === 'all',

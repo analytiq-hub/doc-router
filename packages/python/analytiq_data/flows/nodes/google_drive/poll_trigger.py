@@ -11,7 +11,7 @@ from .api import (
     GoogleDriveApiError,
     google_api_request,
     google_api_request_all_items,
-    resolve_oauth_access_token_for_org,
+    resolve_oauth_access_token_for_team,
 )
 from .helpers import DRIVE_FOLDER_MIME, normalize_drive_watch_id
 
@@ -143,7 +143,7 @@ async def poll_google_drive_trigger(
     now = _utc_now_iso()
     start_date = context.get_static(LAST_TIME_CHECKED_KEY) or now
 
-    token = await resolve_oauth_access_token_for_org(context.organization_id, node)
+    token = await resolve_oauth_access_token_for_team(context.team_id, node)
 
     if testing:
         await _verify_watch_resource(

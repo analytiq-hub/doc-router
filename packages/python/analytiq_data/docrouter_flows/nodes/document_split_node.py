@@ -181,7 +181,7 @@ class DocRouterDocumentSplitNode:
 
             for pdf_name, ref in pdf_entries:
                 pdf_bytes = await ad.flows.get_binary_stream(
-                    ref, context.analytiq_client, organization_id=context.organization_id
+                    ref, context.analytiq_client, team_id=context.team_id
                 )
                 pages, is_empty_pdf = await asyncio.to_thread(
                     _split_pdf_pages_sync,

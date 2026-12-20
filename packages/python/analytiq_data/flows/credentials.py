@@ -1,5 +1,5 @@
 """
-Org-scoped credential lookup for flow nodes (see docs/docrouter_credentials.md).
+Team-scoped credential lookup for flow nodes (see docs/docrouter_credentials.md).
 
 When ``credentials`` documents exist, decrypted payloads are returned per credential id.
 """
@@ -24,14 +24,14 @@ async def ensure_credentials_indexes(analytiq_client) -> None:
 
     db = analytiq_client.mongodb_async[analytiq_client.env]
 
-    # Efficient filtering by org and kind (non-unique).
+    # Efficient filtering by team and kind (non-unique).
     try:
         await db.credentials.create_index(
-            [("organization_id", 1), ("kind_key", 1)],
-            name="credentials_org_kind_key",
+            [("team_id", 1), ("kind_key", 1)],
+            name="credentials_team_kind_key",
             background=True,
         )
-        logger.info("Ensured index on credentials (organization_id, kind_key)")
+        logger.info("Ensured index on credentials (team_id, kind_key)")
     except Exception as e:
         # Index might already exist or have an equivalent definition.
         s = str(e).lower()
@@ -58,11 +58,11 @@ async def ensure_flow_oauth_state_indexes(analytiq_client) -> None:
 
 
 async def _fetch_credential_fields_and_doc(
-    organization_id: str, credential_id: str
+    team_id: str, credential_id: str
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Single ``find_one`` plus decrypt. Returns ``(fields, doc)``; ``doc`` is None if missing."""
 
-    if not credential_id or not organization_id:
+    if not credential_id or not team_id:
         return {}, None
     try:
         from bson import ObjectId
@@ -75,7 +75,7 @@ async def _fetch_credential_fields_and_doc(
     try:
         db = ad.common.get_async_db()
         doc = await db.credentials.find_one(
-            {"_id": oid, "organization_id": organization_id}
+            {"_id": oid, "team_id": team_id}
         )
         if not doc:
             return {}, None
@@ -93,19 +93,19 @@ async def _fetch_credential_fields_and_doc(
         return {}, None
 
 
-async def fetch_credential_fields(organization_id: str, credential_id: str) -> dict[str, Any]:
+async def fetch_credential_fields(team_id: str, credential_id: str) -> dict[str, Any]:
     """
     Load and decrypt one saved credential by id.
 
     Returns an empty dict if the document is missing or decryption fails.
     """
 
-    fields, _ = await _fetch_credential_fields_and_doc(organization_id, credential_id)
+    fields, _ = await _fetch_credential_fields_and_doc(team_id, credential_id)
     return fields
 
 
 async def fetch_credential_kind_and_fields(
-    organization_id: str, credential_id: str
+    team_id: str, credential_id: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Load one credential's kind definition (from ``kind_key``) and decrypted fields.
@@ -114,7 +114,7 @@ async def fetch_credential_kind_and_fields(
     returns ``({}, fields)`` with fields still populated when decryption succeeds.
     """
 
-    fields, doc = await _fetch_credential_fields_and_doc(organization_id, credential_id)
+    fields, doc = await _fetch_credential_fields_and_doc(team_id, credential_id)
     if not fields:
         return {}, {}
 
@@ -131,7 +131,7 @@ async def fetch_credential_kind_and_fields(
         from analytiq_data.flows.credential_runtime import apply_runtime_credential_updates
 
         updated = await apply_runtime_credential_updates(
-            organization_id, credential_id, kind, fields
+            team_id, credential_id, kind, fields
         )
         return kind, updated
     except Exception as e:

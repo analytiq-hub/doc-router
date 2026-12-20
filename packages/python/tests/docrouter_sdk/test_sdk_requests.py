@@ -19,7 +19,7 @@ sys.path.append(str(TOP_DIR / "packages"))
 
 # Import test utilities using absolute import
 from tests.conftest_utils import (
-    client as api_client, TEST_ORG_ID, 
+    client as api_client, TEST_TEAM_ID, 
     get_auth_headers
 )
 

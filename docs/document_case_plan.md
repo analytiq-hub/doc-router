@@ -4,9 +4,9 @@ Hyperscience groups work under a persisted **Case ID** ([case collation](https:/
 
 ## Goal
 
-Org **cases** group documents for browse, bulk actions, and **one prompt over all documents in the case**. Uploads and flows **assign** documents by **`case_id`**; remove-from-case does **not** delete the document.
+Team **cases** group documents for browse, bulk actions, and **one prompt over all documents in the case**. Uploads and flows **assign** documents by **`case_id`**; remove-from-case does **not** delete the document.
 
-Org-wide **roles and permissions** (phase 3) are specified in [`permissions.md`](permissions.md). Per-case ACL stays deferred there.
+Team-wide **roles and permissions** (phase 3) are specified in [`permissions.md`](permissions.md). Per-case ACL stays deferred there.
 
 Document **tags** still drive OCR/LLM/flows. Case tags/metadata classify the case only; assign does not copy case metadata onto documents unless a client or flow sets it.
 
@@ -18,7 +18,7 @@ Document **tags** still drive OCR/LLM/flows. Case tags/metadata classify the cas
 - **Tags and metadata** on cases, same as documents (`tag_ids`, `Dict[str, str]`, trim/empty rules). No server-side case-to-case links—metadata values are plain strings (e.g. `policy_number=POL-998` is not validated as another case id).
 - **Document assign is by `case_id` only** on all write APIs (upload, PUT, bulk assign route). No `case_name` or `create_case_if_missing` on document endpoints. Unknown or deleting case → error. **Create** cases via `POST .../cases` first (UI, SDK, agents, or a separate flow node).
 - **UI discovery (Option A):** Users may **search** cases (`GET .../cases?case_id_search=`) and pick a row, or **create** a case in the SPA, then pass the resolved **`case_id`** on upload/update. Bulk assign uses **case id** only.
-- **Delete case:** clear `case_id` on docs by default; optional org **admin** **cascade** deletes member documents via `delete_doc` (§2.4); see [`permissions.md`](permissions.md).
+- **Delete case:** clear `case_id` on docs by default; optional team **admin** **cascade** deletes member documents via `delete_doc` (§2.4); see [`permissions.md`](permissions.md).
 - **Phase 2:** case prompt runs; **retire** prompt `peer_match_keys` (removed from API; legacy request fields ignored—§4.1).
 - **OCR re-run:** does **not** require refreshing stored LLM results (per-document or case-scoped). Re-run case or document prompts explicitly when new OCR text should be extracted.
 
@@ -28,7 +28,7 @@ Document **tags** still drive OCR/LLM/flows. Case tags/metadata classify the cas
 
 ```json
 {
-  "organization_id": "org1",
+  "team_id": "team1",
   "case_id": "507f1f77bcf86cd799439011",
   "name": "CLM-123",
   "tag_ids": ["..."],
@@ -40,7 +40,7 @@ Document **tags** still drive OCR/LLM/flows. Case tags/metadata classify the cas
 }
 ```
 
-- Indexes: unique `(organization_id, case_id)`; `(organization_id, updated_at desc)`; `(organization_id, tag_ids)`. Optional metadata wildcard on `cases` if needed (MongoDB 7+).
+- Indexes: unique `(team_id, case_id)`; `(team_id, updated_at desc)`; `(team_id, tag_ids)`. Optional metadata wildcard on `cases` if needed (MongoDB 7+).
 - `updated_at` bumps on case edits and on assign/remove (§2.2).
 - `deleting_at`: set during delete; case hidden from lists; assigns return `409`.
 - **Document count:** computed at read time, not stored.
@@ -52,7 +52,7 @@ Document **tags** still drive OCR/LLM/flows. Case tags/metadata classify the cas
 | `case_id` | 1 | `str \| null` |
 | `updated_at` | 1 | Bumped on document **metadata** writes (below). Case run staleness (§4.2). |
 
-Index: `(organization_id, case_id, upload_date desc)`.
+Index: `(team_id, case_id, upload_date desc)`.
 
 **Document `updated_at`:** set when `document_name`, `tag_ids`, `metadata`, or `case_id` changes (upload, PUT, bulk, assign-to-case, flow writes that touch those fields). **Do not** bump on OCR completion or OCR re-run—stored LLM and case LLM results stay valid until the user re-runs a prompt. Use one document update helper for the fields above. Optional backfill: `updated_at = upload_date` where missing.
 
@@ -61,7 +61,7 @@ Index: `(organization_id, case_id, upload_date desc)`.
 | | Case | Document |
 |---|------|----------|
 | Purpose | Business grouping, case-level fields | File processing, extraction |
-| Tags | e.g. claim / policy (org-defined) | Processing tags |
+| Tags | e.g. claim / policy (team-defined) | Processing tags |
 
 ## 2. Backend (phase 1)
 
@@ -73,8 +73,8 @@ Module `analytiq_data/common/cases.py` (eager import in `common/__init__.py`).
 
 | Method | Path | Notes |
 |--------|------|--------|
-| GET/POST | `/v0/orgs/{org}/cases` | **POST** body: `name` (+ optional `tag_ids`, `metadata`); server sets `case_id` |
-| GET/PUT/DELETE | `/v0/orgs/{org}/cases/{case_id}` | DELETE `?cascade=` — default `200`; `cascade=true` → **`202`** (see §2.3) |
+| GET/POST | `/v0/teams/{team}/cases` | **POST** body: `name` (+ optional `tag_ids`, `metadata`); server sets `case_id` |
+| GET/PUT/DELETE | `/v0/teams/{team}/cases/{case_id}` | DELETE `?cascade=` — default `200`; `cascade=true` → **`202`** (see §2.3) |
 | GET/POST/DELETE | `.../cases/{case_id}/documents` | Assign `{ document_ids }`; remove one doc |
 
 Phase 2: `.../runs`, `.../results`.
@@ -93,7 +93,7 @@ Cap **1,000** documents per assign transaction; larger bulks batch.
 
 1. Set `deleting_at` (transaction). A second DELETE with the same `cascade` flag **resumes** an interrupted delete; mismatched `cascade` → `409`.
 2. **Default (`cascade=false`):** synchronous **`200`** — clear `case_id` on all member docs, delete case row and case runs (phase 2). Runs in the API request (fine for typical case sizes).
-3. **`cascade=true` (org admin):** always **`202 Accepted`** — batch-delete member docs via **`delete_doc`** in a FastAPI background task, then remove the case row. Same response for empty or large cases; clients should not expect the case to disappear immediately. Poll **`GET .../cases/{case_id}`** until `404`, or refresh the cases list. If the process restarts mid-delete, call DELETE again with the same `cascade=true` to resume. UI confirms with count + typed case id.
+3. **`cascade=true` (team admin):** always **`202 Accepted`** — batch-delete member docs via **`delete_doc`** in a FastAPI background task, then remove the case row. Same response for empty or large cases; clients should not expect the case to disappear immediately. Poll **`GET .../cases/{case_id}`** until `404`, or refresh the cases list. If the process restarts mid-delete, call DELETE again with the same `cascade=true` to resume. UI confirms with count + typed case id.
 
 Very large non-cascade deletes (many docs to unassign) may later move to **`202` + queue worker**; phase 1 keeps them synchronous.
 
@@ -114,7 +114,7 @@ Run app migrations on each environment before relying on new case ids/names. Aft
 - **Cases** list + **case detail** (tags, metadata, documents, delete with cascade). Columns and forms use **`name`**.
 - **Documents:** filter by `case_id`; upload/update case block with **None / Find existing / Create new case** → resolved **`case_id` only** on save; case chip on document list; bulk assign/remove by **case id**.
 
-URLs: `/orgs/{orgId}/cases`, `/orgs/{orgId}/cases/{caseId}`, documents list with `case_id` filter.
+URLs: `/teams/{teamId}/cases`, `/teams/{teamId}/cases/{caseId}`, documents list with `case_id` filter.
 
 ## 4. Case prompt runs (phase 2)
 
@@ -142,7 +142,7 @@ Runs as system on execution; flow definitions editable only by **builder** or **
 
 - **Cases:** `create` with `name`; responses expose `name` and `case_id`. **Documents:** optional `case_id` on upload/update only.
 - **Agents:** `create_case` / `update_case` use `name`; `update_document` assigns via `case_id` when set.
-- Case runs/results in phase 2. Member **`role`** and **`system_role`** in phase 3 ([`permissions.md`](permissions.md)). Phase 4: MCP/agent respect org role.
+- Case runs/results in phase 2. Member **`role`** and **`system_role`** in phase 3 ([`permissions.md`](permissions.md)). Phase 4: MCP/agent respect team role.
 
 ## 7. Phases
 

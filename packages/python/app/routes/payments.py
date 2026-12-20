@@ -10,16 +10,16 @@ from bson import ObjectId
 import asyncio
 
 import analytiq_data as ad
-from analytiq_data.org_permissions import member_has_admin_group
+from analytiq_data.team_permissions import member_has_admin_group
 
 from app.auth import (
     get_admin_user,
     get_current_user,
-    get_org_admin_user,
-    get_org_billing_read_user,
+    get_team_admin_user,
+    get_team_billing_read_user,
     is_system_admin,
 )
-from app.org_auth import require_org_runs_execute
+from app.team_auth import require_team_runs_execute
 from app.models import User
 from app.deployment import is_aws_marketplace
 
@@ -204,10 +204,17 @@ CREDIT_CONFIG = {
     "granted_credits": 100 # Number of credits granted to each user
 }
 
+def _plan_from_stripe_tier(tier: str) -> str:
+    """The plan a Stripe price's ``tier`` metadata names. Prices created before the Team plan was
+    renamed Business say ``team``; read it as ``business`` until the Stripe metadata is updated."""
+    tier = (tier or "").strip()
+    return "business" if tier == "team" else tier
+
+
 # SPU limits per tier - populated from Stripe metadata at startup
 TIER_LIMITS = {
     "individual": 0,
-    "team": 0,
+    "business": 0,
     "enterprise": None     # No limit (custom billing, not in Stripe)
 }
 
@@ -284,19 +291,19 @@ async def get_tier_limits() -> Dict[str, Any]:
         price_type = metadata.get('price_type')
         
         if price_type == 'base':
-            tier = metadata.get('tier', '').strip()
-            if tier in ['individual', 'team']:
+            tier = _plan_from_stripe_tier(metadata.get('tier', ''))
+            if tier in ['individual', 'business']:
                 included_spus = metadata.get('included_spus')
                 if not included_spus:
                     raise ValueError(f"Missing included_spus metadata for {tier} base price {price.id}")
                 TIER_LIMITS[tier] = int(included_spus)
                 logger.info(f"Loaded {tier} SPU limit from Stripe: {included_spus}")
     
-    # Ensure we have non-zero limits for individual and team
+    # Ensure we have non-zero limits for individual and business
     if TIER_LIMITS['individual'] == 0:
         raise ValueError("Individual SPU limit must be non-zero")
-    if TIER_LIMITS['team'] == 0:
-        raise ValueError("Team SPU limit must be non-zero")
+    if TIER_LIMITS['business'] == 0:
+        raise ValueError("Business SPU limit must be non-zero")
 
 async def get_credit_config() -> Dict[str, Any]:
     """
@@ -366,7 +373,7 @@ async def get_credit_config() -> Dict[str, Any]:
     raise ValueError(f"No credit price found in Stripe with price_type=credit for product tag: {STRIPE_PRODUCT_TAG}")
 
 # Function to fetch base pricing from Stripe
-async def get_tier_config(db, org_id: str = None) -> Dict[str, Any]:
+async def get_tier_config(db, team_id: str = None) -> Dict[str, Any]:
     """
     Fetch tier configuration dynamically from Stripe prices (base pricing only) for the configured product
     """
@@ -377,7 +384,7 @@ async def get_tier_config(db, org_id: str = None) -> Dict[str, Any]:
             "base_price": 0.0, 
             "included_spus": None
         },
-        "team": {
+        "business": {
             "base_price_id": None, 
             "base_price": 0.0, 
             "included_spus": None
@@ -415,8 +422,8 @@ async def get_tier_config(db, org_id: str = None) -> Dict[str, Any]:
         if price_type != 'base':
             continue
             
-        tier = metadata.get('tier', '').strip()
-        if tier in ['individual', 'team']:
+        tier = _plan_from_stripe_tier(metadata.get('tier', ''))
+        if tier in ['individual', 'business']:
             included_spus = metadata.get('included_spus')
             if not included_spus:
                 raise ValueError(f"Missing included_spus metadata for {tier} base price {price.id}")
@@ -428,9 +435,9 @@ async def get_tier_config(db, org_id: str = None) -> Dict[str, Any]:
             }
             logger.info(f"Loaded {tier} tier config from Stripe: ${price.unit_amount / 100}, {included_spus} SPUs")
     
-    # Ensure we found both individual and team tiers
-    if 'individual' not in tier_config or 'team' not in tier_config:
-        missing = [t for t in ['individual', 'team'] if t not in tier_config]
+    # Ensure we found both individual and business tiers
+    if 'individual' not in tier_config or 'business' not in tier_config:
+        missing = [t for t in ['individual', 'business'] if t not in tier_config]
         raise ValueError(f"Missing base prices in Stripe for tiers: {missing} (product tag: {STRIPE_PRODUCT_TAG})")
     
     return tier_config
@@ -455,31 +462,31 @@ def format_price_per_spu(price: float) -> str:
 
 async def sync_payments_customers(db) -> Tuple[int, int, List[str]]:
     """
-    Initialize payment customers for all organizations without Stripe API calls.
+    Initialize payment customers for all teams without Stripe API calls.
     Sets up local payment customer records with zero SPU credits, usage, and billing periods.
     This runs regardless of Stripe configuration.
     
     Returns:
-        Tuple containing (total_orgs, successful_syncs, error_messages)
+        Tuple containing (total_teams, successful_syncs, error_messages)
     """
     logger.info("Starting sync of local payment customers (no Stripe APIs)")
     
     try:
-        # Get all organizations from MongoDB
-        orgs = await db.organizations.find().to_list(length=None)
-        total_orgs = len(orgs)
-        local_org_ids = set(str(org["_id"]) for org in orgs)
+        # Get all teams from MongoDB
+        teams = await db.teams.find().to_list(length=None)
+        total_teams = len(teams)
+        local_team_ids = set(str(team["_id"]) for team in teams)
         
         # Get all local payment customers
-        payment_customers_list = await db.payments_customers.find({"org_id": {"$exists": True}}).to_list(length=None)
-        payment_org_ids = set(customer.get("org_id") for customer in payment_customers_list if customer.get("org_id"))
+        payment_customers_list = await db.payments_customers.find({"team_id": {"$exists": True}}).to_list(length=None)
+        payment_team_ids = set(customer.get("team_id") for customer in payment_customers_list if customer.get("team_id"))
         
-        # Find organizations that need local payment customer creation
-        missing_from_payments = local_org_ids - payment_org_ids
-        orphaned_in_payments = payment_org_ids - local_org_ids
+        # Find teams that need local payment customer creation
+        missing_from_payments = local_team_ids - payment_team_ids
+        orphaned_in_payments = payment_team_ids - local_team_ids
         
-        logger.info(f"Total orgs: {total_orgs}")
-        logger.info(f"Payment customers: {len(payment_org_ids)}")
+        logger.info(f"Total teams: {total_teams}")
+        logger.info(f"Payment customers: {len(payment_team_ids)}")
         logger.info(f"Missing from payments: {len(missing_from_payments)}")
         logger.info(f"Orphaned in payments: {len(orphaned_in_payments)}")
         
@@ -489,10 +496,10 @@ async def sync_payments_customers(db) -> Tuple[int, int, List[str]]:
             await _cleanup_orphaned_payment_customers(db, orphaned_in_payments)
         
         if not missing_from_payments:
-            logger.info("All organizations already have local payment customers")
-            return total_orgs, 0, []
+            logger.info("All teams already have local payment customers")
+            return total_teams, 0, []
         
-        # Create local payment customers for missing organizations
+        # Create local payment customers for missing teams
         return await _create_payments_customer_set(db, missing_from_payments)
     
     except Exception as e:
@@ -502,11 +509,11 @@ async def sync_payments_customers(db) -> Tuple[int, int, List[str]]:
 
 async def sync_stripe_customers(db) -> Tuple[int, int, List[str]]:
     """
-    Sync organizations with Stripe customers and update local records.
+    Sync teams with Stripe customers and update local records.
     Skips if Stripe API key is not configured.
     
     Returns:
-        Tuple containing (total_orgs, successful_syncs, error_messages)
+        Tuple containing (total_teams, successful_syncs, error_messages)
     """
     if not stripe_enabled():
         logger.warning("Stripe API key not configured - sync_stripe_customers skipped")
@@ -515,31 +522,31 @@ async def sync_stripe_customers(db) -> Tuple[int, int, List[str]]:
     logger.info("Starting sync of Stripe customers")
     
     try:
-        # Get all organizations from MongoDB
-        orgs = await db.organizations.find().to_list(length=None)
-        total_orgs = len(orgs)
-        local_org_ids = set(str(org["_id"]) for org in orgs)
+        # Get all teams from MongoDB
+        teams = await db.teams.find().to_list(length=None)
+        total_teams = len(teams)
+        local_team_ids = set(str(team["_id"]) for team in teams)
         
-        # Get all Stripe customers with org_id metadata
-        stripe_org_ids, stripe_customer_map = await _get_stripe_customer_org_ids()
+        # Get all Stripe customers with team_id metadata
+        stripe_team_ids, stripe_customer_map = await _get_stripe_customer_team_ids()
         
-        # Find organizations that need Stripe syncing
-        missing_from_stripe = local_org_ids - stripe_org_ids
-        orphaned_in_stripe = stripe_org_ids - local_org_ids
+        # Find teams that need Stripe syncing
+        missing_from_stripe = local_team_ids - stripe_team_ids
+        orphaned_in_stripe = stripe_team_ids - local_team_ids
         
         # Find existing payment customers that need stripe_customer_id updated
-        existing_stripe_orgs = local_org_ids & stripe_org_ids
+        existing_stripe_teams = local_team_ids & stripe_team_ids
         payment_customers_needing_update = set()
         
-        if existing_stripe_orgs:
+        if existing_stripe_teams:
             # Check which payment customers are missing stripe_customer_id
-            for org_id in existing_stripe_orgs:
-                payment_customer = await db.payments_customers.find_one({"org_id": org_id})
+            for team_id in existing_stripe_teams:
+                payment_customer = await db.payments_customers.find_one({"team_id": team_id})
                 if payment_customer and not payment_customer.get("stripe_customer_id"):
-                    payment_customers_needing_update.add(org_id)
+                    payment_customers_needing_update.add(team_id)
         
-        logger.info(f"Total orgs: {total_orgs}")
-        logger.info(f"Stripe customers: {len(stripe_org_ids)}")
+        logger.info(f"Total teams: {total_teams}")
+        logger.info(f"Stripe customers: {len(stripe_team_ids)}")
         logger.info(f"Missing from Stripe: {len(missing_from_stripe)}")
         logger.info(f"Orphaned in Stripe: {len(orphaned_in_stripe)}")
         logger.info(f"Payment customers needing stripe_customer_id update: {len(payment_customers_needing_update)}")
@@ -549,15 +556,15 @@ async def sync_stripe_customers(db) -> Tuple[int, int, List[str]]:
             logger.info(f"Cleaning up {len(orphaned_in_stripe)} orphaned Stripe customers")
             await _cleanup_orphaned_stripe_customers(db, orphaned_in_stripe, stripe_customer_map)
         
-        # Combine orgs that need syncing: new Stripe customers + existing customers needing update
-        orgs_to_sync = missing_from_stripe | payment_customers_needing_update
+        # Combine teams that need syncing: new Stripe customers + existing customers needing update
+        teams_to_sync = missing_from_stripe | payment_customers_needing_update
         
-        if not orgs_to_sync:
-            logger.info("All organizations have properly linked Stripe customers")
-            return total_orgs, 0, []
+        if not teams_to_sync:
+            logger.info("All teams have properly linked Stripe customers")
+            return total_teams, 0, []
         
-        # Sync the organizations that need Stripe customers or updates
-        return await _create_stripe_customer_set(db, orgs_to_sync)
+        # Sync the teams that need Stripe customers or updates
+        return await _create_stripe_customer_set(db, teams_to_sync)
     
     except Exception as e:
         logger.error(f"Error during Stripe customer sync: {e}")
@@ -566,38 +573,38 @@ async def sync_stripe_customers(db) -> Tuple[int, int, List[str]]:
 
 async def sync_all_customers(db) -> Tuple[int, int, List[str]]:
     """
-    Differential sync: sync organizations to both Stripe and payments_customers collection.
-    Ensures all organizations have both Stripe customers and local payment customer records.
+    Differential sync: sync teams to both Stripe and payments_customers collection.
+    Ensures all teams have both Stripe customers and local payment customer records.
     
     Returns:
-        Tuple containing (total_orgs, successful_syncs, error_messages)
+        Tuple containing (total_teams, successful_syncs, error_messages)
     """
     logger.info("Starting differential sync of customers with Stripe and payments_customers")
     
     try:
-        # First, ensure all orgs have local payment customers
+        # First, ensure all teams have local payment customers
         payments_result = await sync_payments_customers(db)
         
         # Then, sync with Stripe if configured
         stripe_result = await sync_stripe_customers(db)
         
         # Combine results
-        total_orgs = max(payments_result[0], stripe_result[0])
+        total_teams = max(payments_result[0], stripe_result[0])
         successful_syncs = payments_result[1] + stripe_result[1]
         errors = payments_result[2] + stripe_result[2]
         
         logger.info(f"Combined sync completed: {successful_syncs} total operations, {len(errors)} errors")
-        return total_orgs, successful_syncs, errors
+        return total_teams, successful_syncs, errors
     
     except Exception as e:
         logger.error(f"Error during differential customer sync: {e}")
         return 0, 0, [f"Global error: {str(e)}"]
 
-async def _get_stripe_customer_org_ids() -> Tuple[set, Dict[str, str]]:
-    """Get all org_ids from Stripe customers metadata for the current product and return mapping to customer_ids"""
+async def _get_stripe_customer_team_ids() -> Tuple[set, Dict[str, str]]:
+    """Get all team_ids from Stripe customers metadata for the current product and return mapping to customer_ids"""
     try:
-        org_ids = set()
-        customer_map = {}  # org_id -> stripe_customer_id
+        team_ids = set()
+        customer_map = {}  # team_id -> stripe_customer_id
         has_more = True
         starting_after = None
         
@@ -614,30 +621,30 @@ async def _get_stripe_customer_org_ids() -> Tuple[set, Dict[str, str]]:
                 if customer_product != STRIPE_PRODUCT_TAG:
                     continue  # Skip customers from other products (e.g., SigAgent)
                 
-                org_id = customer.metadata.get("org_id")
-                if org_id:
-                    org_ids.add(org_id)
-                    customer_map[org_id] = customer.id
+                team_id = customer.metadata.get("org_id")
+                if team_id:
+                    team_ids.add(team_id)
+                    customer_map[team_id] = customer.id
             
             has_more = customers.has_more
             if has_more and customers.data:
                 starting_after = customers.data[-1].id
         
-        return org_ids, customer_map
+        return team_ids, customer_map
     
     except Exception as e:
-        logger.error(f"Error getting Stripe customer org_ids: {e}")
+        logger.error(f"Error getting Stripe customer team_ids: {e}")
         return set(), {}
 
-async def _cleanup_orphaned_stripe_customers(db, orphaned_org_ids: set, stripe_customer_map: Dict[str, str]) -> Tuple[int, List[str]]:
-    """Delete orphaned Stripe customers that don't have corresponding organizations"""
+async def _cleanup_orphaned_stripe_customers(db, orphaned_team_ids: set, stripe_customer_map: Dict[str, str]) -> Tuple[int, List[str]]:
+    """Delete orphaned Stripe customers that don't have corresponding teams"""
     deleted_count = 0
     errors = []
     
-    logger.info(f"Starting cleanup of {len(orphaned_org_ids)} orphaned Stripe customers")
+    logger.info(f"Starting cleanup of {len(orphaned_team_ids)} orphaned Stripe customers")
     
-    for org_id in orphaned_org_ids:
-        stripe_customer_id = stripe_customer_map.get(org_id)
+    for team_id in orphaned_team_ids:
+        stripe_customer_id = stripe_customer_map.get(team_id)
         if not stripe_customer_id:
             continue
             
@@ -646,43 +653,43 @@ async def _cleanup_orphaned_stripe_customers(db, orphaned_org_ids: set, stripe_c
             subscriptions = await StripeAsync.subscription_list(customer=stripe_customer_id, status="active")
             
             if subscriptions.data:
-                logger.warning(f"Skipping deletion of customer {stripe_customer_id} (org_id: {org_id}) - has active subscriptions")
+                logger.warning(f"Skipping deletion of customer {stripe_customer_id} (team_id: {team_id}) - has active subscriptions")
                 continue
             
             # Delete the customer from Stripe
             await StripeAsync.customer_delete(stripe_customer_id)
             
             # Also clean up from local payments_customers collection
-            await db.payments_customers.delete_one({"org_id": org_id})
+            await db.payments_customers.delete_one({"team_id": team_id})
             
             deleted_count += 1
-            logger.info(f"Deleted orphaned Stripe customer {stripe_customer_id} (org_id: {org_id})")
+            logger.info(f"Deleted orphaned Stripe customer {stripe_customer_id} (team_id: {team_id})")
             
         except Exception as e:
-            error_msg = f"Error deleting orphaned customer {stripe_customer_id} (org_id: {org_id}): {str(e)}"
+            error_msg = f"Error deleting orphaned customer {stripe_customer_id} (team_id: {team_id}): {str(e)}"
             logger.error(error_msg)
             errors.append(error_msg)
     
     logger.info(f"Cleanup completed: {deleted_count} orphaned customers deleted")
     return deleted_count, errors
 
-async def _cleanup_orphaned_payment_customers(db, orphaned_org_ids: set) -> Tuple[int, List[str]]:
-    """Delete orphaned payment customers that don't have corresponding organizations"""
+async def _cleanup_orphaned_payment_customers(db, orphaned_team_ids: set) -> Tuple[int, List[str]]:
+    """Delete orphaned payment customers that don't have corresponding teams"""
     deleted_count = 0
     errors = []
     
-    logger.info(f"Starting cleanup of {len(orphaned_org_ids)} orphaned payment customers")
+    logger.info(f"Starting cleanup of {len(orphaned_team_ids)} orphaned payment customers")
     
-    for org_id in orphaned_org_ids:
+    for team_id in orphaned_team_ids:
         try:
             # Delete the payment customer record
-            result = await db.payments_customers.delete_one({"org_id": org_id})
+            result = await db.payments_customers.delete_one({"team_id": team_id})
             if result.deleted_count > 0:
                 deleted_count += 1
-                logger.info(f"Deleted orphaned payment customer for org_id: {org_id}")
+                logger.info(f"Deleted orphaned payment customer for team_id: {team_id}")
             
         except Exception as e:
-            error_msg = f"Error deleting orphaned payment customer for org_id {org_id}: {str(e)}"
+            error_msg = f"Error deleting orphaned payment customer for team_id {team_id}: {str(e)}"
             logger.error(error_msg)
             errors.append(error_msg)
     
@@ -690,22 +697,22 @@ async def _cleanup_orphaned_payment_customers(db, orphaned_org_ids: set) -> Tupl
     return deleted_count, errors
 
 
-async def _create_payments_customer_set(db, org_ids_to_create: set) -> Tuple[int, int, List[str]]:
-    """Create local payment customer records for organizations without Stripe API calls"""
+async def _create_payments_customer_set(db, team_ids_to_create: set) -> Tuple[int, int, List[str]]:
+    """Create local payment customer records for teams without Stripe API calls"""
     successful = 0
     errors = []
     
     # Process in batches of 10
-    org_ids_list = list(org_ids_to_create)
+    team_ids_list = list(team_ids_to_create)
     batch_size = 10
     
-    for i in range(0, len(org_ids_list), batch_size):
-        batch = org_ids_list[i:i + batch_size]
+    for i in range(0, len(team_ids_list), batch_size):
+        batch = team_ids_list[i:i + batch_size]
         
-        # Create tasks for each org in the batch
+        # Create tasks for each team in the batch
         tasks = []
-        for org_id in batch:
-            task = _create_payments_customer(db, org_id=org_id)
+        for team_id in batch:
+            task = _create_payments_customer(db, team_id=team_id)
             tasks.append(task)
         
         # Execute batch in parallel
@@ -714,41 +721,41 @@ async def _create_payments_customer_set(db, org_ids_to_create: set) -> Tuple[int
             
             for idx, result in enumerate(results):
                 if isinstance(result, Exception):
-                    error_msg = f"Error creating local payment customer for org {batch[idx]}: {str(result)}"
+                    error_msg = f"Error creating local payment customer for team {batch[idx]}: {str(result)}"
                     logger.error(error_msg)
                     errors.append(error_msg)
                 elif result:
                     successful += 1
                 else:
-                    errors.append(f"Failed to create local payment customer for org {batch[idx]}")
+                    errors.append(f"Failed to create local payment customer for team {batch[idx]}")
         
         except Exception as e:
             error_msg = f"Error processing local payment customer batch: {str(e)}"
             logger.error(error_msg)
             errors.append(error_msg)
         
-        logger.info(f"Processed batch {i//batch_size + 1}/{(len(org_ids_list) + batch_size - 1)//batch_size}")
+        logger.info(f"Processed batch {i//batch_size + 1}/{(len(team_ids_list) + batch_size - 1)//batch_size}")
     
-    logger.info(f"Local payment customer creation completed: {successful}/{len(org_ids_list)} customers created")
-    return len(org_ids_list), successful, errors
+    logger.info(f"Local payment customer creation completed: {successful}/{len(team_ids_list)} customers created")
+    return len(team_ids_list), successful, errors
 
 
-async def _create_stripe_customer_set(db, org_ids_to_sync: set) -> Tuple[int, int, List[str]]:
-    """Sync only the specified organization IDs with Stripe"""
+async def _create_stripe_customer_set(db, team_ids_to_sync: set) -> Tuple[int, int, List[str]]:
+    """Sync only the specified team IDs with Stripe"""
     successful = 0
     errors = []
     
     # Process in batches of 10
-    org_ids_list = list(org_ids_to_sync)
+    team_ids_list = list(team_ids_to_sync)
     batch_size = 10
     
-    for i in range(0, len(org_ids_list), batch_size):
-        batch = org_ids_list[i:i + batch_size]
+    for i in range(0, len(team_ids_list), batch_size):
+        batch = team_ids_list[i:i + batch_size]
         
-        # Create tasks for each org in the batch
+        # Create tasks for each team in the batch
         tasks = []
-        for org_id in batch:
-            task = sync_customer(db, org_id=org_id)
+        for team_id in batch:
+            task = sync_customer(db, team_id=team_id)
             tasks.append(task)
         
         # Execute batch in parallel
@@ -757,54 +764,54 @@ async def _create_stripe_customer_set(db, org_ids_to_sync: set) -> Tuple[int, in
             
             for idx, result in enumerate(results):
                 if isinstance(result, Exception):
-                    error_msg = f"Error syncing Stripe customer for org {batch[idx]}: {str(result)}"
+                    error_msg = f"Error syncing Stripe customer for team {batch[idx]}: {str(result)}"
                     logger.error(error_msg)
                     errors.append(error_msg)
                 elif result:
                     successful += 1
                 else:
-                    errors.append(f"Failed to create/get Stripe customer for org {batch[idx]}")
+                    errors.append(f"Failed to create/get Stripe customer for team {batch[idx]}")
         
         except Exception as e:
             error_msg = f"Error processing Stripe sync batch: {str(e)}"
             logger.error(error_msg)
             errors.append(error_msg)
         
-        logger.info(f"Processed batch {i//batch_size + 1}/{(len(org_ids_list) + batch_size - 1)//batch_size}")
+        logger.info(f"Processed batch {i//batch_size + 1}/{(len(team_ids_list) + batch_size - 1)//batch_size}")
     
-    logger.info(f"Stripe sync completed: {successful}/{len(org_ids_list)} customers synchronized")
-    return len(org_ids_list), successful, errors
+    logger.info(f"Stripe sync completed: {successful}/{len(team_ids_list)} customers synchronized")
+    return len(team_ids_list), successful, errors
 
 
-async def _create_payments_customer(db, org_id: str) -> Dict[str, Any]:
+async def _create_payments_customer(db, team_id: str) -> Dict[str, Any]:
     """Create a local payment customer record without Stripe API calls"""
-    logger.info(f"Creating local payment customer for org_id: {org_id}")
+    logger.info(f"Creating local payment customer for team_id: {team_id}")
 
     try:
-        # Get the org details
-        org = await db.organizations.find_one({"_id": ObjectId(org_id)})
-        if not org:
-            logger.error(f"No organization found for org_id: {org_id}")
+        # Get the team details
+        team = await db.teams.find_one({"_id": ObjectId(team_id)})
+        if not team:
+            logger.error(f"No team found for team_id: {team_id}")
             return None
             
-        org_name = org.get("name")
+        team_name = team.get("name")
 
         # Get the first admin member
         user_id = None
-        members = org.get("members", [])
+        members = team.get("members", [])
         for member in members:
             if member_has_admin_group(member):
                 user_id = str(member.get("user_id"))
                 break
         
         if not user_id:
-            logger.error(f"No admin member found for org_id: {org_id}")
+            logger.error(f"No admin member found for team_id: {team_id}")
             return None
 
         # Get the user details
         user = await db.users.find_one({"_id": ObjectId(user_id)})
         if not user:
-            logger.error(f"No user found for user_id: {user_id} in org_id: {org_id}")
+            logger.error(f"No user found for user_id: {user_id} in team_id: {team_id}")
             return None
         
         user_name = user.get("name")
@@ -819,14 +826,14 @@ async def _create_payments_customer(db, org_id: str) -> Dict[str, Any]:
             return None
 
         # Check if customer already exists
-        existing_customer = await db.payments_customers.find_one({"org_id": org_id})
+        existing_customer = await db.payments_customers.find_one({"team_id": team_id})
         if existing_customer:
-            logger.info(f"Local payment customer already exists for org_id: {org_id}")
+            logger.info(f"Local payment customer already exists for team_id: {team_id}")
             return existing_customer
 
         # Create new local payment customer with zero values
         customer = {
-            "org_id": org_id,
+            "team_id": team_id,
             "user_id": user_id,
             "stripe_customer_id": None,  # No Stripe customer yet
             "user_name": user_name,
@@ -845,24 +852,24 @@ async def _create_payments_customer(db, org_id: str) -> Dict[str, Any]:
         }
 
         await db.payments_customers.insert_one(customer)
-        logger.info(f"Created local payment customer for org_id: {org_id}, user_id: {user_id}")
+        logger.info(f"Created local payment customer for team_id: {team_id}, user_id: {user_id}")
 
         return customer
     
     except Exception as e:
-        logger.error(f"Error creating local payment customer for org_id {org_id}: {e}")
+        logger.error(f"Error creating local payment customer for team_id {team_id}: {e}")
         raise e
 
-async def get_payment_customer(db, org_id: str) -> Dict[str, Any]:
+async def get_payment_customer(db, team_id: str) -> Dict[str, Any]:
     """
     Get local payment customer data (fast, no Stripe API calls)
     Returns local MongoDB payment customer record
     """
-    return await db.payments_customers.find_one({"org_id": org_id})
+    return await db.payments_customers.find_one({"team_id": team_id})
 
-async def get_stripe_customer(db, org_id: str) -> Dict[str, Any]:
+async def get_stripe_customer(db, team_id: str) -> Dict[str, Any]:
     """
-    Get the Stripe customer for the given org_id (calls Stripe API - use sparingly)
+    Get the Stripe customer for the given team_id (calls Stripe API - use sparingly)
     For most use cases, prefer get_payment_customer() which uses local data
     """
     if not stripe_enabled():
@@ -870,7 +877,7 @@ async def get_stripe_customer(db, org_id: str) -> Dict[str, Any]:
         return None
 
     # First try local lookup for faster performance
-    payment_customer = await get_payment_customer(db, org_id)
+    payment_customer = await get_payment_customer(db, team_id)
     if payment_customer and payment_customer.get("stripe_customer_id"):
         stripe_customer_id = payment_customer["stripe_customer_id"]
         try:
@@ -884,8 +891,8 @@ async def get_stripe_customer(db, org_id: str) -> Dict[str, Any]:
             logger.warning(f"Could not retrieve Stripe customer {stripe_customer_id}: {e}")
 
     # Fallback to Stripe search - filter by product tag to avoid cross-product conflicts
-    logger.info(f"Local lookup failed, searching Stripe for org_id: {org_id}")
-    stripe_customer_list = await StripeAsync.customer_search(query=f"metadata['org_id']:'{org_id}' AND metadata['product']:'{STRIPE_PRODUCT_TAG}'")
+    logger.info(f"Local lookup failed, searching Stripe for team_id: {team_id}")
+    stripe_customer_list = await StripeAsync.customer_search(query=f"metadata['org_id']:'{team_id}' AND metadata['product']:'{STRIPE_PRODUCT_TAG}'")
         
     if stripe_customer_list and stripe_customer_list.data:
         # Filter results to ensure they belong to this product (search query might not be perfect)
@@ -895,47 +902,47 @@ async def get_stripe_customer(db, org_id: str) -> Dict[str, Any]:
         ]
         
         if len(filtered_customers) > 1:
-            logger.warning(f"Multiple Stripe customers found for org_id: {org_id} with product: {STRIPE_PRODUCT_TAG}")
+            logger.warning(f"Multiple Stripe customers found for team_id: {team_id} with product: {STRIPE_PRODUCT_TAG}")
         
         if filtered_customers:
             return filtered_customers[0]
     
-    logger.info(f"No Stripe customers found for org_id: {org_id} with product: {STRIPE_PRODUCT_TAG}")
+    logger.info(f"No Stripe customers found for team_id: {team_id} with product: {STRIPE_PRODUCT_TAG}")
     return None
 
 # Helper functions
-async def sync_payments_customer(db, org_id: str) -> Dict[str, Any]:
+async def sync_payments_customer(db, team_id: str) -> Dict[str, Any]:
     """Create or update local payment customer record (no Stripe API calls)"""
 
-    logger.info(f"Syncing local payments customer for org_id: {org_id}")
+    logger.info(f"Syncing local payments customer for team_id: {team_id}")
 
     try:
-        # Get organization details
-        org = await db["organizations"].find_one({"_id": ObjectId(org_id)})
-        if not org:
-            logger.error(f"No organization found for org_id: {org_id}")
+        # Get team details
+        team = await db["teams"].find_one({"_id": ObjectId(team_id)})
+        if not team:
+            logger.error(f"No team found for team_id: {team_id}")
             return None
         
-        logger.info(f"Organization: {org}")
+        logger.info(f"Team: {team}")
             
-        org_name = org.get("name")
+        team_name = team.get("name")
 
         # Get the first admin member
         user_id = None
-        members = org.get("members", [])
+        members = team.get("members", [])
         for member in members:
             if member_has_admin_group(member):
                 user_id = str(member.get("user_id"))
                 break
         
         if not user_id:
-            logger.error(f"No admin member found for org_id: {org_id}")
+            logger.error(f"No admin member found for team_id: {team_id}")
             return None
 
         # Get user details
         user = await db["users"].find_one({"_id": ObjectId(user_id)})
         if not user:
-            logger.error(f"No user found for user_id: {user_id} in org_id: {org_id}")
+            logger.error(f"No user found for user_id: {user_id} in team_id: {team_id}")
             return None
         
         user_name = user.get("name")
@@ -949,18 +956,18 @@ async def sync_payments_customer(db, org_id: str) -> Dict[str, Any]:
             logger.error(f"No email found for user_id: {user_id}")
             return None
 
-        logger.info(f"Syncing local payment customer for org_id: {org_id} user_id: {user_id} email: {user_email} name: {user_name}")
+        logger.info(f"Syncing local payment customer for team_id: {team_id} user_id: {user_id} email: {user_email} name: {user_name}")
 
         # Check if local payment customer already exists
-        customer = await db.payments_customers.find_one({"org_id": org_id})
+        customer = await db.payments_customers.find_one({"team_id": team_id})
 
         logger.info(f"Local payment customer: {customer}")
         
         if customer:
-            logger.info(f"Updating existing local payment customer for org_id: {org_id}")
+            logger.info(f"Updating existing local payment customer for team_id: {team_id}")
             # Update existing local payment customer
             await db.payments_customers.update_one(
-                {"org_id": org_id},
+                {"team_id": team_id},
                 {"$set": {
                     "user_id": user_id,
                     "user_name": user_name,
@@ -968,14 +975,14 @@ async def sync_payments_customer(db, org_id: str) -> Dict[str, Any]:
                     "updated_at": datetime.now(UTC)
                 }}
             )
-            customer = await db.payments_customers.find_one({"org_id": org_id})
-            logger.info(f"Updated local payment customer for org_id: {org_id}")
+            customer = await db.payments_customers.find_one({"team_id": team_id})
+            logger.info(f"Updated local payment customer for team_id: {team_id}")
         else:
-            logger.info(f"Creating new local payment customer for org_id: {org_id}")
+            logger.info(f"Creating new local payment customer for team_id: {team_id}")
             
             # Create new local payment customer
             customer = {
-                "org_id": org_id,
+                "team_id": team_id,
                 "user_id": user_id,
                 "stripe_customer_id": None,  # No Stripe customer yet
                 "user_name": user_name,
@@ -994,7 +1001,7 @@ async def sync_payments_customer(db, org_id: str) -> Dict[str, Any]:
             }
 
             await db.payments_customers.insert_one(customer)
-            customer = await db.payments_customers.find_one({"org_id": org_id})
+            customer = await db.payments_customers.find_one({"team_id": team_id})
 
         # Ensure credits are initialized
         await ensure_subscription_credits(db, customer)
@@ -1006,62 +1013,64 @@ async def sync_payments_customer(db, org_id: str) -> Dict[str, Any]:
         raise e
 
 
-async def sync_stripe_customer(db, org_id: str) -> Dict[str, Any]:
-    """Create or update a Stripe customer for the given org_id"""
+async def sync_stripe_customer(db, team_id: str) -> Dict[str, Any]:
+    """Create or update a Stripe customer for the given team_id"""
     
     if not stripe_enabled():
         logger.warning("Stripe API key not configured - sync_stripe_customer skipped")
         return None
 
-    logger.info(f"Syncing Stripe customer for org_id: {org_id}")
+    logger.info(f"Syncing Stripe customer for team_id: {team_id}")
 
     try:
-        # Get organization and user details
-        org = await db.organizations.find_one({"_id": ObjectId(org_id)})
-        if not org:
-            logger.error(f"No organization found for org_id: {org_id}")
+        # Get team and user details
+        team = await db.teams.find_one({"_id": ObjectId(team_id)})
+        if not team:
+            logger.error(f"No team found for team_id: {team_id}")
             return None
             
-        org_name = org.get("name")
+        team_name = team.get("name")
 
         # Get the first admin member
         user_id = None
-        members = org.get("members", [])
+        members = team.get("members", [])
         for member in members:
             if member_has_admin_group(member):
                 user_id = str(member.get("user_id"))
                 break
         
         if not user_id:
-            logger.error(f"No admin member found for org_id: {org_id}")
+            logger.error(f"No admin member found for team_id: {team_id}")
             return None
 
         # Get user details
         user = await db.users.find_one({"_id": ObjectId(user_id)})
         if not user:
-            logger.error(f"No user found for user_id: {user_id} in org_id: {org_id}")
+            logger.error(f"No user found for user_id: {user_id} in team_id: {team_id}")
             return None
         
         user_name = user.get("name")
         user_email = user.get("email")
-        user_description = f"{org_name} org admin"
+        user_description = f"{team_name} team admin"
 
         if not user_name or not user_email:
             logger.error(f"Missing user details for user_id: {user_id}")
             return None
 
+        # Stripe metadata keeps the names from before teams (org_id, org_name): existing Stripe
+        # customers, subscriptions and checkout sessions carry them, and searches match on them.
         customer_metadata = {
-            "org_id": org_id,
-            "org_name": org_name,
+            "org_id": team_id,
+            "org_name": team_name,
             "user_id": user_id,
             "product": STRIPE_PRODUCT_TAG,  # Tag customers with product to avoid cross-product conflicts
             "updated_at": datetime.now(UTC).isoformat()
         }
 
-        logger.info(f"Syncing Stripe customer for org_id: {org_id} user_id: {user_id} email: {user_email} name: {user_name}")
+        logger.info(f"Syncing Stripe customer for team_id: {team_id} user_id: {user_id} email: {user_email} name: {user_name}")
 
         # Search for existing Stripe customer
-        stripe_customer = await get_stripe_customer(db, org_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
 
         if stripe_customer:            
             # Check if customer needs updating
@@ -1099,14 +1108,14 @@ async def sync_stripe_customer(db, org_id: str) -> Dict[str, Any]:
             logger.info(f"Created new Stripe customer {stripe_customer.id}")
         
         # Handle existing subscriptions
-        org_type = org.get("type")
+        team_type = team.get("type")
         existing_subscription = await get_stripe_subscription(db, stripe_customer.id)
         if existing_subscription:
-            await set_subscription_type(db, org_id, stripe_customer.id, org_type)
-            await sync_local_subscription_data(db, org_id, stripe_customer.id, existing_subscription)
+            await set_subscription_type(db, team_id, stripe_customer.id, team_type)
+            await sync_local_subscription_data(db, team_id, stripe_customer.id, existing_subscription)
 
         # Update local payment customer with Stripe customer ID
-        payment_customer = await db.payments_customers.find_one({"org_id": org_id})
+        payment_customer = await db.payments_customers.find_one({"team_id": team_id})
         if payment_customer:
             # Check if the stripe_customer_id changed
             if payment_customer.get("stripe_customer_id") != stripe_customer.id:
@@ -1114,7 +1123,7 @@ async def sync_stripe_customer(db, org_id: str) -> Dict[str, Any]:
                 
             # Update with new Stripe customer ID
             await db.payments_customers.update_one(
-                {"org_id": org_id},
+                {"team_id": team_id},
                 {"$set": {
                     "stripe_customer_id": stripe_customer.id,
                     "updated_at": datetime.now(UTC)
@@ -1122,7 +1131,7 @@ async def sync_stripe_customer(db, org_id: str) -> Dict[str, Any]:
             )
             
             # Get updated customer
-            payment_customer = await db.payments_customers.find_one({"org_id": org_id})
+            payment_customer = await db.payments_customers.find_one({"team_id": team_id})
             
             # Ensure credits are initialized
             await ensure_subscription_credits(db, payment_customer)
@@ -1134,37 +1143,37 @@ async def sync_stripe_customer(db, org_id: str) -> Dict[str, Any]:
         raise e
 
 
-async def sync_customer(db, org_id: str) -> Dict[str, Any]:
-    """Sync both local payment customer and Stripe customer for an organization"""
+async def sync_customer(db, team_id: str) -> Dict[str, Any]:
+    """Sync both local payment customer and Stripe customer for a team"""
     
-    logger.info(f"Syncing customer (both payments and Stripe) for org_id: {org_id}")
+    logger.info(f"Syncing customer (both payments and Stripe) for team_id: {team_id}")
 
     try:
         # First, ensure local payment customer exists
-        payment_customer = await sync_payments_customer(db=db, org_id=org_id)
+        payment_customer = await sync_payments_customer(db=db, team_id=team_id)
         if not payment_customer:
-            logger.error(f"Failed to sync local payment customer for org_id: {org_id}")
+            logger.error(f"Failed to sync local payment customer for team_id: {team_id}")
             return None
 
         # Then sync with Stripe if configured
-        stripe_customer = await sync_stripe_customer(db, org_id)
+        stripe_customer = await sync_stripe_customer(db, team_id)
         
         # Return the updated local payment customer
-        return await db.payments_customers.find_one({"org_id": org_id})
+        return await db.payments_customers.find_one({"team_id": team_id})
     
     except Exception as e:
         logger.error(f"Error in sync_customer: {e}")
         raise e
 
 
-async def save_usage_record(db, org_id: str, spus: int, operation: str, source: str = "backend") -> Dict[str, Any]:
-    """Record usage for an organization locally"""
+async def save_usage_record(db, team_id: str, spus: int, operation: str, source: str = "backend") -> Dict[str, Any]:
+    """Record usage for a team locally"""
     
-    logger.info(f"save_usage_record() called with org_id: {org_id}, spus: {spus}, operation: {operation}, source: {source}")
+    logger.info(f"save_usage_record() called with team_id: {team_id}, spus: {spus}, operation: {operation}, source: {source}")
 
     # Store usage record (no Stripe dependencies)
     usage_record = {
-        "org_id": org_id,
+        "team_id": team_id,
         "spus": spus,
         "operation": operation,
         "source": source,
@@ -1176,16 +1185,16 @@ async def save_usage_record(db, org_id: str, spus: int, operation: str, source: 
 
 
 
-async def check_payment_limits(org_id: str, spus: int) -> bool:
-    """Check if organization has hit payment limits using local data only (no Stripe API calls)"""
+async def check_payment_limits(team_id: str, spus: int) -> bool:
+    """Check if team has hit payment limits using local data only (no Stripe API calls)"""
 
-    logger.debug(f"Checking spu limits for org_id: {org_id} spus: {spus}")
+    logger.debug(f"Checking spu limits for team_id: {team_id} spus: {spus}")
 
     db = ad.common.get_async_db()
 
-    payment_customer = await db.payments_customers.find_one({"org_id": org_id})
+    payment_customer = await db.payments_customers.find_one({"team_id": team_id})
     if not payment_customer:
-        raise ValueError(f"No customer found for org_id: {org_id}")
+        raise ValueError(f"No customer found for team_id: {team_id}")
 
     await ensure_subscription_credits(db, payment_customer)
 
@@ -1211,21 +1220,21 @@ async def check_payment_limits(org_id: str, spus: int) -> bool:
     # Calculate total available SPUs (subscription + credits)
     total_available = subscription_spus_remaining + purchased_remaining + granted_remaining
     
-    # Enterprise allows overage. The organization's type decides (an org moved to Enterprise without
-    # a Stripe customer has no subscription_type); every org is enterprise in AWS Marketplace mode.
-    if subscription_type == "enterprise" or await is_enterprise_customer(db, org_id):
-        logger.info(f"Enterprise plan allows overage for org_id: {org_id}")
+    # Enterprise allows overage. The team's type decides (a team moved to Enterprise without
+    # a Stripe customer has no subscription_type); every team is enterprise in AWS Marketplace mode.
+    if subscription_type == "enterprise" or await is_enterprise_customer(db, team_id):
+        logger.info(f"Enterprise plan allows overage for team_id: {team_id}")
         return True
     
-    # Individual and team plans block usage when credits are exhausted
+    # Individual and business plans block usage when credits are exhausted
     if total_available >= spus:
-        logger.info(f"Sufficient spu credits available for org_id: {org_id} (available: {total_available}, requested: {spus})")
+        logger.info(f"Sufficient spu credits available for team_id: {team_id} (available: {total_available}, requested: {spus})")
         return True
     else:
-        logger.warning(f"Insufficient spu credits for org_id: {org_id} (available: {total_available}, requested: {spus})")
-        raise SPUCreditException(org_id, spus, total_available)
+        logger.warning(f"Insufficient spu credits for team_id: {team_id} (available: {total_available}, requested: {spus})")
+        raise SPUCreditException(team_id, spus, total_available)
 
-async def sync_local_subscription_data(db, org_id: str, stripe_customer_id: str, subscription: Dict[str, Any]):
+async def sync_local_subscription_data(db, team_id: str, stripe_customer_id: str, subscription: Dict[str, Any]):
     """Sync subscription billing period and details to local stripe_customer document"""
     try:
         if not subscription or subscription.get("status") != "active":
@@ -1235,9 +1244,9 @@ async def sync_local_subscription_data(db, org_id: str, stripe_customer_id: str,
         subscription_type = get_subscription_type(subscription)
         
         # Check if this is an enterprise customer (they should not have Stripe subscriptions)
-        is_enterprise = await is_enterprise_customer(db, org_id)
+        is_enterprise = await is_enterprise_customer(db, team_id)
         if is_enterprise:
-            logger.warning(f"Enterprise customer {org_id} should not have Stripe subscription {subscription.get('id')}")
+            logger.warning(f"Enterprise customer {team_id} should not have Stripe subscription {subscription.get('id')}")
             return
         
         # Get billing period - try both API versions for compatibility
@@ -1259,7 +1268,7 @@ async def sync_local_subscription_data(db, org_id: str, stripe_customer_id: str,
             current_period_end = subscription.get("current_period_end")
         
         if not current_period_start or not current_period_end:
-            logger.error(f"No billing period found in subscription {subscription.get('id')} for org {org_id}")
+            logger.error(f"No billing period found in subscription {subscription.get('id')} for team {team_id}")
             return
             
         # Get subscription SPU allowance
@@ -1284,22 +1293,22 @@ async def sync_local_subscription_data(db, org_id: str, stripe_customer_id: str,
             update_data["stripe_payments_portal_enabled"] = True
         
         await db.payments_customers.update_one(
-            {"org_id": org_id},
+            {"team_id": team_id},
             {"$set": update_data}
         )
         
-        logger.info(f"Synced local subscription data for org {org_id}: {subscription_type} plan, period {current_period_start}-{current_period_end}")
+        logger.info(f"Synced local subscription data for team {team_id}: {subscription_type} plan, period {current_period_start}-{current_period_end}")
         
     except Exception as e:
-        logger.error(f"Error syncing local subscription data for org {org_id}: {e}")
+        logger.error(f"Error syncing local subscription data for team {team_id}: {e}")
 
-async def delete_payments_customer(db, org_id: str) -> Dict[str, Any]:
+async def delete_payments_customer(db, team_id: str) -> Dict[str, Any]:
     """
     Delete a Stripe customer and remove from local collection.
     The customer remains in Stripe where it's kept forever and can be retrieved later.
     
     Args:
-        org_id: The org ID of the Stripe customer to delete
+        team_id: The team ID of the Stripe customer to delete
         force: If True, delete even if there are active subscriptions
         db: Database connection (optional, will be created if not provided)
         
@@ -1307,13 +1316,13 @@ async def delete_payments_customer(db, org_id: str) -> Dict[str, Any]:
         Dictionary with status information about the operation
     """
 
-    logger.info(f"Deleting Stripe customer for org_id: {org_id}")
+    logger.info(f"Deleting Stripe customer for team_id: {team_id}")
     
     try:
         # Find local customer record
-        customer = await db.payments_customers.find_one({"org_id": org_id})
+        customer = await db.payments_customers.find_one({"team_id": team_id})
         if not customer:
-            logger.warning(f"No local customer found for org_id: {org_id}")
+            logger.warning(f"No local customer found for team_id: {team_id}")
             return {"success": False, "reason": "Customer not found"}
             
         if stripe_enabled():
@@ -1333,8 +1342,8 @@ async def delete_payments_customer(db, org_id: str) -> Dict[str, Any]:
             logger.info(f"Deleted Stripe customer: {stripe_customer_id}")
         
         # Remove from our local collection
-        await db.payments_customers.delete_one({"org_id": org_id})
-        logger.info(f"Removed local customer record for org_id: {org_id}")
+        await db.payments_customers.delete_one({"team_id": team_id})
+        logger.info(f"Removed local customer record for team_id: {team_id}")
         
         return {
             "success": True, 
@@ -1348,12 +1357,12 @@ async def delete_payments_customer(db, org_id: str) -> Dict[str, Any]:
 
 
 
-async def is_enterprise_customer(db, org_id: str) -> bool:
-    """Check if an organization is an enterprise customer"""
-    org = await db["organizations"].find_one({"_id": ObjectId(org_id)})
-    if not org:
+async def is_enterprise_customer(db, team_id: str) -> bool:
+    """Check if a team is an enterprise customer"""
+    team = await db["teams"].find_one({"_id": ObjectId(team_id)})
+    if not team:
         return False
-    return org.get("type") == "enterprise"
+    return team.get("type") == "enterprise"
 
 async def get_current_billing_period() -> tuple:
     """Get current month billing period boundaries as unix timestamps"""
@@ -1368,10 +1377,10 @@ async def get_current_billing_period() -> tuple:
     
     return int(period_start.timestamp()), int(period_end.timestamp())
 
-async def get_billing_period_for_customer(db, org_id: str) -> tuple:
+async def get_billing_period_for_customer(db, team_id: str) -> tuple:
     """Get billing period boundaries from local customer data (no Stripe API calls)"""
     # Get local customer data
-    customer = await db.payments_customers.find_one({"org_id": org_id})
+    customer = await db.payments_customers.find_one({"team_id": team_id})
     if not customer:
         return None, None
     
@@ -1386,7 +1395,7 @@ async def get_billing_period_for_customer(db, org_id: str) -> tuple:
     # If no local billing period but customer has subscription type, we may need to sync
     if subscription_type:
         # For enterprise, use calendar month
-        is_enterprise = await is_enterprise_customer(db, org_id)
+        is_enterprise = await is_enterprise_customer(db, team_id)
         if is_enterprise:
             return await get_current_billing_period()
     
@@ -1426,17 +1435,17 @@ def get_subscription_type(subscription: Dict[str, Any]) -> str:
         return subscription_type
 
 
-async def set_subscription_type(db, org_id: str, customer_id: str, subscription_type: str):
+async def set_subscription_type(db, team_id: str, customer_id: str, subscription_type: str):
     """Enable a subscription for a customer with proper proration"""
 
-    tier_config = await get_tier_config(db, org_id)
+    tier_config = await get_tier_config(db, team_id)
     
     if subscription_type not in tier_config.keys():
         raise ValueError(f"Invalid subscription type: {subscription_type}")
 
     # Skip enterprise - they don't use Stripe
     if subscription_type == "enterprise":
-        logger.info(f"Skipping Stripe subscription for enterprise org {org_id}")
+        logger.info(f"Skipping Stripe subscription for enterprise team {team_id}")
         return True
 
     base_price_id = tier_config[subscription_type]["base_price_id"]
@@ -1515,41 +1524,41 @@ async def set_subscription_type(db, org_id: str, customer_id: str, subscription_
     # Set stripe_payments_portal_enabled to True for any non-enterprise subscription (never revert back to False)
     if subscription_type != 'enterprise':
         await db.payments_customers.update_one(
-            {"org_id": org_id},
+            {"team_id": team_id},
             {"$set": {"stripe_payments_portal_enabled": True}}
         )
-        logger.info(f"Set stripe_payments_portal_enabled=True for org {org_id} with {subscription_type} subscription")
+        logger.info(f"Set stripe_payments_portal_enabled=True for team {team_id} with {subscription_type} subscription")
 
     return True
 
-@payments_router.post("/v0/orgs/{organization_id}/payments/customer-portal")
+@payments_router.post("/v0/teams/{team_id}/payments/customer-portal")
 async def customer_portal(
-    organization_id: str,
-    current_user: User = Depends(get_org_admin_user)
+    team_id: str,
+    current_user: User = Depends(get_team_admin_user)
 ) -> PortalSessionResponse:
     """Generate a customer portal link or return empty URL if not available"""
 
-    logger.info(f"Generating customer portal for org_id: {organization_id}")
+    logger.info(f"Generating customer portal for team_id: {team_id}")
 
     db = ad.common.get_async_db()
 
     # Get customer data to check stripe_payments_portal_enabled flag
-    customer = await db.payments_customers.find_one({"org_id": organization_id})
+    customer = await db.payments_customers.find_one({"team_id": team_id})
     if not customer:
         raise HTTPException(status_code=404, detail="Customer not found")
     
     # Check if stripe payments portal is available
     stripe_payments_portal_enabled = customer.get("stripe_payments_portal_enabled", False)
     if not stripe_payments_portal_enabled:
-        logger.info(f"Payment portal not available for org_id: {organization_id}")
+        logger.info(f"Payment portal not available for team_id: {team_id}")
         return PortalSessionResponse(payment_portal_url="", stripe_enabled=stripe_enabled())
 
     try:
         # Generate Stripe portal when stripe_payments_portal is true
-        logger.info(f"Stripe customer found for org_id: {organization_id}: {customer['stripe_customer_id']}")
+        logger.info(f"Stripe customer found for team_id: {team_id}: {customer['stripe_customer_id']}")
         session = await StripeAsync.billing_portal_session_create(
             customer=customer["stripe_customer_id"],
-            return_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?tab=plans",
+            return_url=f"{ad.common.public_url()}/settings/teams/{team_id}/subscription?tab=plans",
         )
         logger.info(f"Stripe customer portal URL: {session.url}")
         return PortalSessionResponse(payment_portal_url=session.url, stripe_enabled=stripe_enabled())
@@ -1557,16 +1566,16 @@ async def customer_portal(
         logger.error(f"Error generating customer portal: {e}")
         return PortalSessionResponse(payment_portal_url="", stripe_enabled=stripe_enabled())
 
-@payments_router.post("/v0/orgs/{organization_id}/payments/checkout-session")
+@payments_router.post("/v0/teams/{team_id}/payments/checkout-session")
 async def create_checkout_session(
-    organization_id: str,
+    team_id: str,
     request: CheckoutSessionRequest,
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ) -> PortalSessionResponse:
     """Create a Stripe Checkout session for subscription setup"""
 
     plan_id = request.plan_id
-    logger.info(f"Creating checkout session for org_id: {organization_id}, plan: {plan_id}")
+    logger.info(f"Creating checkout session for team_id: {team_id}, plan: {plan_id}")
 
     if is_aws_marketplace():
         raise HTTPException(
@@ -1589,7 +1598,7 @@ async def create_checkout_session(
         # Enterprise plans don't use Stripe - handle locally
         try:
             # First, check for and cancel any existing Stripe subscription with proration
-            customer = await db.payments_customers.find_one({"org_id": organization_id})
+            customer = await db.payments_customers.find_one({"team_id": team_id})
             if customer and customer.get("stripe_customer_id"):
                 stripe_customer_id = customer["stripe_customer_id"]
                 try:
@@ -1605,7 +1614,7 @@ async def create_checkout_session(
                         
                         # Update local payment customer to reflect enterprise upgrade
                         await db.payments_customers.update_one(
-                            {"org_id": organization_id},
+                            {"team_id": team_id},
                             {"$set": {
                                 "subscription_type": "enterprise",
                                 "stripe_subscription_status": "canceled",
@@ -1624,25 +1633,25 @@ async def create_checkout_session(
                     else:
                         logger.warning(f"Error checking subscription during Enterprise upgrade: {e}")
             
-            # Update organization type to enterprise
-            await db.organizations.update_one(
-                {"_id": ObjectId(organization_id)},
+            # Update team type to enterprise
+            await db.teams.update_one(
+                {"_id": ObjectId(team_id)},
                 {"$set": {"type": "enterprise"}}
             )
             
-            logger.info(f"Updated organization {organization_id} to enterprise plan")
+            logger.info(f"Updated team {team_id} to enterprise plan")
             
             # Return success URL to redirect back to subscription page
-            success_url = f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
+            success_url = f"{ad.common.public_url()}/settings/teams/{team_id}/subscription?success=true&tab=plans"
             return PortalSessionResponse(payment_portal_url=success_url, stripe_enabled=stripe_enabled())
             
         except Exception as e:
-            logger.error(f"Error updating organization to enterprise: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to update organization: {str(e)}")
+            logger.error(f"Error updating team to enterprise: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to update team: {str(e)}")
 
     try:
         # Get the customer
-        customer = await db.payments_customers.find_one({"org_id": organization_id})
+        customer = await db.payments_customers.find_one({"team_id": team_id})
         if not customer:
             raise HTTPException(status_code=404, detail="Customer not found")
         
@@ -1654,10 +1663,10 @@ async def create_checkout_session(
                 # Customer has existing subscription - modify it directly instead of using Checkout
                 logger.info(f"Customer {stripe_customer_id} has existing subscription {existing_subscription.get('id')}, using direct subscription modification instead of Checkout")
                 
-                success = await set_subscription_type(db, organization_id, stripe_customer_id, plan_id)
+                success = await set_subscription_type(db, team_id, stripe_customer_id, plan_id)
                 if success:
                     # Return success URL directly since we modified the subscription
-                    success_url = f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans"
+                    success_url = f"{ad.common.public_url()}/settings/teams/{team_id}/subscription?success=true&tab=plans"
                     return PortalSessionResponse(payment_portal_url=success_url, stripe_enabled=stripe_enabled())
                 else:
                     raise HTTPException(status_code=500, detail="Failed to update subscription")
@@ -1674,7 +1683,7 @@ async def create_checkout_session(
         logger.info(f"Customer {stripe_customer_id} has no existing subscription, proceeding with Stripe Checkout")
         
         # Get tier configuration
-        tier_config = await get_tier_config(db, organization_id)
+        tier_config = await get_tier_config(db, team_id)
         if plan_id not in tier_config:
             raise HTTPException(status_code=400, detail=f"Invalid plan: {plan_id}")
         
@@ -1696,17 +1705,17 @@ async def create_checkout_session(
                 }
             ],
             mode='subscription',
-            success_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?success=true&tab=plans",
-            cancel_url=f"{ad.common.public_url()}/settings/organizations/{organization_id}/subscription?canceled=true&tab=plans",
+            success_url=f"{ad.common.public_url()}/settings/teams/{team_id}/subscription?success=true&tab=plans",
+            cancel_url=f"{ad.common.public_url()}/settings/teams/{team_id}/subscription?canceled=true&tab=plans",
             metadata={
-                'org_id': organization_id,
+                'org_id': team_id,
                 'plan_id': plan_id,
                 'user_id': current_user.user_id
             },
             subscription_data={
                 'metadata': {
                     'subscription_type': plan_id,
-                    'org_id': organization_id
+                    'org_id': team_id
                 }
             }
         )
@@ -1718,19 +1727,19 @@ async def create_checkout_session(
         logger.error(f"Error creating checkout session: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@payments_router.post("/v0/orgs/{organization_id}/payments/usage")
+@payments_router.post("/v0/teams/{team_id}/payments/usage")
 async def record_usage(
-    organization_id: str,
+    team_id: str,
     usage: UsageRecord,
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
-    """Record usage for an organization"""
+    """Record usage for a team"""
 
-    logger.info(f"api_record_usage called with org_id: {organization_id}, spus: {usage.spus}, operation: {usage.operation}, source: {usage.source}")
+    logger.info(f"api_record_usage called with team_id: {team_id}, spus: {usage.spus}, operation: {usage.operation}, source: {usage.source}")
 
     try:
         result = await record_payment_usage(
-            organization_id,
+            team_id,
             usage.spus,
         )
         return result
@@ -1789,7 +1798,7 @@ async def handle_subscription_updated(db, subscription: Dict[str, Any]):
     logger.info(f"Handling subscription updated event for subscription_id {subscription['id']}")
     
     try:
-        # Get org_id from subscription metadata or customer metadata
+        # Get team_id from subscription metadata or customer metadata
         customer_id = subscription.get("customer")
         if not customer_id:
             logger.error(f"No customer_id found in subscription {subscription['id']}")
@@ -1801,14 +1810,14 @@ async def handle_subscription_updated(db, subscription: Dict[str, Any]):
             logger.error(f"No local customer found for Stripe customer {customer_id}")
             return
             
-        org_id = customer.get("org_id")
-        if not org_id:
-            logger.error(f"No org_id found for Stripe customer {customer_id}")
+        team_id = customer.get("team_id")
+        if not team_id:
+            logger.error(f"No team_id found for Stripe customer {customer_id}")
             return
         
         # Sync the subscription data locally
-        await sync_local_subscription_data(db, org_id, customer_id, subscription)
-        logger.info(f"Synced subscription data for org {org_id} from webhook")
+        await sync_local_subscription_data(db, team_id, customer_id, subscription)
+        logger.info(f"Synced subscription data for team {team_id} from webhook")
         
     except Exception as e:
         logger.error(f"Error handling subscription updated webhook: {e}")
@@ -1818,7 +1827,7 @@ async def handle_subscription_deleted(db, subscription: Dict[str, Any]):
     logger.info(f"Handling subscription deleted event for subscription_id: {subscription['id']}")
     
     try:
-        # Get org_id from subscription metadata or customer metadata
+        # Get team_id from subscription metadata or customer metadata
         customer_id = subscription.get("customer")
         if not customer_id:
             logger.error(f"No customer_id found in subscription {subscription['id']}")
@@ -1830,13 +1839,13 @@ async def handle_subscription_deleted(db, subscription: Dict[str, Any]):
             logger.error(f"No local customer found for Stripe customer {customer_id}")
             return
             
-        org_id = customer.get("org_id")
-        if not org_id:
-            logger.error(f"No org_id found for Stripe customer {customer_id}")
+        team_id = customer.get("team_id")
+        if not team_id:
+            logger.error(f"No team_id found for Stripe customer {customer_id}")
             return
         
         # Check if this is an enterprise customer (don't clear their subscription_type)
-        is_enterprise = await is_enterprise_customer(db, org_id)
+        is_enterprise = await is_enterprise_customer(db, team_id)
         
         # Clear subscription data from local customer record
         update_data = {
@@ -1855,11 +1864,11 @@ async def handle_subscription_deleted(db, subscription: Dict[str, Any]):
         # Enterprise customers keep their subscription_type="enterprise" and unlimited allowance
         
         await db.payments_customers.update_one(
-            {"org_id": org_id},
+            {"team_id": team_id},
             {"$set": update_data}
         )
         
-        logger.info(f"Cleared subscription data for org {org_id} from webhook")
+        logger.info(f"Cleared subscription data for team {team_id} from webhook")
         
     except Exception as e:
         logger.error(f"Error handling subscription deleted webhook: {e}")
@@ -1895,14 +1904,14 @@ async def handle_invoice_created(db, invoice: Dict[str, Any]):
             logger.error(f"No local customer found for Stripe customer {customer_id}")
             return
             
-        org_id = customer.get("org_id")
-        if not org_id:
-            logger.error(f"No org_id found for Stripe customer {customer_id}")
+        team_id = customer.get("team_id")
+        if not team_id:
+            logger.error(f"No team_id found for Stripe customer {customer_id}")
             return
         
         # Sync the updated billing period information
-        await sync_local_subscription_data(db, org_id, customer_id, subscription)
-        logger.info(f"Updated billing period for org {org_id} from invoice.created webhook")
+        await sync_local_subscription_data(db, team_id, customer_id, subscription)
+        logger.info(f"Updated billing period for team {team_id} from invoice.created webhook")
         
     except Exception as e:
         logger.error(f"Error handling invoice created webhook: {e}")
@@ -1929,21 +1938,21 @@ async def handle_invoice_payment_succeeded(db, invoice: Dict[str, Any]):
             logger.error(f"No local customer found for Stripe customer {customer_id}")
             return
             
-        org_id = customer.get("org_id")
-        if not org_id:
-            logger.error(f"No org_id found for Stripe customer {customer_id}")
+        team_id = customer.get("team_id")
+        if not team_id:
+            logger.error(f"No team_id found for Stripe customer {customer_id}")
             return
         
         # Reset subscription SPU usage for the new billing period
         await db.payments_customers.update_one(
-            {"org_id": org_id},
+            {"team_id": team_id},
             {"$set": {
                 "subscription_spus_used": 0,  # Reset usage for new billing period
                 "subscription_updated_at": datetime.now(UTC)
             }}
         )
         
-        logger.info(f"Reset subscription SPU usage for org {org_id} after successful payment")
+        logger.info(f"Reset subscription SPU usage for team {team_id} after successful payment")
         
     except Exception as e:
         logger.error(f"Error handling invoice payment succeeded webhook: {e}")
@@ -2025,7 +2034,7 @@ async def delete_all_payments_customers(dryrun: bool = True) -> Dict[str, Any]:
         try:
             if not dryrun:
                 # Delete all local records
-                await db.payments_customers.delete_many({"org_id": {"$exists": True}})
+                await db.payments_customers.delete_many({"team_id": {"$exists": True}})
                 logger.info("Deleted all local Stripe customer records")
             else:
                 logger.info("Would have deleted all local Stripe customer records")
@@ -2046,23 +2055,23 @@ async def delete_all_payments_customers(dryrun: bool = True) -> Dict[str, Any]:
         logger.error(f"Error during bulk deletion: {e}")
         return {"success": False, "error": str(e)}
 
-@payments_router.get("/v0/orgs/{organization_id}/payments/subscription")
+@payments_router.get("/v0/teams/{team_id}/payments/subscription")
 async def get_subscription_info(
-    organization_id: str = None,
-    current_user: User = Depends(get_org_billing_read_user),
+    team_id: str = None,
+    current_user: User = Depends(get_team_billing_read_user),
 ) -> SubscriptionResponse:
     """Get available subscription plans and user's current plan"""
 
-    logger.info(f"Getting subscription plans for org_id: {organization_id} user_id: {current_user.user_id}")
+    logger.info(f"Getting subscription plans for team_id: {team_id} user_id: {current_user.user_id}")
 
     db = ad.common.get_async_db()
 
     # Get the customer
-    customer = await db.payments_customers.find_one({"org_id": organization_id})
+    customer = await db.payments_customers.find_one({"team_id": team_id})
     if not customer:
-        raise HTTPException(status_code=404, detail=f"Customer not found for org_id: {organization_id}")
+        raise HTTPException(status_code=404, detail=f"Customer not found for team_id: {team_id}")
     
-    tier_config = await get_tier_config(db, organization_id)
+    tier_config = await get_tier_config(db, team_id)
 
     if tier_config["individual"]["included_spus"] is not None:
         individual_price_per_spu = tier_config["individual"]["base_price"] / tier_config["individual"]["included_spus"]
@@ -2071,12 +2080,12 @@ async def get_subscription_info(
         individual_price_per_spu = 0.0
         individual_included_spus = 0
 
-    if tier_config["team"]["included_spus"] is not None:
-        team_price_per_spu = tier_config["team"]["base_price"] / tier_config["team"]["included_spus"]
-        team_included_spus = tier_config["team"]["included_spus"]
+    if tier_config["business"]["included_spus"] is not None:
+        business_price_per_spu = tier_config["business"]["base_price"] / tier_config["business"]["included_spus"]
+        business_included_spus = tier_config["business"]["included_spus"]
     else:
-        team_price_per_spu = 0.0
-        team_included_spus = 0
+        business_price_per_spu = 0.0
+        business_included_spus = 0
 
     if stripe_enabled():
         individual_features = [
@@ -2085,11 +2094,11 @@ async def get_subscription_info(
             "Basic document processing",
             f"Additional SPUs at ${CREDIT_CONFIG['price_per_credit']:.2f} each"
         ]
-        team_features = [
-            f"${format_price_per_spu(team_price_per_spu)} per SPU",
-            f"{team_included_spus:,} SPUs per month",
+        business_features = [
+            f"${format_price_per_spu(business_price_per_spu)} per SPU",
+            f"{business_included_spus:,} SPUs per month",
             "Advanced document processing",
-            "Team collaboration features",
+            "Collaboration features",
             f"Additional SPUs at ${CREDIT_CONFIG['price_per_credit']:.2f} each"
         ]
     else:
@@ -2097,9 +2106,9 @@ async def get_subscription_info(
             "Basic document processing",
             "Custom pricing - contact sales"
         ]
-        team_features = [
+        business_features = [
             "Advanced document processing",
-            "Team collaboration features",
+            "Collaboration features",
             "Custom pricing - contact sales"
         ]
 
@@ -2114,11 +2123,11 @@ async def get_subscription_info(
             features=individual_features
         ),
         SubscriptionPlan(
-            plan_id="team",
-            name="Team", 
-            base_price=tier_config["team"]["base_price"],
-            included_spus=team_included_spus,
-            features=team_features
+            plan_id="business",
+            name="Business", 
+            base_price=tier_config["business"]["base_price"],
+            included_spus=business_included_spus,
+            features=business_features
         )
     ]
     
@@ -2136,7 +2145,7 @@ async def get_subscription_info(
     ))
 
     # Check if this is an enterprise customer
-    is_enterprise = await is_enterprise_customer(db, organization_id)
+    is_enterprise = await is_enterprise_customer(db, team_id)
     
     # Initialize billing period variables
     current_subscription_type = None
@@ -2152,20 +2161,20 @@ async def get_subscription_info(
         pass
     else:
         # Get the Stripe customer and subscription for non-enterprise customers
-        stripe_customer = await get_stripe_customer(db, organization_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
 
         if not stripe_customer:
-            raise HTTPException(status_code=404, detail=f"Stripe customer not found for org_id: {organization_id}")
+            raise HTTPException(status_code=404, detail=f"Stripe customer not found for team_id: {team_id}")
 
         # Get the subscription
         subscription = await get_stripe_subscription(db, stripe_customer.id)
         
         if not subscription:
-            # No subscription found - use calendar month for unsubscribed organizations
+            # No subscription found - use calendar month for unsubscribed teams
             current_subscription_type = None
             subscription_status = "no_subscription"
             
-            # Use current calendar month for unsubscribed organizations
+            # Use current calendar month for unsubscribed teams
             start_ts, end_ts = await get_current_billing_period()
             current_period_start = start_ts
             current_period_end = end_ts
@@ -2176,7 +2185,7 @@ async def get_subscription_info(
             # Check if subscription is set to cancel at period end
             cancel_at_period_end = subscription.get('cancel_at_period_end', False)
             
-            # For subscribed organizations, use their billing period from Stripe
+            # For subscribed teams, use their billing period from Stripe
             subscription_period_start = subscription.get('current_period_start')
             subscription_period_end = subscription.get('current_period_end')
             
@@ -2215,7 +2224,7 @@ async def get_subscription_info(
         stripe_enabled=stripe_enabled()
     )
 
-async def handle_activate_subscription(org_id: str, org_type: str, customer_id: str) -> bool:
+async def handle_activate_subscription(team_id: str, team_type: str, customer_id: str) -> bool:
     """Activate a subscription"""
     
     if not stripe_enabled():
@@ -2242,8 +2251,8 @@ async def handle_activate_subscription(org_id: str, org_type: str, customer_id: 
             logger.info(f"Reactivated subscription {subscription.id} for customer_id: {customer_id}")
 
         else:
-            # Sync the subscription type with the organization type
-            await sync_subscription(db, org_id, org_type)
+            # Sync the subscription type with the team type
+            await sync_subscription(db, team_id, team_type)
             
             logger.info(f"Created new subscription for customer_id: {customer_id}")
 
@@ -2253,54 +2262,54 @@ async def handle_activate_subscription(org_id: str, org_type: str, customer_id: 
         logger.error(f"Error reactivating subscription: {e}")
         return False
 
-async def sync_subscription(db, org_id: str, org_type: str) -> bool:
+async def sync_subscription(db, team_id: str, team_type: str) -> bool:
     """
-    Sync organization type with subscription type in Stripe
+    Sync team type with subscription type in Stripe
     """
     if not stripe_enabled():
-        logger.info(f"Stripe not configured - skipping subscription sync for org {org_id}")
+        logger.info(f"Stripe not configured - skipping subscription sync for team {team_id}")
         return True
 
     try:
-        # Organization type is now the same as subscription type
-        subscription_type = org_type
+        # Team type is now the same as subscription type
+        subscription_type = team_type
 
         # Get the Stripe customer
-        stripe_customer = await get_stripe_customer(db, org_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
         if not stripe_customer:
-            logger.warning(f"No Stripe customer found for org {org_id}")
+            logger.warning(f"No Stripe customer found for team {team_id}")
             return False
 
         # Set the subscription type in Stripe (this will now include metadata)
-        success = await set_subscription_type(db, org_id, stripe_customer.id, subscription_type)
+        success = await set_subscription_type(db, team_id, stripe_customer.id, subscription_type)
         if success:
-            logger.info(f"Synced org {org_id} type {org_type} to subscription {subscription_type}")
+            logger.info(f"Synced team {team_id} type {team_type} to subscription {subscription_type}")
         
         return success
 
     except Exception as e:
-        logger.error(f"Error syncing organization subscription: {e}")
+        logger.error(f"Error syncing team subscription: {e}")
         return False
 
-@payments_router.put("/v0/orgs/{organization_id}/payments/subscription")
+@payments_router.put("/v0/teams/{team_id}/payments/subscription")
 async def activate_subscription(
-    organization_id: str,
-    current_user: User = Depends(get_org_admin_user),
+    team_id: str,
+    current_user: User = Depends(get_team_admin_user),
 ):
     """Activate a subscription"""
     
-    logger.info(f"Activating subscription for org_id: {organization_id}")
+    logger.info(f"Activating subscription for team_id: {team_id}")
 
     db = ad.common.get_async_db()
 
-    org = await db.organizations.find_one({"_id": ObjectId(organization_id)})
-    if not org:
-        raise HTTPException(status_code=404, detail=f"Organization not found: {organization_id}")
+    team = await db.teams.find_one({"_id": ObjectId(team_id)})
+    if not team:
+        raise HTTPException(status_code=404, detail=f"Team not found: {team_id}")
 
-    org_type = org.get("type", "individual")
+    team_type = team.get("type", "individual")
 
     # Check if this is an enterprise customer
-    is_enterprise = await is_enterprise_customer(db, organization_id)
+    is_enterprise = await is_enterprise_customer(db, team_id)
     
     if is_enterprise:
         # Enterprise subscriptions are always active - no action needed
@@ -2308,11 +2317,11 @@ async def activate_subscription(
 
     try:
         # Get the customer for non-enterprise plans
-        stripe_customer = await get_stripe_customer(db, organization_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
         if not stripe_customer:
-            raise HTTPException(status_code=404, detail=f"Stripe customer not found for org_id: {organization_id}")
+            raise HTTPException(status_code=404, detail=f"Stripe customer not found for team_id: {team_id}")
 
-        success = await handle_activate_subscription(organization_id, org_type, stripe_customer.id)
+        success = await handle_activate_subscription(team_id, team_type, stripe_customer.id)
         if success:
             return {"status": "success", "message": "Subscription activated successfully"}
         else:
@@ -2322,19 +2331,19 @@ async def activate_subscription(
         logger.error(f"Error activating subscription: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@payments_router.delete("/v0/orgs/{organization_id}/payments/subscription")
+@payments_router.delete("/v0/teams/{team_id}/payments/subscription")
 async def deactivate_subscription(
-    organization_id: str,
-    current_user: User = Depends(get_org_admin_user),
+    team_id: str,
+    current_user: User = Depends(get_team_admin_user),
 ):
     """Cancel a subscription at the end of the current period"""
     
-    logger.info(f"Deactivating subscription for org_id: {organization_id}")
+    logger.info(f"Deactivating subscription for team_id: {team_id}")
 
     db = ad.common.get_async_db()
 
     # Check if this is an enterprise customer
-    is_enterprise = await is_enterprise_customer(db, organization_id)
+    is_enterprise = await is_enterprise_customer(db, team_id)
     
     if is_enterprise:
         # Enterprise subscriptions cannot be cancelled via API - contact sales
@@ -2345,14 +2354,14 @@ async def deactivate_subscription(
 
     try:
         # Get the customer for non-enterprise plans
-        stripe_customer = await get_stripe_customer(db, organization_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
         if not stripe_customer:
-            raise HTTPException(status_code=404, detail=f"Stripe customer not found for org_id: {organization_id}")
+            raise HTTPException(status_code=404, detail=f"Stripe customer not found for team_id: {team_id}")
 
         # Get the current subscription
         subscription = await get_stripe_subscription(db, stripe_customer.id)
         if not subscription:
-            raise HTTPException(status_code=404, detail=f"No active subscription found for org_id: {organization_id}")
+            raise HTTPException(status_code=404, detail=f"No active subscription found for team_id: {team_id}")
 
         # Cancel the subscription at period end
         await StripeAsync.subscription_modify(
@@ -2367,11 +2376,11 @@ async def deactivate_subscription(
         logger.error(f"Error cancelling subscription: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@payments_router.get("/v0/orgs/{organization_id}/payments/usage/range")
+@payments_router.get("/v0/teams/{team_id}/payments/usage/range")
 async def get_usage_range(
-    organization_id: str,
+    team_id: str,
     request: UsageRangeRequest = Depends(),
-    current_user: User = Depends(get_org_billing_read_user),
+    current_user: User = Depends(get_team_billing_read_user),
 ) -> UsageRangeResponse:
     """Get SPU usage data for a date range with daily granularity"""
 
@@ -2386,7 +2395,7 @@ async def get_usage_range(
         pipeline = [
             {
                 "$match": {
-                    "org_id": organization_id,
+                    "team_id": team_id,
                     "timestamp": {
                         "$gte": start_dt,
                         "$lt": end_dt
@@ -2444,17 +2453,17 @@ async def get_usage_range(
         logger.error(f"Error getting usage range: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@payments_router.get("/v0/orgs/{organization_id}/payments/usage")
+@payments_router.get("/v0/teams/{team_id}/payments/usage")
 async def get_current_usage(
-    organization_id: str,
-    current_user: User = Depends(get_org_billing_read_user),
+    team_id: str,
+    current_user: User = Depends(get_team_billing_read_user),
 ) -> UsageResponse:
     db = ad.common.get_async_db()
 
     try:
-        customer = await db.payments_customers.find_one({"org_id": organization_id})
+        customer = await db.payments_customers.find_one({"team_id": team_id})
         if not customer:
-            raise HTTPException(status_code=404, detail=f"No customer found for org_id: {organization_id}")
+            raise HTTPException(status_code=404, detail=f"No customer found for team_id: {team_id}")
         
         await ensure_subscription_credits(db, customer)
         
@@ -2468,10 +2477,10 @@ async def get_current_usage(
         subscription_spus_remaining = 0
         
         # Get billing period boundaries (works for both enterprise and non-enterprise)
-        period_start, period_end = await get_billing_period_for_customer(db, organization_id)
+        period_start, period_end = await get_billing_period_for_customer(db, team_id)
         
         # Check if this is an enterprise customer
-        is_enterprise = await is_enterprise_customer(db, organization_id)
+        is_enterprise = await is_enterprise_customer(db, team_id)
         
         if is_enterprise:
             subscription_type = "enterprise"
@@ -2508,7 +2517,7 @@ async def get_current_usage(
             period_agg = await db.payments_usage_records.aggregate([
                 {
                     "$match": {
-                        "org_id": organization_id,
+                        "team_id": team_id,
                         "operation": "paid_usage",
                         "timestamp": {
                             "$gte": datetime.fromtimestamp(period_start),
@@ -2523,7 +2532,7 @@ async def get_current_usage(
         
         # Total metered usage (all paid usage ever)
         total_agg = await db.payments_usage_records.aggregate([
-            {"$match": {"org_id": organization_id, "operation": "paid_usage"}},
+            {"$match": {"team_id": team_id, "operation": "paid_usage"}},
             {"$group": {"_id": None, "total": {"$sum": "$spus"}}}
         ]).to_list(1)
         if total_agg and total_agg[0].get("total"):
@@ -2661,13 +2670,13 @@ async def ensure_subscription_credits(db, stripe_customer_doc):
 
 # Helper functions for improved usage tracking
 
-async def get_current_balances(db, org_id: str) -> Dict[str, Any]:
-    """Get current balances for an organization (fresh from database)"""
-    customer = await db.payments_customers.find_one({"org_id": org_id})
+async def get_current_balances(db, team_id: str) -> Dict[str, Any]:
+    """Get current balances for a team (fresh from database)"""
+    customer = await db.payments_customers.find_one({"team_id": team_id})
     if not customer:
-        raise Exception(f"No customer found for org_id: {org_id}")
+        raise Exception(f"No customer found for team_id: {team_id}")
     
-    is_enterprise = await is_enterprise_customer(db, org_id)
+    is_enterprise = await is_enterprise_customer(db, team_id)
     subscription_type = customer.get("subscription_type")
     subscription_spu_allowance = customer.get("subscription_spu_allowance", 0)
     
@@ -2754,7 +2763,7 @@ async def update_customer_balances(db, customer_id: str, consumption: Dict[str, 
             {"$inc": update_operations}
         )
 
-async def save_complete_usage_record(db, org_id: str, spus: int, consumption: Dict[str, int], 
+async def save_complete_usage_record(db, team_id: str, spus: int, consumption: Dict[str, int], 
                                    operation: str = "document_processing", source: str = "backend",
                                    llm_provider: str = None,
                                    llm_model: str = None,
@@ -2764,7 +2773,7 @@ async def save_complete_usage_record(db, org_id: str, spus: int, consumption: Di
                                    actual_cost: float = None) -> Dict[str, Any]:
     """Save complete usage record with breakdown and LLM metrics"""
     usage_record = {
-        "org_id": org_id,
+        "team_id": team_id,
         "spus": spus,
         "operation": operation,
         "source": source,
@@ -2789,7 +2798,7 @@ async def save_complete_usage_record(db, org_id: str, spus: int, consumption: Di
     
     # Also save paid usage record if there's overage (for compatibility with existing queries)
     if consumption["from_paid"] > 0:
-        await save_usage_record(db, org_id, consumption["from_paid"], operation="paid_usage", source=source)
+        await save_usage_record(db, team_id, consumption["from_paid"], operation="paid_usage", source=source)
     
     return usage_record
 
@@ -2822,7 +2831,7 @@ async def reset_billing_period(db, customer: Dict[str, Any], period_start: int, 
     
     logger.info(f"Reset billing period for customer {customer['_id']}: {period_start} to {period_end}")
 
-async def record_payment_usage(org_id: str, spus: int,
+async def record_payment_usage(team_id: str, spus: int,
                               llm_provider: str = None,
                               llm_model: str = None,
                               prompt_tokens: int = None, 
@@ -2832,28 +2841,28 @@ async def record_payment_usage(org_id: str, spus: int,
                               operation: str = "document_processing") -> Dict[str, int]:
     """Record payment usage with proper SPU consumption order and atomic updates"""
     if spus <= 0:
-        logger.warning(f"Invalid SPU amount: {spus} for org_id: {org_id}")
+        logger.warning(f"Invalid SPU amount: {spus} for team_id: {team_id}")
         return {"from_subscription": 0, "from_purchased": 0, "from_granted": 0, "from_paid": 0}
 
     db = ad.common.get_async_db()
     
     try:
         # 1. Get customer and ensure fields are initialized
-        customer = await db.payments_customers.find_one({"org_id": org_id})
+        customer = await db.payments_customers.find_one({"team_id": team_id})
         if not customer:
-            raise Exception(f"No customer found for org_id: {org_id}")
+            raise Exception(f"No customer found for team_id: {team_id}")
         
         await ensure_subscription_credits(db, customer)
         
         # 2. Handle billing period management (enterprise vs subscription)
-        current_period_start, current_period_end = await get_billing_period_for_customer(db, org_id)
+        current_period_start, current_period_end = await get_billing_period_for_customer(db, team_id)
         
         # 3. Check for billing period reset (atomic operation)
         if should_reset_billing_period(customer, current_period_start):
             await reset_billing_period(db, customer, current_period_start, current_period_end)
         
         # 4. Get current balances (fresh from DB after potential reset)
-        balances = await get_current_balances(db, org_id)
+        balances = await get_current_balances(db, team_id)
         
         # 5. Calculate consumption order: subscription → purchased → granted → paid
         consumption = calculate_consumption_breakdown(spus, balances)
@@ -2862,7 +2871,7 @@ async def record_payment_usage(org_id: str, spus: int,
         await update_customer_balances(db, balances["customer_id"], consumption)
         
         # 7. Record complete usage record with breakdown and LLM metrics
-        await save_complete_usage_record(db, org_id, spus, consumption, 
+        await save_complete_usage_record(db, team_id, spus, consumption, 
                                        operation=operation,
                                        llm_provider=llm_provider,
                                        llm_model=llm_model,
@@ -2874,22 +2883,22 @@ async def record_payment_usage(org_id: str, spus: int,
         return consumption
         
     except Exception as e:
-        logger.error(f"Error recording payment usage for org_id {org_id}: {e}")
+        logger.error(f"Error recording payment usage for team_id {team_id}: {e}")
         raise
 
 # Admin API to add credits
-@payments_router.post("/v0/orgs/{organization_id}/payments/credits/add")
+@payments_router.post("/v0/teams/{team_id}/payments/credits/add")
 async def add_spu_credits(
-    organization_id: str,
+    team_id: str,
     update: CreditUpdate,
     current_user: User = Depends(get_admin_user),
 ):
-    logger.info(f"Adding {update.amount} admin credits to org {organization_id}")
+    logger.info(f"Adding {update.amount} admin credits to team {team_id}")
 
     db = ad.common.get_async_db()   
-    customer = await db.payments_customers.find_one({"org_id": organization_id})
+    customer = await db.payments_customers.find_one({"team_id": team_id})
     if not customer:
-        raise HTTPException(status_code=404, detail="No customer for org")
+        raise HTTPException(status_code=404, detail="No customer for team")
     await ensure_subscription_credits(db, customer)
     await db.payments_customers.update_one(
         {"_id": customer["_id"]},
@@ -2897,10 +2906,10 @@ async def add_spu_credits(
     )
     return {"success": True, "added": update.amount}
 
-@payments_router.get("/v0/orgs/{organization_id}/payments/credits/config")
+@payments_router.get("/v0/teams/{team_id}/payments/credits/config")
 async def get_payments_credit_config(
-    organization_id: str,
-    current_user: User = Depends(get_org_billing_read_user),
+    team_id: str,
+    current_user: User = Depends(get_team_billing_read_user),
 ):
     """Get credit purchase configuration"""
     
@@ -2911,15 +2920,15 @@ async def get_payments_credit_config(
         "max_cost": CREDIT_CONFIG["max_cost"]
     }
 
-@payments_router.post("/v0/orgs/{organization_id}/payments/credits/purchase")
+@payments_router.post("/v0/teams/{team_id}/payments/credits/purchase")
 async def purchase_credits(
-    organization_id: str,
+    team_id: str,
     request: PurchaseCreditsRequest,
-    current_user: User = Depends(get_org_admin_user),
+    current_user: User = Depends(get_team_admin_user),
 ):
     """Create a Stripe checkout session for credit purchase with dynamic pricing"""
     
-    logger.info(f"purchase_credits called for org_id: {organization_id}, credits: {request.credits}")
+    logger.info(f"purchase_credits called for team_id: {team_id}, credits: {request.credits}")
 
     db = ad.common.get_async_db()
 
@@ -2942,14 +2951,14 @@ async def purchase_credits(
         )
     
     # Get or create Stripe customer
-    stripe_customer = await get_stripe_customer(db, organization_id)
+    stripe_customer = await get_stripe_customer(db, team_id)
     if not stripe_customer:
-        logger.info(f"No existing Stripe customer for org {organization_id}, creating one")
-        await sync_customer(db, organization_id)
-        stripe_customer = await get_stripe_customer(db, organization_id)
+        logger.info(f"No existing Stripe customer for team {team_id}, creating one")
+        await sync_customer(db, team_id)
+        stripe_customer = await get_stripe_customer(db, team_id)
     
     if not stripe_customer:
-        logger.error(f"Failed to create Stripe customer for org {organization_id}")
+        logger.error(f"Failed to create Stripe customer for team {team_id}")
         raise HTTPException(status_code=500, detail="Failed to create Stripe customer")
     
     logger.info(f"Using Stripe customer: {stripe_customer.id}")
@@ -2986,11 +2995,11 @@ async def purchase_credits(
             success_url=request.success_url,
             cancel_url=request.cancel_url,
             metadata={
-                'org_id': organization_id,
+                'org_id': team_id,
                 'credits': str(request.credits),
                 'user_id': current_user.user_id,
                 'spu_amount': str(request.credits),
-                'customer_id': organization_id
+                'customer_id': team_id
             }
         )
         
@@ -3021,17 +3030,17 @@ async def credit_customer_account_from_session(db, session: Dict[str, Any]):
             return
 
         metadata = session.get("metadata", {})
-        org_id = metadata.get("org_id")
+        team_id = metadata.get("org_id")
         credits = int(metadata.get("credits", 0))
         
-        if not org_id or not credits:
+        if not team_id or not credits:
             logger.error(f"Missing metadata in checkout session: {session['id']}")
             return
         
-        # Add credits to the organization
-        customer = await db.payments_customers.find_one({"org_id": org_id})
+        # Add credits to the team
+        customer = await db.payments_customers.find_one({"team_id": team_id})
         if not customer:
-            logger.error(f"No customer found for org: {org_id}")
+            logger.error(f"No customer found for team: {team_id}")
             return
         
         await ensure_subscription_credits(db, customer)
@@ -3050,7 +3059,7 @@ async def credit_customer_account_from_session(db, session: Dict[str, Any]):
         try:
             await db.payments_credit_transactions.insert_one({
                 "session_id": session_id,
-                "org_id": org_id,
+                "team_id": team_id,
                 "credits": credits,
                 "created_at": datetime.now(UTC)
             })
@@ -3058,7 +3067,7 @@ async def credit_customer_account_from_session(db, session: Dict[str, Any]):
             # If insert fails due to race/dup, log and continue
             logger.warning(f"Could not record credit transaction for session {session_id}: {e}")
         
-        logger.info(f"Credited {credits} purchased SPUs to organization {org_id} from checkout session {session['id']}")
+        logger.info(f"Credited {credits} purchased SPUs to team {team_id} from checkout session {session['id']}")
         
     except Exception as e:
         logger.error(f"Error processing checkout session completion: {e}")
@@ -3070,19 +3079,19 @@ async def handle_checkout_session_completed(db, session: Dict[str, Any]):
     try:
         
         metadata = session.get("metadata", {})
-        org_id = metadata.get("org_id")
+        team_id = metadata.get("org_id")
         plan_id = metadata.get("plan_id")
         
-        if not org_id or not plan_id:
+        if not team_id or not plan_id:
             logger.error(f"Missing metadata in checkout session: {session['id']}")
             return
         
         # The subscription should already be created by Stripe
         # We just need to ensure our local state is updated
-        logger.info(f"Checkout session completed for org {org_id}, plan {plan_id}")
+        logger.info(f"Checkout session completed for team {team_id}, plan {plan_id}")
         
         # Refresh the customer data to ensure we have the latest subscription info
-        await sync_customer(db, org_id)
+        await sync_customer(db, team_id)
         
     except Exception as e:
         logger.error(f"Error processing checkout session completion: {e}")

@@ -27,7 +27,7 @@
       "slot": "gmailOAuth2",
       "label": "Credential to connect with",
       "required": true,
-      "docrouter_binding": "organization_credential_kind:gmailOAuth2"
+      "docrouter_binding": "team_credential_kind:gmailOAuth2"
     }
   ],
   "parameter_schema_ref": "trigger.parameter.schema.json"

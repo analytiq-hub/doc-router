@@ -10,7 +10,7 @@ declare global {
     FASTAPI_URL: string;
     proxyFetch: (url: string, options?: RequestInit) => Promise<Response>;
     getLLMResult: (params: {
-      organizationId: string;
+      teamId: string;
       documentId: string;
       promptId: string;
     }) => Promise<unknown>;

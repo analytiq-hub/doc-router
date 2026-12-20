@@ -48,7 +48,7 @@ class FlowsMicrosoftOutlookTriggerNode:
             "slot": "microsoftOutlookOAuth2Api",
             "label": "Credential to connect with",
             "required": True,
-            "docrouter_binding": "organization_credential_kind:microsoftOutlookOAuth2Api",
+            "docrouter_binding": "team_credential_kind:microsoftOutlookOAuth2Api",
         },
     ]
 
@@ -95,7 +95,7 @@ class FlowsMicrosoftOutlookTriggerNode:
                 static_data = await load_node_static_data(db, context.flow_id, node_id)
 
             poll_ctx = ad.flows.PollContext(
-                organization_id=context.organization_id,
+                team_id=context.team_id,
                 flow_id=context.flow_id,
                 flow_revid=context.flow_revid,
                 node_id=node_id,

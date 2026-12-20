@@ -6,12 +6,12 @@ import { DocRouterAccountApi } from '@/utils/api';
 import { toast } from 'sonner';
 
 interface SubscriptionAdminCreditProps {
-  organizationId: string;
+  teamId: string;
   onCreditsAdded?: () => void;
 }
 
 const SubscriptionAdminCredit: React.FC<SubscriptionAdminCreditProps> = ({ 
-  organizationId, 
+  teamId, 
   onCreditsAdded 
 }) => {
   const [amount, setAmount] = useState<number>(100);
@@ -28,7 +28,7 @@ const SubscriptionAdminCredit: React.FC<SubscriptionAdminCreditProps> = ({
 
     setLoading(true);
     try {
-      await docRouterAccountApi.addCredits(organizationId, amount);
+      await docRouterAccountApi.addCredits(teamId, amount);
       setAmount(100); // Reset to default
       if (onCreditsAdded) {
         onCreditsAdded();
@@ -86,7 +86,7 @@ const SubscriptionAdminCredit: React.FC<SubscriptionAdminCreditProps> = ({
       </form>
       
       <p className="text-xs text-yellow-600 mt-2">
-        This will add SPU credits to the organization&apos;s account. Credits are used before paid usage.
+        This will add SPU credits to the team&apos;s account. Credits are used before paid usage.
       </p>
     </div>
   );

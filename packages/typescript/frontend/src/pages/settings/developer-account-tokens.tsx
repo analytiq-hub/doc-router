@@ -12,14 +12,14 @@ const AccountTokensPage: React.FC = () => {
     <div className="flex flex-col gap-4">
       <SettingsPageHeader
         title="Account tokens"
-        subtitle="Personal API tokens for scripts and integrations (not organization-scoped)."
+        subtitle="Personal API tokens for scripts and integrations (not team-scoped)."
       />
       {isSysAdmin(session) ? (
         <AccountTokenManager />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Account tokens are available to system administrators only. Use an organization API token
-          (Organization settings → API tokens) for scripts and integrations.
+          Account tokens are available to system administrators only. Use a team API token
+          (Team settings → API tokens) for scripts and integrations.
         </p>
       )}
     </div>

@@ -1,5 +1,5 @@
 """
-Organization-level OCR configuration.
+Team-level OCR configuration.
 
 ``mode`` selects exactly one engine: Textract, native Mistral OCR, LLM OCR, or PyMuPDF
 embedded text. See :mod:`analytiq_data.ocr.ocr_runners`.
@@ -135,7 +135,7 @@ def textract_spu_and_usd_charge(
     return (ocr_spu_charge(n_pages, usd), usd)
 
 
-class OrgOcrTextractSettings(BaseModel):
+class TeamOcrTextractSettings(BaseModel):
     """AWS Textract: AnalyzeDocument feature types."""
 
     model_config = ConfigDict(extra="ignore")
@@ -159,26 +159,26 @@ class OrgOcrTextractSettings(BaseModel):
         return out
 
 
-class OrgOcrMistralSettings(BaseModel):
+class TeamOcrMistralSettings(BaseModel):
     """Optional native Mistral OCR flags (model is fixed in code: mistral-ocr-latest)."""
 
     model_config = ConfigDict(extra="ignore")
 
 
-class OrgOcrMistralVertexSettings(BaseModel):
+class TeamOcrMistralVertexSettings(BaseModel):
     """Mistral OCR via Vertex AI (region hardcoded to us-central1, model mistral-ocr-2505).
     Credentials come from the GCP cloud_config service account JSON."""
 
     model_config = ConfigDict(extra="ignore")
 
 
-class OrgOcrPymupdfSettings(BaseModel):
+class TeamOcrPymupdfSettings(BaseModel):
     """Optional PyMuPDF OCR flags (extraction is local embedded text only)."""
 
     model_config = ConfigDict(extra="ignore")
 
 
-class OrgOcrLlmSettings(BaseModel):
+class TeamOcrLlmSettings(BaseModel):
     """LLM OCR provider + model when ``mode == \"llm\"``."""
 
     model_config = ConfigDict(extra="ignore")
@@ -187,20 +187,20 @@ class OrgOcrLlmSettings(BaseModel):
     model: str | None = None
 
 
-class OrgOcrConfig(BaseModel):
-    """Per-organization OCR settings."""
+class TeamOcrConfig(BaseModel):
+    """Per-team OCR settings."""
 
     model_config = ConfigDict(extra="ignore")
 
     mode: OcrMode = "textract"
-    textract: OrgOcrTextractSettings = Field(default_factory=OrgOcrTextractSettings)
-    mistral: OrgOcrMistralSettings = Field(default_factory=OrgOcrMistralSettings)
-    mistral_vertex: OrgOcrMistralVertexSettings = Field(default_factory=OrgOcrMistralVertexSettings)
-    pymupdf: OrgOcrPymupdfSettings = Field(default_factory=OrgOcrPymupdfSettings)
-    llm: OrgOcrLlmSettings = Field(default_factory=OrgOcrLlmSettings)
+    textract: TeamOcrTextractSettings = Field(default_factory=TeamOcrTextractSettings)
+    mistral: TeamOcrMistralSettings = Field(default_factory=TeamOcrMistralSettings)
+    mistral_vertex: TeamOcrMistralVertexSettings = Field(default_factory=TeamOcrMistralVertexSettings)
+    pymupdf: TeamOcrPymupdfSettings = Field(default_factory=TeamOcrPymupdfSettings)
+    llm: TeamOcrLlmSettings = Field(default_factory=TeamOcrLlmSettings)
 
     @model_validator(mode="after")
-    def _llm_required_when_mode_llm(self) -> OrgOcrConfig:
+    def _llm_required_when_mode_llm(self) -> TeamOcrConfig:
         if self.mode == "llm":
             if not (self.llm.provider and str(self.llm.provider).strip()):
                 raise ValueError('ocr_config: when mode is "llm", llm.provider is required')
@@ -210,7 +210,7 @@ class OrgOcrConfig(BaseModel):
 
 
 def max_reserved_spu_for_ocr_config(
-    cfg: OrgOcrConfig,
+    cfg: TeamOcrConfig,
     *,
     pdf_bytes: bytes | None = None,
 ) -> int:
@@ -245,7 +245,7 @@ def max_reserved_spu_for_ocr_config(
 
 
 def _normalize_legacy_ocr_dict(raw: dict[str, Any]) -> dict[str, Any]:
-    """Drop deprecated keys from stored org documents."""
+    """Drop deprecated keys from stored team documents."""
     out = dict(raw)
     out.pop("primary_provider", None)
     out.pop("gemini", None)
@@ -283,18 +283,18 @@ def _deep_merge_defaults(defaults: dict[str, Any], overrides: dict[str, Any]) ->
     return out
 
 
-def merge_org_ocr_config(raw: dict[str, Any] | None) -> OrgOcrConfig:
+def merge_team_ocr_config(raw: dict[str, Any] | None) -> TeamOcrConfig:
     """Merge stored partial Mongo document with defaults."""
-    base = OrgOcrConfig().model_dump()
+    base = TeamOcrConfig().model_dump()
     if not raw:
-        return OrgOcrConfig.model_validate(base)
+        return TeamOcrConfig.model_validate(base)
     raw = _normalize_legacy_ocr_dict(raw)
     merged = _deep_merge_defaults(base, raw)
     try:
-        return OrgOcrConfig.model_validate(merged)
+        return TeamOcrConfig.model_validate(merged)
     except Exception as e:
         logger.warning(f"Invalid ocr_config document, using defaults: {e}")
-        return OrgOcrConfig()
+        return TeamOcrConfig()
 
 
 async def apply_ocr_config_update(
@@ -302,17 +302,17 @@ async def apply_ocr_config_update(
 ) -> dict[str, Any]:
     """
     Merge a partial OCR config update into stored settings, validate, and return a full
-    document suitable for persisting on the organization.
+    document suitable for persisting on the team.
 
     Mistral mode requires the Mistral LLM provider to be enabled with an API key in
     ``llm_providers`` (not a standalone env var).
     Mistral Vertex mode requires GCP credentials in cloud_config.
     """
-    base = OrgOcrConfig().model_dump()
+    base = TeamOcrConfig().model_dump()
     merged_in = _normalize_legacy_ocr_dict(dict(incoming))
     merged_stored = _deep_merge_defaults(_normalize_legacy_ocr_dict(stored or {}), merged_in)
     full = _deep_merge_defaults(base, merged_stored)
-    cfg = OrgOcrConfig.model_validate(full)
+    cfg = TeamOcrConfig.model_validate(full)
     if cfg.mode == "mistral" and not await ad.ocr.mistral_ocr_provider.mistral_ocr_enabled_from_llm_providers():
         raise ValueError(
             "Mistral OCR is not available: enable the Mistral LLM provider and at least one model "
@@ -338,27 +338,27 @@ async def ocr_settings_catalog() -> dict[str, Any]:
     }
 
 
-async def fetch_org_ocr_config(analytiq_client, org_id: str) -> OrgOcrConfig:
-    """Load organization OCR config from MongoDB and merge with defaults."""
+async def fetch_team_ocr_config(analytiq_client, team_id: str) -> TeamOcrConfig:
+    """Load team OCR config from MongoDB and merge with defaults."""
     db = ad.common.get_async_db(analytiq_client)
     try:
-        oid = ObjectId(org_id)
+        oid = ObjectId(team_id)
     except Exception:
-        logger.warning(f"Invalid org_id for OCR config: {org_id}")
-        return OrgOcrConfig()
-    org = await db.organizations.find_one({"_id": oid})
-    raw = (org or {}).get("ocr_config")
-    return merge_org_ocr_config(raw if isinstance(raw, dict) else None)
+        logger.warning(f"Invalid team_id for OCR config: {team_id}")
+        return TeamOcrConfig()
+    team = await db.teams.find_one({"_id": oid})
+    raw = (team or {}).get("ocr_config")
+    return merge_team_ocr_config(raw if isinstance(raw, dict) else None)
 
 
-def current_ocr_config_fingerprint(cfg: OrgOcrConfig) -> str:
-    """Stable short hash of merged org OCR settings (for bulk ``outdated`` detection)."""
+def current_ocr_config_fingerprint(cfg: TeamOcrConfig) -> str:
+    """Stable short hash of merged team OCR settings (for bulk ``outdated`` detection)."""
     canonical = json.dumps(cfg.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
-def is_ocr_config_outdated(stored_metadata: dict[str, Any] | None, cfg: OrgOcrConfig) -> bool:
-    """True when stored OCR was produced under different org OCR settings."""
+def is_ocr_config_outdated(stored_metadata: dict[str, Any] | None, cfg: TeamOcrConfig) -> bool:
+    """True when stored OCR was produced under different team OCR settings."""
     if not stored_metadata:
         return True
     stored_fp = stored_metadata.get("ocr_config_fingerprint")
@@ -367,7 +367,7 @@ def is_ocr_config_outdated(stored_metadata: dict[str, Any] | None, cfg: OrgOcrCo
     return stored_fp.strip() != current_ocr_config_fingerprint(cfg)
 
 
-def ocr_blob_metadata(cfg: OrgOcrConfig, **extra: Any) -> dict[str, Any]:
+def ocr_blob_metadata(cfg: TeamOcrConfig, **extra: Any) -> dict[str, Any]:
     """GridFS metadata for OCR JSON/text blobs including config fingerprint."""
     meta: dict[str, Any] = {
         "ocr_type": cfg.mode,

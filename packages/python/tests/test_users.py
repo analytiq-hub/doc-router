@@ -6,7 +6,7 @@ import logging
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID,
+    client, TEST_TEAM_ID,
     get_auth_headers
 )
 import analytiq_data as ad
@@ -34,13 +34,13 @@ async def test_list_users(test_db, mock_auth):
         assert "total_count" in list_data
         assert "skip" in list_data
         
-        # Test with organization_id filter
-        list_with_org_response = client.get(
-            f"/v0/account/users?organization_id={TEST_ORG_ID}",
+        # Test with team_id filter
+        list_with_team_response = client.get(
+            f"/v0/account/users?team_id={TEST_TEAM_ID}",
             headers=get_auth_headers()
         )
         
-        assert list_with_org_response.status_code == 200
+        assert list_with_team_response.status_code == 200
         
         # Test with pagination
         list_with_pagination_response = client.get(
@@ -68,13 +68,13 @@ async def test_list_users_tolerates_null_email(test_db, mock_auth):
         "name": "Incomplete Account",
         "created_at": datetime.now(UTC),
     })
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(TEST_ORG_ID)},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(TEST_TEAM_ID)},
         {"$push": {"members": {"user_id": null_email_user_id, "permission_group_ids": ["builder"]}}},
     )
 
     list_response = client.get(
-        f"/v0/account/users?organization_id={TEST_ORG_ID}",
+        f"/v0/account/users?team_id={TEST_TEAM_ID}",
         headers=get_auth_headers(),
     )
     assert list_response.status_code == 200

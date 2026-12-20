@@ -7,14 +7,14 @@ A Python client library for the Document Router API.
   ```bash
   pip install docrouter-sdk
   ```
-* Get your DocRouter organization ID from the URL, e.g. `https://app.docrouter.ai/orgs/<docrouter_org_id>`
-* Create an organization token. 
+* Get your DocRouter team ID from the URL, e.g. `https://app.docrouter.ai/orgs/<docrouter_team_id>`
+* Create a team token. 
 * Run the `basic_docrouter_client.py` example:
   ```bash
   export DOCROUTER_URL="https://app.docrouter.ai/fastapi"
   # export DOCROUTER_URL="http://localhost:8000" # for local development
-  export DOCROUTER_ORG_ID=<docrouter_org_id>
-  export DOCROUTER_ORG_API_TOKEN=<docrouter_org_api_token> 
+  export DOCROUTER_TEAM_ID=<docrouter_team_id>
+  export DOCROUTER_TEAM_API_TOKEN=<docrouter_team_api_token> 
   python packages/python/sdk/examples/basic_docrouter_client.py
 ```
 
@@ -48,10 +48,10 @@ client = DocRouterClient(
 )
 
 # Working with documents
-organization_id = "your_organization_id"
+team_id = "your_team_id"
 
 # List documents
-documents = client.documents.list(organization_id)
+documents = client.documents.list(team_id)
 print(f"Found {documents.total_count} documents")
 
 # Upload a document
@@ -59,7 +59,7 @@ import base64
 with open("sample.pdf", "rb") as f:
     content = base64.b64encode(f.read()).decode("utf-8")
 
-result = client.documents.upload(organization_id, [{
+result = client.documents.upload(team_id, [{
     "name": "sample.pdf",
     "content": content,
     "tag_ids": []
@@ -68,24 +68,24 @@ print(f"Uploaded document: {result['documents'][0]['document_id']}")
 
 # Get OCR text from a document
 document_id = "document_id_here"
-ocr_text = client.ocr.get_text(organization_id, document_id)
+ocr_text = client.ocr.get_text(team_id, document_id)
 print(f"OCR Text: {ocr_text[:100]}...")
 
 # Run LLM analysis with one of your prompts (its revision ID, from client.prompts.list)
 prompt_revid = "prompt_revision_id_here"
-result = client.llm.run(organization_id, document_id, prompt_revid)
+result = client.llm.run(team_id, document_id, prompt_revid)
 print(f"LLM Analysis status: {result.status}")
 
 # Working with schemas
-schemas = client.schemas.list(organization_id)
+schemas = client.schemas.list(team_id)
 print(f"Found {schemas.total_count} schemas")
 
 # Working with prompts
-prompts = client.prompts.list(organization_id)
+prompts = client.prompts.list(team_id)
 print(f"Found {prompts.total_count} prompts")
 
 # Working with tags
-tags = client.tags.list(organization_id)
+tags = client.tags.list(team_id)
 print(f"Found {tags.total_count} tags")
 ```
 
@@ -97,29 +97,29 @@ The client library provides the following API modules:
 
 ```python
 # List documents
-response = client.documents.list(organization_id, skip=0, limit=10, tag_ids=["tag1", "tag2"])
+response = client.documents.list(team_id, skip=0, limit=10, tag_ids=["tag1", "tag2"])
 
 # Get a document
-document = client.documents.get(organization_id, document_id)
+document = client.documents.get(team_id, document_id)
 
 # Update a document
-client.documents.update(organization_id, document_id, document_name="New Name", tag_ids=["tag1"])
+client.documents.update(team_id, document_id, document_name="New Name", tag_ids=["tag1"])
 
 # Delete a document
-client.documents.delete(organization_id, document_id)
+client.documents.delete(team_id, document_id)
 ```
 
 ### OCR API
 
 ```python
 # Get OCR blocks
-blocks = client.ocr.get_blocks(organization_id, document_id)
+blocks = client.ocr.get_blocks(team_id, document_id)
 
 # Get OCR text
-text = client.ocr.get_text(organization_id, document_id, page_num=1)
+text = client.ocr.get_text(team_id, document_id, page_num=1)
 
 # Get OCR metadata
-metadata = client.ocr.get_metadata(organization_id, document_id)
+metadata = client.ocr.get_metadata(team_id, document_id)
 print(f"Number of pages: {metadata.n_pages}")
 ```
 
@@ -130,14 +130,14 @@ print(f"Number of pages: {metadata.n_pages}")
 models = client.llm.list_models()
 
 # Run LLM analysis
-result = client.llm.run(organization_id, document_id, prompt_revid=prompt_revid, force=False)
+result = client.llm.run(team_id, document_id, prompt_revid=prompt_revid, force=False)
 
 # Get LLM result
-llm_result = client.llm.get_result(organization_id=organization_id, document_id=document_id, prompt_revid=prompt_revid)
+llm_result = client.llm.get_result(team_id=team_id, document_id=document_id, prompt_revid=prompt_revid)
 
 # Update LLM result
 updated_result = client.llm.update_result(
-    organization_id, 
+    team_id, 
     document_id,
     updated_llm_result={"key": "value"},
     prompt_revid=prompt_revid,
@@ -145,7 +145,7 @@ updated_result = client.llm.update_result(
 )
 
 # Delete LLM result
-client.llm.delete_result(organization_id, document_id, prompt_revid=prompt_revid)
+client.llm.delete_result(team_id, document_id, prompt_revid=prompt_revid)
 ```
 
 ### Schemas API
@@ -173,22 +173,22 @@ schema_config = {
         }
     }
 }
-new_schema = client.schemas.create(organization_id, schema_config)
+new_schema = client.schemas.create(team_id, schema_config)
 
 # List schemas
-schemas = client.schemas.list(organization_id)
+schemas = client.schemas.list(team_id)
 
 # Get a schema
-schema = client.schemas.get(organization_id, schema_id)
+schema = client.schemas.get(team_id, schema_id)
 
 # Update a schema
-updated_schema = client.schemas.update(organization_id, schema_id, schema_config)
+updated_schema = client.schemas.update(team_id, schema_id, schema_config)
 
 # Delete a schema
-client.schemas.delete(organization_id, schema_id)
+client.schemas.delete(team_id, schema_id)
 
 # Validate data against a schema
-validation_result = client.schemas.validate(organization_id, schema_id, {"invoice_date": "2023-01-01"})
+validation_result = client.schemas.validate(team_id, schema_id, {"invoice_date": "2023-01-01"})
 ```
 
 ### Prompts API
@@ -203,35 +203,35 @@ prompt_config = {
     "tag_ids": ["tag1", "tag2"],
     "model": "gpt-4o-mini"
 }
-new_prompt = client.prompts.create(organization_id, prompt_config)
+new_prompt = client.prompts.create(team_id, prompt_config)
 
 # List prompts
-prompts = client.prompts.list(organization_id, document_id="doc_id", tag_ids=["tag1"])
+prompts = client.prompts.list(team_id, document_id="doc_id", tag_ids=["tag1"])
 
 # Get a prompt
-prompt = client.prompts.get(organization_id, prompt_id)
+prompt = client.prompts.get(team_id, prompt_id)
 
 # Update a prompt
-updated_prompt = client.prompts.update(organization_id, prompt_id, prompt_config)
+updated_prompt = client.prompts.update(team_id, prompt_id, prompt_config)
 
 # Delete a prompt
-client.prompts.delete(organization_id, prompt_id)
+client.prompts.delete(team_id, prompt_id)
 ```
 
 ### Cases API
 
 ```python
 # Create and list cases (server assigns case_id; names may repeat)
-case = client.cases.create(organization_id, {"name": "Claim CLM-100"})
+case = client.cases.create(team_id, {"name": "Claim CLM-100"})
 case_id = case.case_id
-cases = client.cases.list(organization_id, case_id_search="Claim")
+cases = client.cases.list(team_id, case_id_search="Claim")
 
 # Assign documents
-client.cases.assign_documents(organization_id, case_id, ["doc-id-1"])
+client.cases.assign_documents(team_id, case_id, ["doc-id-1"])
 
 # Case-scoped LLM run (queues worker job; returns 202)
-queued = client.cases.start_llm_run(organization_id, case_id, prompt_id="...")
-results = client.cases.get_llm_results(organization_id, case_id, prompt_id="...")
+queued = client.cases.start_llm_run(team_id, case_id, prompt_id="...")
+results = client.cases.get_llm_results(team_id, case_id, prompt_id="...")
 ```
 
 ### Tags API
@@ -243,16 +243,16 @@ tag_config = {
     "color": "#FF5733",
     "description": "All invoice documents"
 }
-new_tag = client.tags.create(organization_id, tag_config)
+new_tag = client.tags.create(team_id, tag_config)
 
 # List tags
-tags = client.tags.list(organization_id)
+tags = client.tags.list(team_id)
 
 # Update a tag
-updated_tag = client.tags.update(organization_id, tag_id, tag_config)
+updated_tag = client.tags.update(team_id, tag_id, tag_config)
 
 # Delete a tag
-client.tags.delete(organization_id, tag_id)
+client.tags.delete(team_id, tag_id)
 ```
 
 ## Error Handling
@@ -261,7 +261,7 @@ The client handles API errors by raising exceptions with detailed error messages
 
 ```python
 try:
-    result = client.documents.get(organization_id, "invalid_id")
+    result = client.documents.get(team_id, "invalid_id")
 except Exception as e:
     print(f"API Error: {str(e)}")
 ```

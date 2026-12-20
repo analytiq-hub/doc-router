@@ -1,23 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { Form } from '@docrouter/sdk'
 import { getApiErrorMsg } from '@/utils/api'
 import { RevisionVersionSelector } from '@/components/RevisionVersionSelector'
 
 interface FormVersionSelectorProps {
-  organizationId: string
+  teamId: string
   formId: string
   currentVersion: number
   onVersionSelect: (formRevId: string, version: number) => void
 }
 
 const FormVersionSelector: React.FC<FormVersionSelectorProps> = ({
-  organizationId,
+  teamId,
   formId,
   currentVersion,
   onVersionSelect,
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [versions, setVersions] = useState<Form[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +28,7 @@ const FormVersionSelector: React.FC<FormVersionSelectorProps> = ({
       setIsLoading(true)
       setError(null)
       try {
-        const response = await docRouterOrgApi.listFormVersions({ formId })
+        const response = await docRouterTeamApi.listFormVersions({ formId })
         const sorted = response.forms.sort((a, b) => b.form_version - a.form_version)
         setVersions(sorted)
       } catch (err) {
@@ -43,7 +43,7 @@ const FormVersionSelector: React.FC<FormVersionSelectorProps> = ({
     if (formId) {
       void loadVersions()
     }
-  }, [formId, docRouterOrgApi])
+  }, [formId, docRouterTeamApi])
 
   useEffect(() => {
     setSelectedVersion(currentVersion)

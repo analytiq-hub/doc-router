@@ -71,7 +71,7 @@ def build_tool_context(
     upstream_nodes_snapshot: dict[str, Any],
 ) -> dict[str, Any]:
     return {
-        "organization_id": ctx.organization_id,
+        "team_id": ctx.team_id,
         "flow_id": ctx.flow_id,
         "execution_id": ctx.execution_id,
         "consumer_node_id": consumer_node_id,
@@ -149,7 +149,7 @@ async def _dispatch_kb_tool(
             analytiq_client=ctx.analytiq_client,
             kb_id=kb_id,
             query=query,
-            organization_id=ctx.organization_id,
+            team_id=ctx.team_id,
             top_k=top_k,
             metadata_filter=metadata_filter,
             coalesce_neighbors=int(coalesce) if coalesce is not None else None,

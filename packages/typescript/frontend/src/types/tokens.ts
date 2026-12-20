@@ -6,7 +6,7 @@ export interface CreateTokenRequest {
 export interface AccessToken {
     id: string;
     user_id: string;
-    organization_id?: string;
+    team_id?: string;
     name: string;
     token: string;
     created_at: string;

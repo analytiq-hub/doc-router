@@ -240,7 +240,7 @@ Document in `docs/env.md` and `.env.example.*`:
 | `DOCROUTER_CODE_MAX_TIMEOUT_SECONDS`    | `30`                                                                                                                                          | Already on node param; document server cap                      |
 
 
-Org-level overrides (future): `organizations.flow_code_stdlib_allow` — **out of
+Team-level overrides (future): `teams.flow_code_stdlib_allow` — **out of
 scope v1**; env-only first.
 
 ### 5.4 Denied builtins (default)
@@ -257,7 +257,7 @@ Provide `**__import__`** wrapper that calls `import_validation.validate_module_i
 
 Keep existing keys (see `flows/nodes/code.py`):
 
-`trigger`, `node_id`, `mode`, `nodes`, `organization_id`, `execution_id`,
+`trigger`, `node_id`, `mode`, `nodes`, `team_id`, `execution_id`,
 `flow_id`, `flow_revid`, `start_time`, `execution_time`.
 
 Optional v1.1: add `context["nodes_binary"]` as node-id → lane-0 binary metadata

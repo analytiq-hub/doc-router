@@ -33,7 +33,7 @@ def _compute_next_run_at(
 async def upsert_trigger_registrations(
     db,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     node_id: str,
@@ -46,7 +46,7 @@ async def upsert_trigger_registrations(
     for spec in specs:
         anchor = anchors.get(spec.rule_index)
         doc: dict[str, Any] = {
-            "organization_id": organization_id,
+            "team_id": team_id,
             "flow_id": flow_id,
             "flow_revid": flow_revid,
             "node_id": node_id,

@@ -75,17 +75,17 @@ export class MongoDBTestSetup {
   private async initPayments(db: Db): Promise<void> {
     // Initialize payments collections indexes (idempotent - won't fail if already exists)
     await db.collection('payments_customers').createIndex(
-      { organization_id: 1 },
+      { team_id: 1 },
       { unique: true, sparse: true }
     ).catch(() => {}); // Ignore if already exists
 
     await db.collection('payments_subscriptions').createIndex(
-      { organization_id: 1 },
+      { team_id: 1 },
       { unique: true, sparse: true }
     ).catch(() => {});
 
     await db.collection('payments_usage').createIndex(
-      { organization_id: 1, date: 1 },
+      { team_id: 1, date: 1 },
       { unique: true, sparse: true }
     ).catch(() => {});
   }
@@ -93,7 +93,7 @@ export class MongoDBTestSetup {
 
 // Test data constants (matching Python tests)
 export const TEST_USER_ID = '6579a94b1f1d8f5a8e9c0124';
-export const TEST_ORG_ID = '6579a94b1f1d8f5a8e9c0123';
+export const TEST_TEAM_ID = '6579a94b1f1d8f5a8e9c0123';
 
 export interface TestUser {
   user_id: string;

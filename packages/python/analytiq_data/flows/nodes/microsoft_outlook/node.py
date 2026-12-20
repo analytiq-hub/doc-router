@@ -40,7 +40,7 @@ class FlowsMicrosoftOutlookNode:
             "slot": "microsoftOutlookOAuth2Api",
             "label": "Credential to connect with",
             "required": True,
-            "docrouter_binding": "organization_credential_kind:microsoftOutlookOAuth2Api",
+            "docrouter_binding": "team_credential_kind:microsoftOutlookOAuth2Api",
         },
     ]
 

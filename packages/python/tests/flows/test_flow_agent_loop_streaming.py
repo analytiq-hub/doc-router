@@ -64,7 +64,7 @@ async def _fake_stream_text_only(*_args: Any, **_kwargs: Any):
 @pytest.fixture
 def ctx() -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
@@ -87,7 +87,7 @@ async def test_stream_emits_content_chunks_and_end(ctx: ad.flows.ExecutionContex
     item = ad.flows.FlowItem(json={}, binary={}, meta={})
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=WiredToolRegistry([]),
         consumer_node_id="agent-1",
@@ -136,7 +136,7 @@ async def test_stream_tool_round_events(ctx: ad.flows.ExecutionContext) -> None:
     item = ad.flows.FlowItem(json={}, binary={}, meta={})
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=WiredToolRegistry([_wired_tool_code()]),
         consumer_node_id="agent-1",
@@ -201,7 +201,7 @@ async def test_stream_omits_tool_events_when_trace_disabled(ctx: ad.flows.Execut
     ctx.stream_sink = sink
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=WiredToolRegistry([_wired_tool_code()]),
         consumer_node_id="agent-1",
@@ -267,7 +267,7 @@ async def test_stream_error_emitted_on_llm_failure(ctx: ad.flows.ExecutionContex
     ctx.stream_sink = sink
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=WiredToolRegistry([]),
         consumer_node_id="agent-1",
@@ -306,7 +306,7 @@ async def test_non_streaming_uses_batch_completion(ctx: ad.flows.ExecutionContex
     ctx.is_streaming = False
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=WiredToolRegistry([]),
         consumer_node_id="agent-1",

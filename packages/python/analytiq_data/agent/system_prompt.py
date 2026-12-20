@@ -24,7 +24,7 @@ def _truncate(s: str, max_chars: int) -> str:
 
 async def build_system_message(
     analytiq_client: Any,
-    organization_id: str,
+    team_id: str,
     document_id: str,
     working_state: dict[str, Any],
     resolved_mentions: list[dict[str, Any]] | None = None,

@@ -14,7 +14,7 @@
 |------|----------------|
 | **Entry** | `packages/typescript/frontend/index.html` → `src/main.tsx` |
 | **Routing** | `src/router.tsx` + lazy routes; screens in `src/pages/**` |
-| **Layouts** | `Layout`, `OrgLayout`, `SettingsAppLayout`, `RequireAuth`, … |
+| **Layouts** | `Layout`, `TeamLayout`, `SettingsAppLayout`, `RequireAuth`, … |
 | **Navigation** | `@/utils/appRouter`, React Router `Link`, `AppImage`, `dynamicImport` |
 | **Auth** | FastAPI httpOnly session cookie + OAuth; `GET /v0/account/auth/session` |
 | **Public env** | `VITE_*` / `APP_*` via `publicEnv.ts` + `vite.config.ts` (`loadEnv` from repo `.env`) |

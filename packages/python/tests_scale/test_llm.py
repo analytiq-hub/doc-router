@@ -6,7 +6,7 @@ import base64
 import asyncio
 from datetime import datetime, UTC
 from bson import ObjectId
-from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, create_tagged_prompt, get_token_headers, TEST_TEAM_ID, get_auth_headers
 from tests.conftest_llm import WorkerAppliance, MockLLMResponse
 import analytiq_data as ad
 import logging
@@ -26,7 +26,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
     }
 
     # Upload the document with the tag of a prompt (no schema)
-    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_TEAM_ID)
     upload_data = {
         "documents": [{
             "name": test_pdf["name"],
@@ -39,7 +39,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
     # Start the worker appliance with mocked functions
     with WorkerAppliance(n_docrouter_workers=1) as worker_appliance:
         # Upload the document
-        upload_resp = client.post(f"/v0/orgs/{TEST_ORG_ID}/documents", json=upload_data, headers=get_auth_headers())
+        upload_resp = client.post(f"/v0/teams/{TEST_TEAM_ID}/documents", json=upload_data, headers=get_auth_headers())
         assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
         upload_result = upload_resp.json()
         document_id = upload_result["documents"][0]["document_id"]
@@ -51,7 +51,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
 
         while retry_count < max_retries:
             # Check document status
-            doc_resp = client.get(f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}", headers=get_auth_headers())
+            doc_resp = client.get(f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}", headers=get_auth_headers())
             assert doc_resp.status_code == 200, f"Failed to get document: {doc_resp.text}"
             doc_data = doc_resp.json()
 
@@ -69,7 +69,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
 
         # Test OCR metadata endpoint
         metadata_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/metadata/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/metadata/{document_id}",
             headers=get_auth_headers()
         )
         assert metadata_resp.status_code == 200, f"Failed to get OCR metadata: {metadata_resp.text}"
@@ -81,7 +81,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
 
         # Test OCR text endpoint
         text_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/text/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/text/{document_id}",
             headers=get_auth_headers()
         )
         assert text_resp.status_code == 200, f"Failed to get OCR text: {text_resp.text}"
@@ -94,7 +94,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
 
         # Test OCR text endpoint with specific page
         text_page_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/text/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/text/{document_id}",
             params={"page_num": 1},
             headers=get_auth_headers()
         )
@@ -104,7 +104,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
 
         # Test OCR blocks/JSON endpoint
         blocks_resp = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/ocr/download/json/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/ocr/download/json/{document_id}",
             headers=get_auth_headers()
         )
         assert blocks_resp.status_code == 200, f"Failed to get OCR blocks: {blocks_resp.text}"
@@ -122,7 +122,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
         assert invoice_block["Confidence"] >= 98, "Invoice block should have high confidence"
 
         # Verify the document status shows OCR processing completed
-        final_doc_resp = client.get(f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}", headers=get_auth_headers())
+        final_doc_resp = client.get(f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}", headers=get_auth_headers())
         assert final_doc_resp.status_code == 200
         final_doc_data = final_doc_resp.json()
 
@@ -138,7 +138,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
         llm_completed = False
 
         while retry_count < max_retries:
-            doc_resp = client.get(f"/v0/orgs/{TEST_ORG_ID}/documents/{document_id}", headers=get_auth_headers())
+            doc_resp = client.get(f"/v0/teams/{TEST_TEAM_ID}/documents/{document_id}", headers=get_auth_headers())
             assert doc_resp.status_code == 200, f"Failed to get document: {doc_resp.text}"
             doc_data = doc_resp.json()
 
@@ -157,7 +157,7 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
         # Check that the tagged prompt has run and retrieve the result
         try:
             llm_result_resp = client.get(
-                f"/v0/orgs/{TEST_ORG_ID}/llm/result/{document_id}",
+                f"/v0/teams/{TEST_TEAM_ID}/llm/result/{document_id}",
                 params={"prompt_revid": prompt_revid},
                 headers=get_auth_headers()
             )
@@ -190,10 +190,10 @@ async def test_textract_and_llm_pipeline(test_db, mock_auth, setup_test_models):
             logger.warning(f"Error checking LLM result: {e}")
 
 @pytest.mark.asyncio
-async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_models, test_db):
+async def test_full_document_llm_processing_pipeline(team_and_users, setup_test_models, test_db):
     """Test the complete document processing pipeline with schema, tag, prompt, upload, and LLM processing"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     # Create the mock LLM response for the schema
     mock_llm_response = MockLLMResponse()
@@ -245,7 +245,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
             }
         }
 
-        schema_resp = client.post(f"/v0/orgs/{org_id}/schemas", json=schema_data, headers=get_token_headers(admin["token"]))
+        schema_resp = client.post(f"/v0/teams/{team_id}/schemas", json=schema_data, headers=get_token_headers(admin["token"]))
         assert schema_resp.status_code == 200, f"Failed to create schema: {schema_resp.text}"
         schema_result = schema_resp.json()
         schema_revid = schema_result["schema_revid"]
@@ -257,7 +257,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
             "description": "Invoice documents"
         }
 
-        tag_resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+        tag_resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
         assert tag_resp.status_code == 200, f"Failed to create tag: {tag_resp.text}"
         tag_result = tag_resp.json()
         tag_id = tag_result["id"]
@@ -271,7 +271,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
             "schema_revid": schema_revid
         }
 
-        prompt_resp = client.post(f"/v0/orgs/{org_id}/prompts", json=prompt_data, headers=get_token_headers(admin["token"]))
+        prompt_resp = client.post(f"/v0/teams/{team_id}/prompts", json=prompt_data, headers=get_token_headers(admin["token"]))
         assert prompt_resp.status_code == 200, f"Failed to create prompt: {prompt_resp.text}"
         prompt_result = prompt_resp.json()
         prompt_revid = prompt_result["prompt_revid"]
@@ -294,7 +294,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         }
 
         # Upload the document
-        upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
+        upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
         assert upload_resp.status_code == 200, f"Failed to upload document: {upload_resp.text}"
         upload_result = upload_resp.json()
         document_id = upload_result["documents"][0]["document_id"]
@@ -305,7 +305,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         ocr_completed = False
 
         while retry_count < max_retries:
-            doc_resp = client.get(f"/v0/orgs/{org_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
+            doc_resp = client.get(f"/v0/teams/{team_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
             assert doc_resp.status_code == 200, f"Failed to get document: {doc_resp.text}"
             doc_data = doc_resp.json()
 
@@ -328,7 +328,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         while retry_count < max_retries:
             try:
                 result_resp = client.get(
-                    f"/v0/orgs/{org_id}/llm/result/{document_id}",
+                    f"/v0/teams/{team_id}/llm/result/{document_id}",
                     params={"prompt_revid": prompt_revid},
                     headers=get_token_headers(admin["token"])
                 )
@@ -366,7 +366,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         assert extracted_data["vendor"]["name"] == "Acme Corp"
 
         # Verify document status and metadata
-        final_doc_resp = client.get(f"/v0/orgs/{org_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
+        final_doc_resp = client.get(f"/v0/teams/{team_id}/documents/{document_id}", headers=get_token_headers(admin["token"]))
         assert final_doc_resp.status_code == 200
         final_doc_data = final_doc_resp.json()
 
@@ -402,7 +402,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         }
         
         update_resp = client.put(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             json=update_request,
             headers=get_token_headers(admin["token"])
@@ -423,7 +423,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         
         # Step 3: Download all LLM results and verify them
         download_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/results/{document_id}/download",
+            f"/v0/teams/{team_id}/llm/results/{document_id}/download",
             headers=get_token_headers(admin["token"])
         )
         assert download_resp.status_code == 200, f"Failed to download LLM results: {download_resp.text}"
@@ -451,7 +451,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         
         # Step 4: Delete the LLM result
         delete_resp = client.delete(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_token_headers(admin["token"])
         )
@@ -461,7 +461,7 @@ async def test_full_document_llm_processing_pipeline(org_and_users, setup_test_m
         
         # Verify the LLM result was actually deleted
         verify_delete_resp = client.get(
-            f"/v0/orgs/{org_id}/llm/result/{document_id}",
+            f"/v0/teams/{team_id}/llm/result/{document_id}",
             params={"prompt_revid": prompt_revid},
             headers=get_token_headers(admin["token"])
         )

@@ -243,7 +243,7 @@ def open_textract_document_from_ocr_json(
     ocr_json: Union[list, dict],
     *,
     document_id: str = "",
-    org_id: Optional[str] = None,
+    team_id: Optional[str] = None,
 ) -> Document:
     """
     Parse stored OCR JSON into a textractor ``Document`` for linearization or export.
@@ -255,17 +255,17 @@ def open_textract_document_from_ocr_json(
     payload = textract_payload_for_document_open(ocr_json)
     if payload is None:
         raise ValueError(
-            f"{org_id}/{document_id}: unsupported OCR payload for textractor"
+            f"{team_id}/{document_id}: unsupported OCR payload for textractor"
         )
     try:
         doc = Document.open(payload)
     except Exception as e:
         raise RuntimeError(
-            f"{org_id}/{document_id}: Textractor Document.open failed: {e}"
+            f"{team_id}/{document_id}: Textractor Document.open failed: {e}"
         ) from e
     if not doc.pages:
         raise ValueError(
-            f"{org_id}/{document_id}: no pages in textractor document"
+            f"{team_id}/{document_id}: no pages in textractor document"
         )
     return doc
 
@@ -275,7 +275,7 @@ async def run_textract(analytiq_client,
                        feature_types: list = [],
                        query_list: Optional[list] = None,
                        document_id: Optional[str] = None,
-                       org_id: Optional[str] = None,
+                       team_id: Optional[str] = None,
                        *,
                        priority: TextractPriority = "high") -> dict:
     """
@@ -307,8 +307,8 @@ async def run_textract(analytiq_client,
     loop = asyncio.get_running_loop()
     run_started_at = loop.time()
 
-    if org_id and document_id:
-        log_prefix = f"{org_id}/{document_id}"
+    if team_id and document_id:
+        log_prefix = f"{team_id}/{document_id}"
     elif document_id:
         log_prefix = document_id
     else:

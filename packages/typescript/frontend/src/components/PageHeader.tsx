@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** Org work pages (Documents, Tags, …). Settings routes use `SettingsPageHeader` instead. */
+/** Team work pages (Documents, Tags, …). Settings routes use `SettingsPageHeader` instead. */
 export function PageHeader({
   title,
   titleAdornment,

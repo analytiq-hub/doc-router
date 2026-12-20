@@ -16,7 +16,7 @@ The `basic_usage.py` example shows how to:
 export DOCROUTER_URL="https://app.docrouter.ai/fastapi"
 # export DOCROUTER_URL="http://localhost:8000" # for local development
 export DOCROUTER_API_TOKEN="your_actual_token_here"
-export DOCROUTER_ORGANIZATION_ID="your_actual_org_id_here"
+export DOCROUTER_TEAM_ID="your_actual_team_id_here"
 
 # Then run the example
 ./basic_docrouter_client.py

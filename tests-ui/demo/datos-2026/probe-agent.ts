@@ -1,6 +1,6 @@
 import { start, sleep, OUT, base, clickText } from './probe-lib.ts';
 
-const ORG = '6afe2e5ec0d7f78066bd49dd';
+const TEAM = '6afe2e5ec0d7f78066bd49dd';
 const DOC = '6afe30c2c0d7f78066bd4a09';
 const { browser, page } = await start();
 
@@ -8,11 +8,11 @@ const { browser, page } = await start();
 const tools = await page.evaluate(async (o: string, d: string) => {
   const r = await fetch(`http://localhost:8000/v0/orgs/${o}/documents/${d}/chat/tools`, { credentials: 'include' });
   return r.ok ? (await r.json()).read_write : `ERR ${r.status}`;
-}, ORG, DOC);
+}, TEAM, DOC);
 console.log('tools', tools);
-await page.evaluate((o: string, d: string, t: string[]) => localStorage.setItem(`agent-auto-approved-tools-${o}-${d}`, JSON.stringify(t)), ORG, DOC, tools);
+await page.evaluate((o: string, d: string, t: string[]) => localStorage.setItem(`agent-auto-approved-tools-${o}-${d}`, JSON.stringify(t)), TEAM, DOC, tools);
 
-await page.goto(`${base}/orgs/${ORG}/docs/${DOC}`, { waitUntil: 'networkidle0' });
+await page.goto(`${base}/teams/${TEAM}/docs/${DOC}`, { waitUntil: 'networkidle0' });
 await sleep(1000);
 await clickText(page, '[role=tab]', 'Chat');
 await page.waitForSelector('textarea[placeholder="Message the agent…"]');

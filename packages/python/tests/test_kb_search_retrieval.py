@@ -9,8 +9,8 @@ from bson import ObjectId
 import analytiq_data as ad
 from analytiq_data.kb.search import _vector_only_pipeline, search_knowledge_base
 
-from .conftest_utils import TEST_ORG_ID
-from .kb_test_helpers import MOCK_EMBEDDING_DIMENSIONS, insert_minimal_kb, insert_org_tag
+from .conftest_utils import TEST_TEAM_ID
+from .kb_test_helpers import MOCK_EMBEDDING_DIMENSIONS, insert_minimal_kb, insert_team_tag
 
 FAKE_EMBEDDING = [0.001] * MOCK_EMBEDDING_DIMENSIONS
 
@@ -40,7 +40,7 @@ def _min_vector_score_in_pipeline(pipeline: List[Dict[str, Any]]) -> Optional[fl
 def test_vector_only_pipeline_includes_min_score_when_set():
     pipeline = _vector_only_pipeline(
         query_embedding=FAKE_EMBEDDING,
-        search_filter={"organization_id": TEST_ORG_ID},
+        search_filter={"team_id": TEST_TEAM_ID},
         post_filter={},
         branch_limit=25,
         num_candidates=500,
@@ -55,7 +55,7 @@ def test_vector_only_pipeline_includes_min_score_when_set():
 def test_vector_only_pipeline_omits_min_score_when_none():
     pipeline = _vector_only_pipeline(
         query_embedding=FAKE_EMBEDDING,
-        search_filter={"organization_id": TEST_ORG_ID},
+        search_filter={"team_id": TEST_TEAM_ID},
         post_filter={},
         branch_limit=25,
         num_candidates=500,
@@ -90,7 +90,7 @@ async def test_empty_query_applies_min_vector_score_on_vector_only(
         analytiq_client,
         kb_id,
         query="   ",
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
         coalesce_neighbors=0,
     )
@@ -129,7 +129,7 @@ async def test_non_empty_query_skips_min_vector_score_on_rankfusion_fallback(
         analytiq_client,
         kb_id,
         query="balance sheet",
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
         coalesce_neighbors=0,
     )
@@ -166,7 +166,7 @@ async def test_hybrid_empty_results_retries_vector_only_without_min_score(
         analytiq_client,
         kb_id,
         query="balance sheet",
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
         coalesce_neighbors=0,
     )
@@ -193,7 +193,7 @@ async def test_hybrid_with_results_does_not_retry_vector_only(
     mock_cache.return_value = FAKE_EMBEDDING
     mock_exec.return_value = [SAMPLE_HIT]
 
-    tag_id = await insert_org_tag(test_db, "Search tag")
+    tag_id = await insert_team_tag(test_db, "Search tag")
     kb_id = await insert_minimal_kb(test_db, [tag_id], name="Hybrid hit KB")
 
     analytiq_client = ad.common.get_analytiq_client()
@@ -201,7 +201,7 @@ async def test_hybrid_with_results_does_not_retry_vector_only(
         analytiq_client,
         kb_id,
         query="balance sheet",
-        organization_id=TEST_ORG_ID,
+        team_id=TEST_TEAM_ID,
         top_k=5,
         coalesce_neighbors=0,
     )
@@ -215,4 +215,4 @@ async def test_hybrid_with_results_does_not_retry_vector_only(
     must_clause = search_stage["compound"]["must"][0]
     assert must_clause["text"]["path"] == ["chunk_text", "heading_path"]
     filter_clauses = search_stage["compound"]["filter"]
-    assert {"equals": {"path": "organization_id", "value": TEST_ORG_ID}} in filter_clauses
+    assert {"equals": {"path": "team_id", "value": TEST_TEAM_ID}} in filter_clauses

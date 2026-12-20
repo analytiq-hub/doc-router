@@ -1,16 +1,16 @@
 import SettingsPage from '@/pages/settings/index';
-import OrganizationsSettingsPage from '@/pages/settings/organizations';
-import OrganizationEditSettingsPage from '@/pages/settings/organization-edit';
-import OrganizationUsersSettingsPage from '@/pages/settings/organization-users';
-import OrganizationOcrSettingsPage from '@/pages/settings/organization-ocr';
-import OrganizationWebhooksPage from '@/pages/settings/organization-webhooks';
-import OrganizationSubscriptionPage from '@/pages/settings/organization-subscription';
+import TeamsSettingsPage from '@/pages/settings/teams';
+import TeamEditSettingsPage from '@/pages/settings/team-edit';
+import TeamUsersSettingsPage from '@/pages/settings/team-users';
+import TeamOcrSettingsPage from '@/pages/settings/team-ocr';
+import TeamWebhooksPage from '@/pages/settings/team-webhooks';
+import TeamSubscriptionPage from '@/pages/settings/team-subscription';
 import UserProfilePage from '@/pages/settings/user-profile';
 import UserDeveloperPage from '@/pages/settings/user-developer';
 import UserAccessTokensPage from '@/pages/settings/user-access-tokens';
 import UserDeveloperAccountTokensPage from '@/pages/settings/developer-account-tokens';
-import UserDeveloperOrgTokensPage from '@/pages/settings/developer-org-tokens';
-import UserDeveloperOrgWebhooksPage from '@/pages/settings/developer-org-webhooks';
+import UserDeveloperTeamTokensPage from '@/pages/settings/developer-team-tokens';
+import UserDeveloperTeamWebhooksPage from '@/pages/settings/developer-team-webhooks';
 import AccountUsersPage from '@/pages/settings/account-users';
 import AccountUserDetailPage from '@/pages/settings/account-user-detail';
 import AccountLicensePage from '@/pages/settings/account-license';
@@ -30,21 +30,21 @@ import DevelopmentLlmProviderPage from '@/pages/settings/development-llm-provide
 import { withRouteParams } from './withRouteParams';
 
 export const SettingsIndex = SettingsPage;
-export const SettingsOrganizations = OrganizationsSettingsPage;
-export const SettingsOrganizationEdit = withRouteParams(
-  ['organizationId'],
-  OrganizationEditSettingsPage,
+export const SettingsTeams = TeamsSettingsPage;
+export const SettingsTeamEdit = withRouteParams(
+  ['teamId'],
+  TeamEditSettingsPage,
 );
-export const SettingsOrganizationUsers = withRouteParams(['organizationId'], OrganizationUsersSettingsPage);
-export const SettingsOrganizationOcr = withRouteParams(['organizationId'], OrganizationOcrSettingsPage);
-export const SettingsOrganizationWebhooks = OrganizationWebhooksPage;
-export const SettingsOrganizationSubscription = OrganizationSubscriptionPage;
+export const SettingsTeamUsers = withRouteParams(['teamId'], TeamUsersSettingsPage);
+export const SettingsTeamOcr = withRouteParams(['teamId'], TeamOcrSettingsPage);
+export const SettingsTeamWebhooks = TeamWebhooksPage;
+export const SettingsTeamSubscription = TeamSubscriptionPage;
 export const SettingsUserProfile = UserProfilePage;
 export const SettingsUserDeveloper = UserDeveloperPage;
 export const SettingsUserAccessTokens = UserAccessTokensPage;
 export const SettingsDeveloperAccountTokens = UserDeveloperAccountTokensPage;
-export const SettingsDeveloperOrgTokens = UserDeveloperOrgTokensPage;
-export const SettingsDeveloperOrgWebhooks = UserDeveloperOrgWebhooksPage;
+export const SettingsDeveloperTeamTokens = UserDeveloperTeamTokensPage;
+export const SettingsDeveloperTeamWebhooks = UserDeveloperTeamWebhooksPage;
 export const SettingsAccountUsers = AccountUsersPage;
 export const SettingsAccountUserDetail = withRouteParams(['userId'], AccountUserDetailPage);
 export const SettingsAccountLicense = AccountLicensePage;

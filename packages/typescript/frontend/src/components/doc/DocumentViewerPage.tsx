@@ -30,7 +30,7 @@ const PDFSidebar = dynamic(() => import('@/components/PDFSidebar'), {
 });
 
 export type DocumentViewerPageProps = {
-  organizationId: string;
+  teamId: string;
   id: string;
 };
 
@@ -44,7 +44,7 @@ function getDocPagePanelLayout(showPdf: boolean, showRight: boolean): number[] {
 
 const panelShell = 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden';
 
-export default function DocumentViewerPage({ organizationId, id }: DocumentViewerPageProps) {
+export default function DocumentViewerPage({ teamId, id }: DocumentViewerPageProps) {
   const searchParams = useSearchParams();
   const showBoundingBoxesFromUrl = searchParams.has('bbox');
   const rightPanelTab = sidebarTabFromQuery(searchParams.get('tab'));
@@ -171,7 +171,7 @@ export default function DocumentViewerPage({ organizationId, id }: DocumentViewe
               >
                 <div className={panelShell}>
                   <PDFViewer
-                    organizationId={organizationId}
+                    teamId={teamId}
                     id={pdfId}
                     highlightInfo={highlightInfo}
                     initialShowBoundingBoxes={showBoundingBoxesFromUrl}
@@ -197,7 +197,7 @@ export default function DocumentViewerPage({ organizationId, id }: DocumentViewe
               >
                 <div className={cn(panelShell, 'overflow-hidden')}>
                   <PDFSidebar
-                    organizationId={organizationId}
+                    teamId={teamId}
                     id={pdfId}
                     pdfDocument={pdfDocument}
                     onHighlight={setHighlightInfo}

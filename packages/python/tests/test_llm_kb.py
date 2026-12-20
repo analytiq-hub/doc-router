@@ -18,7 +18,7 @@ from unittest.mock import patch, AsyncMock, Mock
 from bson import ObjectId
 from datetime import datetime, UTC
 
-from tests.conftest_utils import client, get_token_headers, TEST_ORG_ID, get_auth_headers
+from tests.conftest_utils import client, get_token_headers, TEST_TEAM_ID, get_auth_headers
 from tests.conftest_llm import mock_litellm_acreate_file_with_retry
 from tests.kb_test_helpers import create_active_kb_api, create_mock_embedding_response, delete_kb_api
 
@@ -125,7 +125,7 @@ async def test_llm_with_kb_agentic_loop_single_tool_call(mock_embedding, mock_ge
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB Test Tag", "Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -139,7 +139,7 @@ async def test_llm_with_kb_agentic_loop_single_tool_call(mock_embedding, mock_ge
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -154,7 +154,7 @@ async def test_llm_with_kb_agentic_loop_single_tool_call(mock_embedding, mock_ge
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -234,7 +234,7 @@ async def test_llm_with_kb_multiple_tool_calls(mock_embedding, mock_get_model_in
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB Multi Test Tag", "Multi Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -248,7 +248,7 @@ async def test_llm_with_kb_multiple_tool_calls(mock_embedding, mock_get_model_in
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -263,7 +263,7 @@ async def test_llm_with_kb_multiple_tool_calls(mock_embedding, mock_get_model_in
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -332,7 +332,7 @@ async def test_llm_with_kb_model_no_function_calling(mock_embedding, mock_get_mo
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB No FC Test Tag", "No FC Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -346,7 +346,7 @@ async def test_llm_with_kb_model_no_function_calling(mock_embedding, mock_get_mo
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -362,7 +362,7 @@ async def test_llm_with_kb_model_no_function_calling(mock_embedding, mock_get_mo
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -415,7 +415,7 @@ async def test_llm_with_kb_search_error_handling(mock_embedding, mock_get_model_
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB Error Test Tag", "Error Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -429,7 +429,7 @@ async def test_llm_with_kb_search_error_handling(mock_embedding, mock_get_model_
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -444,7 +444,7 @@ async def test_llm_with_kb_search_error_handling(mock_embedding, mock_get_model_
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -511,7 +511,7 @@ async def test_llm_with_kb_max_iterations(mock_embedding, mock_get_model_info, t
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB Max Iter Test Tag", "Max Iter Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -525,7 +525,7 @@ async def test_llm_with_kb_max_iterations(mock_embedding, mock_get_model_info, t
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -540,7 +540,7 @@ async def test_llm_with_kb_max_iterations(mock_embedding, mock_get_model_info, t
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -595,7 +595,7 @@ async def test_llm_with_kb_token_accumulation(mock_embedding, mock_get_model_inf
     # Set up mock embedding response for KB creation
     mock_embedding.return_value = create_mock_embedding_response()
     
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     tag_id, kb_id, analytiq_client = await create_active_kb_api(
         "KB Token Test Tag", "Token Test KB", chunk_size=512, chunk_overlap=128
     )
@@ -609,7 +609,7 @@ async def test_llm_with_kb_token_accumulation(mock_embedding, mock_get_model_inf
         "kb_id": kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -624,7 +624,7 @@ async def test_llm_with_kb_token_accumulation(mock_embedding, mock_get_model_inf
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     await seed_mock_ocr_for_unit_test(analytiq_client, document_id)
@@ -680,12 +680,12 @@ async def test_llm_with_kb_token_accumulation(mock_embedding, mock_get_model_inf
 @pytest.mark.asyncio
 async def test_llm_with_kb_no_kb_id(test_db, mock_auth, setup_test_models):
     """Test LLM without KB - should work normally without agentic loop"""
-    org_id = TEST_ORG_ID
+    team_id = TEST_TEAM_ID
     
     # Create tag (no KB)
     tag_data = {"name": "No KB Test Tag", "color": "#FF5733"}
     tag_response = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json=tag_data,
         headers=get_auth_headers()
     )
@@ -700,7 +700,7 @@ async def test_llm_with_kb_no_kb_id(test_db, mock_auth, setup_test_models):
         # No kb_id
     }
     prompt_response = client.post(
-        f"/v0/orgs/{org_id}/prompts",
+        f"/v0/teams/{team_id}/prompts",
         json=prompt_data,
         headers=get_auth_headers()
     )
@@ -715,7 +715,7 @@ async def test_llm_with_kb_no_kb_id(test_db, mock_auth, setup_test_models):
             "tag_ids": [tag_id]
         }]
     }
-    upload_resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_auth_headers())
+    upload_resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_auth_headers())
     document_id = upload_resp.json()["documents"][0]["document_id"]
     
     analytiq_client = ad.common.get_analytiq_client()

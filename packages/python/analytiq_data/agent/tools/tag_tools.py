@@ -13,7 +13,7 @@ from typing import Any
 from bson import ObjectId
 
 import analytiq_data as ad
-from analytiq_data.common.tag_list import list_tags_for_org
+from analytiq_data.common.tag_list import list_tags_for_team
 
 logger = logging.getLogger(__name__)
 
@@ -24,10 +24,10 @@ def _db(context: dict):
 
 async def create_tag(context: dict, params: dict) -> dict[str, Any]:
     """Creates a new tag. Returns tag_id or error."""
-    org_id = context.get("organization_id")
+    team_id = context.get("team_id")
     created_by = context.get("created_by", "agent")
-    if not org_id:
-        return {"error": "No organization context"}
+    if not team_id:
+        return {"error": "No team context"}
     name = params.get("name")
     if not name:
         return {"error": "name is required"}
@@ -38,7 +38,7 @@ async def create_tag(context: dict, params: dict) -> dict[str, Any]:
     description = params.get("description")
     db = _db(context)
     existing = await db.tags.find_one(
-        {"name": name, "organization_id": org_id}
+        {"name": name, "team_id": team_id}
     )
     if existing:
         return {"error": f"Tag with name '{name}' already exists"}
@@ -48,7 +48,7 @@ async def create_tag(context: dict, params: dict) -> dict[str, Any]:
         "description": description,
         "created_at": datetime.now(UTC),
         "created_by": created_by,
-        "organization_id": org_id,
+        "team_id": team_id,
     }
     result = await db.tags.insert_one(doc)
     return {"tag_id": str(result.inserted_id), "name": name}
@@ -56,15 +56,15 @@ async def create_tag(context: dict, params: dict) -> dict[str, Any]:
 
 async def get_tag(context: dict, params: dict) -> dict[str, Any]:
     """Returns tag details for tag_id."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     tag_id = params.get("tag_id")
     if not tag_id:
         return {"error": "tag_id is required"}
     db = _db(context)
     tag = await db.tags.find_one(
-        {"_id": ObjectId(tag_id), "organization_id": org_id}
+        {"_id": ObjectId(tag_id), "team_id": team_id}
     )
     if not tag:
         return {"error": "Tag not found"}
@@ -79,10 +79,10 @@ async def get_tag(context: dict, params: dict) -> dict[str, Any]:
 
 
 async def list_tags(context: dict, params: dict) -> dict[str, Any]:
-    """Lists tags in the org with optional skip, limit, name_search, MUI grid sort/filters."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    """Lists tags in the team with optional skip, limit, name_search, MUI grid sort/filters."""
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     skip = int(params.get("skip", 0))
     limit = int(params.get("limit", 10))
     limit = min(max(limit, 1), 100)
@@ -102,9 +102,9 @@ async def list_tags(context: dict, params: dict) -> dict[str, Any]:
         except Exception:
             return {"error": "Invalid filters JSON"}
     db = _db(context)
-    tags, total = await list_tags_for_org(
+    tags, total = await list_tags_for_team(
         db,
-        org_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -116,9 +116,9 @@ async def list_tags(context: dict, params: dict) -> dict[str, Any]:
 
 async def update_tag(context: dict, params: dict) -> dict[str, Any]:
     """Updates a tag's name, color, or description."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     tag_id = params.get("tag_id")
     if not tag_id:
         return {"error": "tag_id is required"}
@@ -127,7 +127,7 @@ async def update_tag(context: dict, params: dict) -> dict[str, Any]:
     description = params.get("description")
     db = _db(context)
     tag = await db.tags.find_one(
-        {"_id": ObjectId(tag_id), "organization_id": org_id}
+        {"_id": ObjectId(tag_id), "team_id": team_id}
     )
     if not tag:
         return {"error": "Tag not found"}
@@ -154,15 +154,15 @@ async def update_tag(context: dict, params: dict) -> dict[str, Any]:
 
 async def delete_tag(context: dict, params: dict) -> dict[str, Any]:
     """Deletes a tag. Fails if used by documents or prompts."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     tag_id = params.get("tag_id")
     if not tag_id:
         return {"error": "tag_id is required"}
     db = _db(context)
     tag = await db.tags.find_one(
-        {"_id": ObjectId(tag_id), "organization_id": org_id}
+        {"_id": ObjectId(tag_id), "team_id": team_id}
     )
     if not tag:
         return {"error": "Tag not found"}

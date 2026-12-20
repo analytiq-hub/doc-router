@@ -40,7 +40,7 @@ class FlowsMicrosoftOneDriveNode:
             "slot": "microsoftOneDriveOAuth2Api",
             "label": "Credential to connect with",
             "required": True,
-            "docrouter_binding": "organization_credential_kind:microsoftOneDriveOAuth2Api",
+            "docrouter_binding": "team_credential_kind:microsoftOneDriveOAuth2Api",
         },
     ]
 

@@ -11,7 +11,7 @@ from bson import ObjectId
 import analytiq_data as ad
 from analytiq_data.kb.chunking_config import chunking_preprocess_for_preset
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 MOCK_EMBEDDING_DIMENSIONS = 1536
 
@@ -29,7 +29,7 @@ def create_mock_embedding_response(num_embeddings: int = 1):
 
 def create_tag_api(name: str, color: str = "#FF5733") -> str:
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/tags",
+        f"/v0/teams/{TEST_TEAM_ID}/tags",
         json={"name": name, "color": color},
         headers=get_auth_headers(),
     )
@@ -47,7 +47,7 @@ def create_kb_api(name: str, tag_ids: list, **kwargs) -> str:
         **kwargs,
     }
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases",
         json=payload,
         headers=get_auth_headers(),
     )
@@ -57,7 +57,7 @@ def create_kb_api(name: str, tag_ids: list, **kwargs) -> str:
 
 def delete_kb_api(kb_id: str) -> None:
     client.delete(
-        f"/v0/orgs/{TEST_ORG_ID}/knowledge-bases/{kb_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/knowledge-bases/{kb_id}",
         headers=get_auth_headers(),
     )
 
@@ -77,20 +77,20 @@ async def create_active_kb_api(
     return tag_id, kb_id, analytiq_client
 
 
-async def cleanup_org_kb_artifacts(test_db) -> None:
-    """Remove docs, KBs, and tags for the test org (used in comprehensive KB scenario tests)."""
-    await test_db.docs.delete_many({"organization_id": TEST_ORG_ID})
-    await test_db.knowledge_bases.delete_many({"organization_id": TEST_ORG_ID})
-    await test_db.tags.delete_many({"organization_id": TEST_ORG_ID})
+async def cleanup_team_kb_artifacts(test_db) -> None:
+    """Remove docs, KBs, and tags for the test team (used in comprehensive KB scenario tests)."""
+    await test_db.docs.delete_many({"team_id": TEST_TEAM_ID})
+    await test_db.knowledge_bases.delete_many({"team_id": TEST_TEAM_ID})
+    await test_db.tags.delete_many({"team_id": TEST_TEAM_ID})
 
 
-async def insert_org_tag(test_db, name: str, color: str = "#FF5733") -> str:
-    """Insert a tag for TEST_ORG_ID (no HTTP). Returns tag id string."""
+async def insert_team_tag(test_db, name: str, color: str = "#FF5733") -> str:
+    """Insert a tag for TEST_TEAM_ID (no HTTP). Returns tag id string."""
     oid = ObjectId()
     await test_db.tags.insert_one(
         {
             "_id": oid,
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "name": name,
             "color": color,
             "created_at": datetime.now(UTC),
@@ -117,7 +117,7 @@ async def insert_minimal_kb(
     now = datetime.now(UTC)
     preset = "structured_doc"
     kb_doc = {
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "name": name,
         "description": description,
         "system_prompt": "",

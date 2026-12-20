@@ -7,8 +7,8 @@ import { useAppSession } from '@/contexts/AppSessionContext';
 import AuthButton from '@/components/AuthButton';
 import UserMenu from '@/components/UserMenu';
 import PDFViewerControls from '@/components/PDFViewerControls';
-import OrganizationSwitcher from './OrganizationSwitcher';
-import { useOrganization } from '@/contexts/OrganizationContext';
+import TeamSwitcher from './TeamSwitcher';
+import { useTeam } from '@/contexts/TeamContext';
 import {
   Menu,
   LayoutDashboard,
@@ -54,7 +54,7 @@ interface LayoutProps {
 }
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const { currentOrganization, organizations } = useOrganization();
+  const { currentTeam, teams } = useTeam();
 
   const [open, setOpen] = useState(true);
 
@@ -65,14 +65,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [forceUpdate, setForceUpdate] = useState(0);
   const [pdfControls, setPdfControls] = useState<PDFViewerControlsType | null>(null);
 
-  const orgIdForLinks =
-    (pathname.match(/^\/orgs\/([^/]+)/)?.[1] as string | undefined) ?? currentOrganization?.id ?? null;
+  const teamIdForLinks =
+    (pathname.match(/^\/teams\/([^/]+)/)?.[1] as string | undefined) ?? currentTeam?.id ?? null;
   const inSettings = pathname === '/settings' || pathname.startsWith('/settings/');
-  const settingsOrgId = pathname.match(/^\/settings\/organizations\/([^/]+)/)?.[1] ?? null;
-  const menuOrgId = settingsOrgId ?? currentOrganization?.id ?? null;
-  const menuOrg =
-    organizations.find((organization) => organization.id === menuOrgId) ??
-    (menuOrgId && menuOrgId === currentOrganization?.id ? currentOrganization : null);
+  const settingsTeamId = pathname.match(/^\/settings\/teams\/([^/]+)/)?.[1] ?? null;
+  const menuTeamId = settingsTeamId ?? currentTeam?.id ?? null;
+  const menuTeam =
+    teams.find((team) => team.id === menuTeamId) ??
+    (menuTeamId && menuTeamId === currentTeam?.id ? currentTeam : null);
 
   useEffect(() => {
     rememberPath(pathname, search);
@@ -93,17 +93,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     });
   }, []);
 
-  const fileMenuItems: NavItem[] = orgIdForLinks
+  const fileMenuItems: NavItem[] = teamIdForLinks
     ? [
-        { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: `/orgs/${orgIdForLinks}/dashboard` },
-        { text: 'Documents', icon: FileText, tooltip: 'Documents', href: `/orgs/${orgIdForLinks}/docs` },
-        { text: 'Cases', icon: FolderOpen, tooltip: 'Cases', href: `/orgs/${orgIdForLinks}/cases` },
-        { text: 'Tags', icon: Tag, tooltip: 'Tags', href: `/orgs/${orgIdForLinks}/tags` },
-        { text: 'Schemas', icon: Braces, tooltip: 'Schemas', href: `/orgs/${orgIdForLinks}/schemas` },
-        { text: 'Prompts', icon: MessageSquareText, tooltip: 'Prompts', href: `/orgs/${orgIdForLinks}/prompts` },
-        { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: `/orgs/${orgIdForLinks}/forms` },
-        { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: `/orgs/${orgIdForLinks}/flows` },
-        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: `/orgs/${orgIdForLinks}/knowledge-bases` },
+        { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: `/teams/${teamIdForLinks}/dashboard` },
+        { text: 'Documents', icon: FileText, tooltip: 'Documents', href: `/teams/${teamIdForLinks}/docs` },
+        { text: 'Cases', icon: FolderOpen, tooltip: 'Cases', href: `/teams/${teamIdForLinks}/cases` },
+        { text: 'Tags', icon: Tag, tooltip: 'Tags', href: `/teams/${teamIdForLinks}/tags` },
+        { text: 'Schemas', icon: Braces, tooltip: 'Schemas', href: `/teams/${teamIdForLinks}/schemas` },
+        { text: 'Prompts', icon: MessageSquareText, tooltip: 'Prompts', href: `/teams/${teamIdForLinks}/prompts` },
+        { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: `/teams/${teamIdForLinks}/forms` },
+        { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: `/teams/${teamIdForLinks}/flows` },
+        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: `/teams/${teamIdForLinks}/knowledge-bases` },
       ]
     : [
         { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: '#' },
@@ -203,7 +203,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           <Menu />
         </Button>
         <Link
-          to={session && orgIdForLinks ? `/orgs/${orgIdForLinks}/dashboard` : session ? '/dashboard' : '/'}
+          to={session && teamIdForLinks ? `/teams/${teamIdForLinks}/dashboard` : session ? '/dashboard' : '/'}
           className={cn(
             'flex min-w-0 flex-1 items-center text-lg font-semibold transition-[margin]',
             !open && 'ml-7.5',
@@ -213,7 +213,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </Link>
 
         <div className="flex shrink-0 items-center gap-2">
-          {session ? <OrganizationSwitcher /> : null}
+          {session ? <TeamSwitcher /> : null}
           {isPDFViewer && pdfControls ? <PDFViewerControls key={forceUpdate} {...pdfControls} /> : null}
           {session ? <UserMenu user={session?.user} /> : <AuthButton />}
         </div>
@@ -234,11 +234,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <SettingsNav
                   open={open}
                   pathname={pathname}
-                  organizationId={menuOrgId}
-                  organizationName={menuOrg?.name ?? null}
+                  teamId={menuTeamId}
+                  teamName={menuTeam?.name ?? null}
                   isSysadmin={isSysAdmin(session)}
                   lastAppPath={lastAppPath()}
-                  fallbackTo={currentOrganization?.id ? `/orgs/${currentOrganization.id}/dashboard` : '/dashboard'}
+                  fallbackTo={currentTeam?.id ? `/teams/${currentTeam.id}/dashboard` : '/dashboard'}
                 />
               </div>
             ) : status === 'authenticated' ? (

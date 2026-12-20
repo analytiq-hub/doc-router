@@ -1,4 +1,4 @@
-"""Tests for POST /v0/orgs/{org_id}/ocr/run/{doc_id} — all parameter variants."""
+"""Tests for POST /v0/teams/{team_id}/ocr/run/{doc_id} — all parameter variants."""
 import base64
 import os
 import pytest
@@ -7,7 +7,7 @@ from datetime import datetime, UTC
 from unittest.mock import patch
 
 import analytiq_data as ad
-from tests.conftest_utils import client, create_tagged_prompt, get_auth_headers, TEST_ORG_ID
+from tests.conftest_utils import client, create_tagged_prompt, get_auth_headers, TEST_TEAM_ID
 from tests.conftest_llm import (
     mock_run_textract,
     mock_litellm_acreate_file_with_retry,
@@ -21,7 +21,7 @@ _PDF_B64 = f"data:application/pdf;base64,{base64.b64encode(_PDF_BYTES).decode()}
 
 def _upload_pdf(name="test.pdf", tag_ids=None):
     resp = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/documents",
+        f"/v0/teams/{TEST_TEAM_ID}/documents",
         json={"documents": [{"name": name, "content": _PDF_B64, "tag_ids": tag_ids or []}]},
         headers=get_auth_headers(),
     )
@@ -30,7 +30,7 @@ def _upload_pdf(name="test.pdf", tag_ids=None):
 
 
 def _run_url(doc_id):
-    return f"/v0/orgs/{TEST_ORG_ID}/ocr/run/{doc_id}"
+    return f"/v0/teams/{TEST_TEAM_ID}/ocr/run/{doc_id}"
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ async def test_run_ocr_unsupported_file_type(test_db, mock_auth):
     doc_id = str(ObjectId())
     await db.docs.insert_one({
         "_id": ObjectId(doc_id),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "user_file_name": "data.txt",
         "state": "uploaded",
         "created_at": datetime.now(UTC),
@@ -217,7 +217,7 @@ async def test_run_ocr_pipeline_no_llm_when_ocr_only(test_db, mock_auth, setup_t
 
 @pytest.mark.asyncio
 async def test_run_ocr_force_propagates_to_llm(test_db, mock_auth, setup_test_models):
-    tag_id, prompt_revid = create_tagged_prompt(TEST_ORG_ID)
+    tag_id, prompt_revid = create_tagged_prompt(TEST_TEAM_ID)
     doc_id = _upload_pdf(tag_ids=[tag_id])
 
     analytiq_client = ad.common.get_analytiq_client()

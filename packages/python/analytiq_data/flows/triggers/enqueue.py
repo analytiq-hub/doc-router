@@ -115,7 +115,7 @@ def _serialize_flow_items(items: list[list["ad.flows.FlowItem"]]) -> list[list[d
 async def enqueue_scheduled_flow_run(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revid: str,
     trigger_node_id: str,
@@ -168,7 +168,7 @@ async def enqueue_scheduled_flow_run(
         "_id": exec_oid,
         "flow_id": flow_id,
         "flow_revid": flow_revid,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "mode": "schedule",
         "status": "queued",
         "started_at": datetime.now(UTC),
@@ -200,7 +200,7 @@ async def enqueue_scheduled_flow_run(
             "flow_id": flow_id,
             "flow_revid": flow_revid,
             "execution_id": exec_id,
-            "organization_id": organization_id,
+            "team_id": team_id,
             "trigger": trigger,
         },
     )

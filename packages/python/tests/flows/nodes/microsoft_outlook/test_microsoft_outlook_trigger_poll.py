@@ -30,7 +30,7 @@ def _poll_ctx(
     static: dict | None = None,
 ) -> ad.flows.PollContext:
     return ad.flows.PollContext(
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow1",
         flow_revid="rev1",
         node_id="ol1",
@@ -58,7 +58,7 @@ async def test_poll_schedule_error_does_not_advance_checkpoint() -> None:
     node = _node({"output": "simple", "filters": {"readStatus": "both"}})
     with (
         patch(
-            f"{_POLL}.resolve_outlook_auth_for_org",
+            f"{_POLL}.resolve_outlook_auth_for_team",
             new_callable=AsyncMock,
             return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
         ),
@@ -78,7 +78,7 @@ async def test_poll_first_run_establishes_baseline() -> None:
     ctx = _poll_ctx()
     node = _node({"output": "simple"})
     with patch(
-        f"{_POLL}.resolve_outlook_auth_for_org",
+        f"{_POLL}.resolve_outlook_auth_for_team",
         new_callable=AsyncMock,
         return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
     ):
@@ -102,7 +102,7 @@ async def test_poll_schedule_returns_messages() -> None:
     ]
     with (
         patch(
-            f"{_POLL}.resolve_outlook_auth_for_org",
+            f"{_POLL}.resolve_outlook_auth_for_team",
             new_callable=AsyncMock,
             return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
         ),
@@ -134,7 +134,7 @@ async def test_poll_simple_output_skips_binary_download() -> None:
     ]
     with (
         patch(
-            f"{_POLL}.resolve_outlook_auth_for_org",
+            f"{_POLL}.resolve_outlook_auth_for_team",
             new_callable=AsyncMock,
             return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
         ),
@@ -168,7 +168,7 @@ async def test_poll_download_attachments_populates_binary() -> None:
     }
     with (
         patch(
-            f"{_POLL}.resolve_outlook_auth_for_org",
+            f"{_POLL}.resolve_outlook_auth_for_team",
             new_callable=AsyncMock,
             return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
         ),
@@ -200,7 +200,7 @@ async def test_poll_manual_returns_latest() -> None:
     }
     with (
         patch(
-            f"{_POLL}.resolve_outlook_auth_for_org",
+            f"{_POLL}.resolve_outlook_auth_for_team",
             new_callable=AsyncMock,
             return_value=("tok", {}, "https://graph.microsoft.com/v1.0/me"),
         ),

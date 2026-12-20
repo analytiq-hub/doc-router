@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { renderOrgHub } from '@/test/orgHubHarness'
+import { renderTeamHub } from '@/test/teamHubHarness'
 import {
   hubFlowCredential,
   hubFlowCredentialKind,
@@ -10,8 +10,8 @@ import {
   hubFlowExecution,
   hubFlowNodeTypes,
   hubFlowRevision,
-  ORG_HUB_ID,
-} from '@/test/fixtures/orgHubRows'
+  TEAM_HUB_ID,
+} from '@/test/fixtures/teamHubRows'
 
 const listFlowCredentialsMock = vi.hoisted(() => vi.fn())
 const listFlowCredentialKindsMock = vi.hoisted(() => vi.fn())
@@ -20,7 +20,7 @@ const listFlowNodeTypesMock = vi.hoisted(() => vi.fn())
 const getFlowMock = vi.hoisted(() => vi.fn())
 const getRevisionMock = vi.hoisted(() => vi.fn())
 
-const useOrgCapabilityMock = vi.hoisted(() =>
+const useTeamCapabilityMock = vi.hoisted(() =>
   vi.fn(() => ({
     hasCapability: true,
     loading: false,
@@ -31,16 +31,16 @@ const searchParamsMock = vi.hoisted(() => ({
   params: new URLSearchParams(),
 }))
 
-vi.mock('@/hooks/useOrgPermissions', () => ({
-  useOrgCapability: (...args: unknown[]) => useOrgCapabilityMock(...args),
-  useOrgCapabilityTabGuard: vi.fn(),
-  useOrgCapabilityRouteGuard: () => ({ blocked: false, loading: false }),
+vi.mock('@/hooks/useTeamPermissions', () => ({
+  useTeamCapability: (...args: unknown[]) => useTeamCapabilityMock(...args),
+  useTeamCapabilityTabGuard: vi.fn(),
+  useTeamCapabilityRouteGuard: () => ({ blocked: false, loading: false }),
 }))
 
 vi.mock('@/utils/appRouter', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => searchParamsMock.params,
-  useParams: () => ({ organizationId: ORG_HUB_ID }),
+  useParams: () => ({ teamId: TEAM_HUB_ID }),
 }))
 
 vi.mock('@/components/flows/FlowEditor', () => ({
@@ -84,7 +84,7 @@ vi.mock('@/components/flows/useFlowApi', () => ({
 }))
 
 vi.mock('@/utils/api', () => ({
-  DocRouterOrgApi: class {},
+  DocRouterTeamApi: class {},
   DocRouterAccountApi: class {},
   getApiErrorMsg: (err: unknown) => (err instanceof Error ? err.message : ''),
 }))
@@ -93,7 +93,7 @@ import FlowToolbar from '@/components/flows/FlowToolbar'
 import FlowNodePalette from '@/components/flows/FlowNodePalette'
 import FlowCredentials from '@/components/flows/FlowCredentials'
 import FlowExecutionsAll from '@/components/flows/FlowExecutionsAll'
-import FlowDetailPageClient from '@/pages/orgs/flow-detail-client'
+import FlowDetailPageClient from '@/pages/teams/flow-detail-client'
 import { NEW_FLOW_URL_SEGMENT } from '@/components/flows/flowDefaultNames'
 
 function resetFlowMocks() {
@@ -119,14 +119,14 @@ describe('flow screens and workspace components', () => {
 
   beforeEach(() => {
     resetFlowMocks()
-    useOrgCapabilityMock.mockImplementation(() => ({
+    useTeamCapabilityMock.mockImplementation(() => ({
       hasCapability: true,
       loading: false,
     }))
   })
 
   it('renders flow toolbar actions', () => {
-    const { container } = renderOrgHub(
+    const { container } = renderTeamHub(
       <FlowToolbar
         name="Inbound OCR"
         onNameChange={vi.fn()}
@@ -146,14 +146,14 @@ describe('flow screens and workspace components', () => {
   })
 
   it('lists palette sections for node types', () => {
-    const { container } = renderOrgHub(<FlowNodePalette nodeTypes={hubFlowNodeTypes} />)
+    const { container } = renderTeamHub(<FlowNodePalette nodeTypes={hubFlowNodeTypes} />)
     fireEvent.click(within(container).getByRole('button', { name: /Trigger \(\d+\)/i }))
     expect(within(container).getByRole('region', { name: /Trigger nodes/i })).toBeInTheDocument()
     expect(within(container).getByText('Manual Trigger')).toBeInTheDocument()
   })
 
   it('loads credentials workspace table', async () => {
-    const { container } = renderOrgHub(<FlowCredentials organizationId={ORG_HUB_ID} />)
+    const { container } = renderTeamHub(<FlowCredentials teamId={TEAM_HUB_ID} />)
     await waitFor(() => {
       expect(within(container).getByText(hubFlowCredential.name)).toBeInTheDocument()
     })
@@ -161,8 +161,8 @@ describe('flow screens and workspace components', () => {
     expect(listFlowCredentialsMock).toHaveBeenCalled()
   })
 
-  it('loads org-wide executions table', async () => {
-    const { container } = renderOrgHub(<FlowExecutionsAll organizationId={ORG_HUB_ID} />)
+  it('loads team-wide executions table', async () => {
+    const { container } = renderTeamHub(<FlowExecutionsAll teamId={TEAM_HUB_ID} />)
     await waitFor(() => {
       expect(within(container).getByText(hubFlowExecution.flow_name!)).toBeInTheDocument()
     })
@@ -171,8 +171,8 @@ describe('flow screens and workspace components', () => {
   })
 
   it('loads an existing flow into the editor workspace', async () => {
-    const { container } = renderOrgHub(
-      <FlowDetailPageClient organizationId={ORG_HUB_ID} flowId="flow-1" />,
+    const { container } = renderTeamHub(
+      <FlowDetailPageClient teamId={TEAM_HUB_ID} flowId="flow-1" />,
     )
     await waitFor(() => {
       expect(within(container).getByTitle(hubFlowDetail.flow.name)).toBeInTheDocument()
@@ -186,8 +186,8 @@ describe('flow screens and workspace components', () => {
 
   it('loads a draft flow from proposedName', async () => {
     searchParamsMock.params = new URLSearchParams('proposedName=Claims+router')
-    const { container } = renderOrgHub(
-      <FlowDetailPageClient organizationId={ORG_HUB_ID} flowId={NEW_FLOW_URL_SEGMENT} />,
+    const { container } = renderTeamHub(
+      <FlowDetailPageClient teamId={TEAM_HUB_ID} flowId={NEW_FLOW_URL_SEGMENT} />,
     )
     await waitFor(() => {
       expect(within(container).getByTitle('Claims router')).toBeInTheDocument()
@@ -200,8 +200,8 @@ describe('flow screens and workspace components', () => {
 
   it('opens executions view when tab query is set', async () => {
     searchParamsMock.params = new URLSearchParams('tab=executions')
-    const { container } = renderOrgHub(
-      <FlowDetailPageClient organizationId={ORG_HUB_ID} flowId="flow-1" />,
+    const { container } = renderTeamHub(
+      <FlowDetailPageClient teamId={TEAM_HUB_ID} flowId="flow-1" />,
     )
     await waitFor(() => {
       expect(within(container).getByTitle(hubFlowDetail.flow.name)).toBeInTheDocument()

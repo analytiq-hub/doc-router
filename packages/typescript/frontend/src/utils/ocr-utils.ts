@@ -6,7 +6,7 @@ import type { OCRBlock } from '@docrouter/sdk';
  * that still returns the raw envelope from `getOCRBlocks`.
  *
  * Mistral/LLM/PyMuPDF OCR responses (`{ pages: [...] }`) are not Textract blocks — this returns `[]`.
- * Use `DocRouterOrg.getOCRStoredPayload` (same `/ocr/download/json` URL, no normalization).
+ * Use `DocRouterTeam.getOCRStoredPayload` (same `/ocr/download/json` URL, no normalization).
  */
 export function normalizeOcrBlocksPayload(raw: unknown): OCRBlock[] {
   if (raw == null) return [];

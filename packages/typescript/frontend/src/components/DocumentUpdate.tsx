@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 interface DocumentUpdateProps {
-  organizationId: string
+  teamId: string
   isOpen: boolean
   onClose: () => void
   documentName: string
@@ -34,7 +34,7 @@ interface DocumentUpdateProps {
 }
 
 export function DocumentUpdate({
-  organizationId,
+  teamId,
   isOpen,
   onClose,
   documentName,
@@ -114,7 +114,7 @@ export function DocumentUpdate({
           </div>
           <CaseAssignmentFields
             key={`${isOpen}-${currentCaseId ?? ''}`}
-            organizationId={organizationId}
+            teamId={teamId}
             caseId={caseIdInput}
             onCaseIdChange={setCaseIdInput}
           />

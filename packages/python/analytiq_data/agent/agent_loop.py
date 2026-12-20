@@ -236,7 +236,7 @@ async def _execute_tool_calls(
 
 async def _record_spu_for_llm_call(
     response: Any,
-    organization_id: str,
+    team_id: str,
     llm_provider: str,
     model: str,
 ) -> None:
@@ -258,7 +258,7 @@ async def _record_spu_for_llm_call(
         spus_to_charge = ad.payments.compute_spu_to_charge(actual_cost)
 
         await ad.payments.record_spu_usage(
-            organization_id,
+            team_id,
             spus_to_charge,
             llm_provider=llm_provider,
             llm_model=model,
@@ -314,7 +314,7 @@ def _build_effective_approvals(
 
 async def run_agent_turn(
     analytiq_client: Any,
-    organization_id: str,
+    team_id: str,
     document_id: str,
     user_id: str,
     messages: list[dict],
@@ -334,15 +334,15 @@ async def run_agent_turn(
         working_state = {"schema_revid": None, "prompt_revid": None, "extraction": None}
     context = {
         "analytiq_client": analytiq_client,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "document_id": document_id,
         "created_by": user_id,
         "working_state": working_state,
     }
-    context["capabilities"] = await load_member_capabilities(analytiq_client, organization_id, user_id)
+    context["capabilities"] = await load_member_capabilities(analytiq_client, team_id, user_id)
     agent_tools = tool_definitions_for_capabilities(context["capabilities"])
     system_content = await build_system_message(
-        analytiq_client, organization_id, document_id, working_state, resolved_mentions
+        analytiq_client, team_id, document_id, working_state, resolved_mentions
     )
     sanitized = _sanitize_messages_for_llm(messages)
     llm_messages = [{"role": "system", "content": system_content}]
@@ -375,7 +375,7 @@ async def run_agent_turn(
             # Pre-check uses get_spu_cost (model-based lower bound). Actual charge may be higher
             # via compute_spu_to_charge(actual_cost). User could pass check but be charged more.
             spu_check = await ad.payments.get_spu_cost(model)
-            await ad.payments.check_spu_limits(organization_id, spu_check)
+            await ad.payments.check_spu_limits(team_id, spu_check)
         except Exception as e:
             return {"error": str(e)}
         thinking_param = None
@@ -406,7 +406,7 @@ async def run_agent_turn(
                 elif event_type == "usage":
                     usage_obj = payload
             fake_response = type("R", (), {"usage": usage_obj})()
-            await _record_spu_for_llm_call(fake_response, organization_id, llm_provider, model)
+            await _record_spu_for_llm_call(fake_response, team_id, llm_provider, model)
             if message is None:
                 return {"error": "Stream did not return a message"}
             tool_calls = getattr(message, "tool_calls", None) or []
@@ -436,7 +436,7 @@ async def run_agent_turn(
                 thinking=thinking_param,
             )
             message = response.choices[0].message
-            await _record_spu_for_llm_call(response, organization_id, llm_provider, model)
+            await _record_spu_for_llm_call(response, team_id, llm_provider, model)
             tool_calls = getattr(message, "tool_calls", None) or []
             text = (message.content or "").strip()
             thinking_text = ad.llm._extract_thinking_from_response(message)
@@ -463,7 +463,7 @@ async def run_agent_turn(
                 "pending_tool_calls": pending,
                 "working_state": dict(working_state),
                 "model": model,
-                "organization_id": organization_id,
+                "team_id": team_id,
                 "document_id": document_id,
                 "user_id": user_id,
                 "resolved_mentions": resolved_mentions,
@@ -536,13 +536,13 @@ async def run_agent_approve(
     analytiq_client = ad.common.get_analytiq_client()
     context = {
         "analytiq_client": analytiq_client,
-        "organization_id": state["organization_id"],
+        "team_id": state["team_id"],
         "document_id": state["document_id"],
         "created_by": state["user_id"],
         "working_state": state["working_state"],
     }
     context["capabilities"] = await load_member_capabilities(
-        analytiq_client, state["organization_id"], state["user_id"]
+        analytiq_client, state["team_id"], state["user_id"]
     )
     agent_tools = tool_definitions_for_capabilities(context["capabilities"])
     llm_messages = list(state["llm_messages"])
@@ -560,7 +560,7 @@ async def run_agent_approve(
     try:
         # Pre-check uses get_spu_cost (model-based lower bound). Actual charge may be higher.
         spu_check = await ad.payments.get_spu_cost(model)
-        await ad.payments.check_spu_limits(state["organization_id"], spu_check)
+        await ad.payments.check_spu_limits(state["team_id"], spu_check)
     except Exception as e:
         return {"error": str(e)}
 
@@ -583,7 +583,7 @@ async def run_agent_approve(
     text = (message.content or "").strip()
     thinking_text = ad.llm._extract_thinking_from_response(message)
 
-    await _record_spu_for_llm_call(response, state["organization_id"], llm_provider, model)
+    await _record_spu_for_llm_call(response, state["team_id"], llm_provider, model)
 
     if not tool_calls:
         # Include the approved tool calls as an executed round so thread reload shows what ran
@@ -607,7 +607,7 @@ async def run_agent_approve(
             "pending_tool_calls": pending,
             "working_state": dict(state["working_state"]),
             "model": model,
-            "organization_id": state["organization_id"],
+            "team_id": state["team_id"],
             "document_id": state["document_id"],
             "user_id": state["user_id"],
             "resolved_mentions": state.get("resolved_mentions"),
@@ -637,7 +637,7 @@ async def run_agent_approve(
     # Call LLM again to process tool results (one extra round when auto-executing).
     try:
         spu_check = await ad.payments.get_spu_cost(model)
-        await ad.payments.check_spu_limits(state["organization_id"], spu_check)
+        await ad.payments.check_spu_limits(state["team_id"], spu_check)
     except Exception as e:
         return {"error": str(e)}
 
@@ -660,7 +660,7 @@ async def run_agent_approve(
     text = (message.content or "").strip()
     thinking_text = ad.llm._extract_thinking_from_response(message)
 
-    await _record_spu_for_llm_call(response, state["organization_id"], llm_provider, model)
+    await _record_spu_for_llm_call(response, state["team_id"], llm_provider, model)
 
     if not tool_calls:
         return {
@@ -686,7 +686,7 @@ async def run_agent_approve(
             "pending_tool_calls": pending,
             "working_state": dict(state["working_state"]),
             "model": model,
-            "organization_id": state["organization_id"],
+            "team_id": state["team_id"],
             "document_id": state["document_id"],
             "user_id": state["user_id"],
             "resolved_mentions": state.get("resolved_mentions"),

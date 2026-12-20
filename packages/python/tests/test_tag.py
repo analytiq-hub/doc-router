@@ -7,10 +7,10 @@ pytestmark = pytest.mark.ci  # make tests-ci: representative fast sample
 logger = logging.getLogger(__name__)
 
 @pytest.mark.asyncio
-async def test_create_tag(org_and_users, test_db):
+async def test_create_tag(team_and_users, test_db):
     """Test creating tags"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Valid tag data
     tag_data = {
@@ -19,7 +19,7 @@ async def test_create_tag(org_and_users, test_db):
         "description": "A test tag"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200, f"Failed to create tag: {resp.text}"
     
     result = resp.json()
@@ -32,10 +32,10 @@ async def test_create_tag(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_create_tag_with_empty_color_uses_default(org_and_users, test_db):
+async def test_create_tag_with_empty_color_uses_default(team_and_users, test_db):
     """Tag created with empty color should use backend default color."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     tag_data = {
         "name": "empty-color-tag",
@@ -44,7 +44,7 @@ async def test_create_tag_with_empty_color_uses_default(org_and_users, test_db):
     }
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json=tag_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -58,10 +58,10 @@ async def test_create_tag_with_empty_color_uses_default(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_create_tag_with_null_color_uses_default(org_and_users, test_db):
+async def test_create_tag_with_null_color_uses_default(team_and_users, test_db):
     """Tag created with null color should use backend default color."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     tag_data = {
         "name": "null-color-tag",
@@ -70,7 +70,7 @@ async def test_create_tag_with_null_color_uses_default(org_and_users, test_db):
     }
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json=tag_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -83,10 +83,10 @@ async def test_create_tag_with_null_color_uses_default(org_and_users, test_db):
     assert result["color"].startswith("#")
 
 @pytest.mark.asyncio
-async def test_create_duplicate_tag(org_and_users, test_db):
+async def test_create_duplicate_tag(team_and_users, test_db):
     """Test creating a tag with duplicate name"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     tag_data = {
         "name": "duplicate-tag",
@@ -95,19 +95,19 @@ async def test_create_duplicate_tag(org_and_users, test_db):
     }
     
     # Create first tag
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     
     # Try to create duplicate
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 400
     assert "already exists" in resp.json()["detail"]
 
 @pytest.mark.asyncio
-async def test_list_tags(org_and_users, test_db):
+async def test_list_tags(team_and_users, test_db):
     """Test listing tags"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create some test tags
     tags_data = [
@@ -118,12 +118,12 @@ async def test_list_tags(org_and_users, test_db):
     
     created_tags = []
     for tag_data in tags_data:
-        resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+        resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
         assert resp.status_code == 200
         created_tags.append(resp.json())
     
     # List tags
-    resp = client.get(f"/v0/orgs/{org_id}/tags", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/tags", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     
     result = resp.json()
@@ -138,10 +138,10 @@ async def test_list_tags(org_and_users, test_db):
         assert tag_data["name"] in tag_names
 
 @pytest.mark.asyncio
-async def test_list_tags_pagination(org_and_users, test_db):
+async def test_list_tags_pagination(team_and_users, test_db):
     """Test tag listing with pagination"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create more tags than the default limit
     for i in range(15):
@@ -150,28 +150,28 @@ async def test_list_tags_pagination(org_and_users, test_db):
             "color": "#FF0000",
             "description": f"Tag {i}"
         }
-        resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+        resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
         assert resp.status_code == 200
     
     # Test default pagination (limit=10)
-    resp = client.get(f"/v0/orgs/{org_id}/tags", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/tags", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     result = resp.json()
     assert len(result["tags"]) <= 10
     assert result["total_count"] >= 15
     
     # Test custom pagination
-    resp = client.get(f"/v0/orgs/{org_id}/tags?skip=5&limit=5", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/tags?skip=5&limit=5", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     result = resp.json()
     assert len(result["tags"]) <= 5
     assert result["skip"] == 5
 
 @pytest.mark.asyncio
-async def test_update_tag(org_and_users, test_db):
+async def test_update_tag(team_and_users, test_db):
     """Test updating tags"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create a tag
     tag_data = {
@@ -180,7 +180,7 @@ async def test_update_tag(org_and_users, test_db):
         "description": "Original description"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     tag_id = resp.json()["id"]
     
@@ -191,7 +191,7 @@ async def test_update_tag(org_and_users, test_db):
         "description": "Updated description"
     }
     
-    resp = client.put(f"/v0/orgs/{org_id}/tags/{tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/tags/{tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     
     result = resp.json()
@@ -202,10 +202,10 @@ async def test_update_tag(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_update_tag_with_empty_color_uses_default(org_and_users, test_db):
+async def test_update_tag_with_empty_color_uses_default(team_and_users, test_db):
     """Updating a tag with empty color should set default color."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     # Create a tag with an explicit non-default color
     tag_data = {
@@ -215,7 +215,7 @@ async def test_update_tag_with_empty_color_uses_default(org_and_users, test_db):
     }
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json=tag_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -232,7 +232,7 @@ async def test_update_tag_with_empty_color_uses_default(org_and_users, test_db):
     }
 
     resp = client.put(
-        f"/v0/orgs/{org_id}/tags/{tag_id}",
+        f"/v0/teams/{team_id}/tags/{tag_id}",
         json=update_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -247,10 +247,10 @@ async def test_update_tag_with_empty_color_uses_default(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_update_tag_with_null_color_preserves_existing(org_and_users, test_db):
+async def test_update_tag_with_null_color_preserves_existing(team_and_users, test_db):
     """Updating a tag with null color should keep existing color."""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     # Create a tag with an explicit color
     tag_data = {
@@ -260,7 +260,7 @@ async def test_update_tag_with_null_color_preserves_existing(org_and_users, test
     }
 
     resp = client.post(
-        f"/v0/orgs/{org_id}/tags",
+        f"/v0/teams/{team_id}/tags",
         json=tag_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -277,7 +277,7 @@ async def test_update_tag_with_null_color_preserves_existing(org_and_users, test
     }
 
     resp = client.put(
-        f"/v0/orgs/{org_id}/tags/{tag_id}",
+        f"/v0/teams/{team_id}/tags/{tag_id}",
         json=update_data,
         headers=get_token_headers(admin["token"]),
     )
@@ -290,10 +290,10 @@ async def test_update_tag_with_null_color_preserves_existing(org_and_users, test
     assert result["color"] == "#FF0000"
 
 @pytest.mark.asyncio
-async def test_update_nonexistent_tag(org_and_users, test_db):
+async def test_update_nonexistent_tag(team_and_users, test_db):
     """Test updating a tag that doesn't exist"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     fake_tag_id = "507f1f77bcf86cd799439011"  # Fake ObjectId
     
@@ -303,15 +303,15 @@ async def test_update_nonexistent_tag(org_and_users, test_db):
         "description": "Updated description"
     }
     
-    resp = client.put(f"/v0/orgs/{org_id}/tags/{fake_tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/tags/{fake_tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 404
     assert "Tag not found" in resp.json()["detail"]
 
 @pytest.mark.asyncio
-async def test_delete_tag(org_and_users, test_db):
+async def test_delete_tag(team_and_users, test_db):
     """Test deleting tags"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create a tag
     tag_data = {
@@ -320,12 +320,12 @@ async def test_delete_tag(org_and_users, test_db):
         "description": "Tag to be deleted"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     tag_id = resp.json()["id"]
     
     # Delete the tag
-    resp = client.delete(f"/v0/orgs/{org_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
+    resp = client.delete(f"/v0/teams/{team_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     assert "deleted successfully" in resp.json()["message"]
     
@@ -336,26 +336,26 @@ async def test_delete_tag(org_and_users, test_db):
         "description": "Updated description"
     }
     
-    resp = client.put(f"/v0/orgs/{org_id}/tags/{tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/tags/{tag_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 404
 
 @pytest.mark.asyncio
-async def test_delete_nonexistent_tag(org_and_users, test_db):
+async def test_delete_nonexistent_tag(team_and_users, test_db):
     """Test deleting a tag that doesn't exist"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     fake_tag_id = "507f1f77bcf86cd799439011"  # Fake ObjectId
     
-    resp = client.delete(f"/v0/orgs/{org_id}/tags/{fake_tag_id}", headers=get_token_headers(admin["token"]))
+    resp = client.delete(f"/v0/teams/{team_id}/tags/{fake_tag_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 404
     assert "Tag not found" in resp.json()["detail"]
 
 @pytest.mark.asyncio
-async def test_tag_validation(org_and_users, test_db):
+async def test_tag_validation(team_and_users, test_db):
     """Test tag validation"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Test missing required fields
     invalid_tag_data = {
@@ -363,7 +363,7 @@ async def test_tag_validation(org_and_users, test_db):
         "description": "Missing name"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=invalid_tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=invalid_tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 422  # Validation error
     
     # Test invalid color format
@@ -373,45 +373,45 @@ async def test_tag_validation(org_and_users, test_db):
         "description": "Invalid color"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=invalid_color_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=invalid_color_data, headers=get_token_headers(admin["token"]))
     # This might be 422 or 200 depending on validation implementation
     assert resp.status_code in [200, 422]
 
 @pytest.mark.asyncio
-async def test_tag_cross_organization_isolation(org_and_users, test_db):
-    """Test that tags are isolated between organizations"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+async def test_tag_cross_team_isolation(team_and_users, test_db):
+    """Test that tags are isolated between teams"""
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
-    # Create tag in first organization
+    # Create tag in first team
     tag_data = {
-        "name": "cross-org-tag",
+        "name": "cross-team-tag",
         "color": "#FF0000",
-        "description": "Tag for cross-org test"
+        "description": "Tag for cross-team test"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     tag_id = resp.json()["id"]
     
-    # Try to access tag from different organization (using a fake org ID)
-    fake_org_id = "507f1f77bcf86cd799439011"
+    # Try to access tag from different team (using a fake team ID)
+    fake_team_id = "507f1f77bcf86cd799439011"
     
-    # Test that we can't update tag from different org
-    resp = client.put(f"/v0/orgs/{fake_org_id}/tags/{tag_id}", json=tag_data, headers=get_token_headers(admin["token"]))
-    # This will return 401 because the user doesn't have access to the fake org
+    # Test that we can't update tag from different team
+    resp = client.put(f"/v0/teams/{fake_team_id}/tags/{tag_id}", json=tag_data, headers=get_token_headers(admin["token"]))
+    # This will return 401 because the user doesn't have access to the fake team
     assert resp.status_code == 401
     
-    # Test that we can't delete tag from different org
-    resp = client.delete(f"/v0/orgs/{fake_org_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
-    # This will return 401 because the user doesn't have access to the fake org
+    # Test that we can't delete tag from different team
+    resp = client.delete(f"/v0/teams/{fake_team_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
+    # This will return 401 because the user doesn't have access to the fake team
     assert resp.status_code == 401
 
 @pytest.mark.asyncio
-async def test_tag_with_documents(org_and_users, test_db):
+async def test_tag_with_documents(team_and_users, test_db):
     """Test tag behavior when used with documents"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
     
     # Create a tag
     tag_data = {
@@ -420,7 +420,7 @@ async def test_tag_with_documents(org_and_users, test_db):
         "description": "Tag for document test"
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     tag_id = resp.json()["id"]
     
@@ -436,7 +436,7 @@ async def test_tag_with_documents(org_and_users, test_db):
         ]
     }
     
-    resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     
     # Get the document ID from the response
@@ -444,23 +444,23 @@ async def test_tag_with_documents(org_and_users, test_db):
     doc_id = doc_response["documents"][0]["document_id"]
     
     # Try to delete the tag (should fail because it's used by a document)
-    resp = client.delete(f"/v0/orgs/{org_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
+    resp = client.delete(f"/v0/teams/{team_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 400
     assert "assigned to one or more documents" in resp.json()["detail"]
     
     # Delete the document first
-    resp = client.delete(f"/v0/orgs/{org_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
+    resp = client.delete(f"/v0/teams/{team_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     
     # Now try to delete the tag again (should succeed)
-    resp = client.delete(f"/v0/orgs/{org_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
+    resp = client.delete(f"/v0/teams/{team_id}/tags/{tag_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
 
 @pytest.mark.asyncio
-async def test_update_document_tags(org_and_users, test_db):
+async def test_update_document_tags(team_and_users, test_db):
     """Test updating tags on a document through the document update API"""
-    org_id = org_and_users["org_id"]
-    admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    admin = team_and_users["admin"]
 
     # Create three tags
     tag_data_list = [
@@ -471,7 +471,7 @@ async def test_update_document_tags(org_and_users, test_db):
 
     tag_ids = []
     for tag_data in tag_data_list:
-        resp = client.post(f"/v0/orgs/{org_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
+        resp = client.post(f"/v0/teams/{team_id}/tags", json=tag_data, headers=get_token_headers(admin["token"]))
         assert resp.status_code == 200
         tag_ids.append(resp.json()["id"])
 
@@ -486,24 +486,24 @@ async def test_update_document_tags(org_and_users, test_db):
         ]
     }
 
-    resp = client.post(f"/v0/orgs/{org_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
+    resp = client.post(f"/v0/teams/{team_id}/documents", json=upload_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     doc_id = resp.json()["documents"][0]["document_id"]
 
     # Step 1: Add first tag using PUT
     update_data = {"tag_ids": [tag_ids[0]]}
-    resp = client.put(f"/v0/orgs/{org_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
 
     # Step 2: Check tag is there using GET
-    resp = client.get(f"/v0/orgs/{org_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     doc_response = resp.json()
     assert len(doc_response["tag_ids"]) == 1
     assert tag_ids[0] in doc_response["tag_ids"]
 
     # Step 3: Check tag is there using LIST
-    resp = client.get(f"/v0/orgs/{org_id}/documents", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/documents", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     docs = resp.json()["documents"]
     test_doc = next((doc for doc in docs if doc["id"] == doc_id), None)
@@ -513,11 +513,11 @@ async def test_update_document_tags(org_and_users, test_db):
 
     # Step 4: Add second and third tags using PUT
     update_data = {"tag_ids": [tag_ids[0], tag_ids[1], tag_ids[2]]}
-    resp = client.put(f"/v0/orgs/{org_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
 
     # Step 5: Check all three tags are there
-    resp = client.get(f"/v0/orgs/{org_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     doc_response = resp.json()
     assert len(doc_response["tag_ids"]) == 3
@@ -527,11 +527,11 @@ async def test_update_document_tags(org_and_users, test_db):
 
     # Step 6: Remove second and third tags, keep only first
     update_data = {"tag_ids": [tag_ids[0]]}
-    resp = client.put(f"/v0/orgs/{org_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
 
     # Step 7: Check only first tag remains
-    resp = client.get(f"/v0/orgs/{org_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     doc_response = resp.json()
     assert len(doc_response["tag_ids"]) == 1
@@ -541,11 +541,11 @@ async def test_update_document_tags(org_and_users, test_db):
 
     # Step 8: Remove the last tag
     update_data = {"tag_ids": []}
-    resp = client.put(f"/v0/orgs/{org_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
+    resp = client.put(f"/v0/teams/{team_id}/documents/{doc_id}", json=update_data, headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
 
     # Step 9: Check all tags are removed
-    resp = client.get(f"/v0/orgs/{org_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
+    resp = client.get(f"/v0/teams/{team_id}/documents/{doc_id}", headers=get_token_headers(admin["token"]))
     assert resp.status_code == 200
     doc_response = resp.json()
     assert len(doc_response["tag_ids"]) == 0 

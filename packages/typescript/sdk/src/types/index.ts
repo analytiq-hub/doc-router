@@ -21,10 +21,10 @@ export interface DocRouterAccountConfig {
   onAuthError?: (error: Error) => void;
 }
 
-export interface DocRouterOrgConfig {
+export interface DocRouterTeamConfig {
   baseURL: string;
-  orgToken: string;
-  organizationId: string;
+  teamToken: string;
+  teamId: string;
   timeout?: number;
   retries?: number;
   onAuthError?: (error: Error) => void;
@@ -45,12 +45,12 @@ export interface CreateTokenRequest {
 export interface AccessToken {
   id: string;
   user_id: string;
-  organization_id?: string;
+  team_id?: string;
   name: string;
   token: string;
   created_at: string;
   lifetime: number;
-  /** Owner details, set when an org admin lists every member's tokens. */
+  /** Owner details, set when a team admin lists every member's tokens. */
   user_email?: string | null;
   user_name?: string | null;
 }
@@ -59,46 +59,46 @@ export interface ListAccessTokensResponse {
   access_tokens: AccessToken[];
 }
 
-// Organization types
-export interface OrganizationMember {
+// Team types
+export interface TeamMember {
   user_id: string;
   permission_group_ids: string[];
 }
 
-export type OrganizationType = 'individual' | 'team' | 'enterprise';
+export type TeamType = 'individual' | 'business' | 'enterprise';
 
 /** Textract AnalyzeDocument feature types (used when `mode` is `textract`). */
-export interface OrgOcrTextractSettings {
+export interface TeamOcrTextractSettings {
   feature_types: string[];
 }
 
 /** Reserved for future Mistral OCR options; server uses `mistral-ocr-latest`. */
-export type OrgOcrMistralSettings = Record<string, never>;
+export type TeamOcrMistralSettings = Record<string, never>;
 
 /** Mistral OCR via Vertex AI (region us-central1, model mistral-ocr-2505). Credentials from GCP cloud_config. */
-export type OrgOcrMistralVertexSettings = Record<string, never>;
+export type TeamOcrMistralVertexSettings = Record<string, never>;
 
 /** Reserved for future PyMuPDF OCR options; extraction is local embedded text only. */
-export type OrgOcrPymupdfSettings = Record<string, never>;
+export type TeamOcrPymupdfSettings = Record<string, never>;
 
-export interface OrgOcrLlmSettings {
+export interface TeamOcrLlmSettings {
   provider: string | null;
   model: string | null;
 }
 
 export type OcrMode = 'textract' | 'mistral' | 'mistral_vertex' | 'llm' | 'pymupdf';
 
-export interface OrgOcrConfig {
+export interface TeamOcrConfig {
   mode: OcrMode;
-  textract: OrgOcrTextractSettings;
-  mistral: OrgOcrMistralSettings;
-  mistral_vertex: OrgOcrMistralVertexSettings;
-  pymupdf: OrgOcrPymupdfSettings;
-  llm: OrgOcrLlmSettings;
+  textract: TeamOcrTextractSettings;
+  mistral: TeamOcrMistralSettings;
+  mistral_vertex: TeamOcrMistralVertexSettings;
+  pymupdf: TeamOcrPymupdfSettings;
+  llm: TeamOcrLlmSettings;
 }
 
-/** Allowed values for org OCR UI (returned with each organization). */
-export interface OrganizationOcrCatalog {
+/** Allowed values for team OCR UI (returned with each team). */
+export interface TeamOcrCatalog {
   textract_feature_types: string[];
   modes: string[];
   /** False when Mistral OCR cannot run (Mistral provider off or no models enabled in llm_providers). */
@@ -107,49 +107,49 @@ export interface OrganizationOcrCatalog {
   mistral_vertex_enabled?: boolean;
 }
 
-export interface TokenOrganizationResponse {
-  organization_id: string | null;
-  organization_name: string | null;
-  organization_type: OrganizationType | null;
+export interface TokenTeamResponse {
+  team_id: string | null;
+  team_name: string | null;
+  team_type: TeamType | null;
 }
 
 export type FlowLogLevel = 'ERROR' | 'INFO' | 'TRACE';
 
-export interface Organization {
+export interface Team {
   id: string;
   name: string;
-  type: OrganizationType;
-  members: OrganizationMember[];
+  type: TeamType;
+  members: TeamMember[];
   /** When true, ported/experimental flow credential kinds are listed and can be created. */
   experimental_features?: boolean;
   /** Flow execution trace verbosity (``run_data[].trace`` in the logs panel). */
   flow_log_level?: FlowLogLevel;
-  ocr_config: OrgOcrConfig;
-  ocr_catalog: OrganizationOcrCatalog;
+  ocr_config: TeamOcrConfig;
+  ocr_catalog: TeamOcrCatalog;
   created_at: string;
   updated_at: string;
 }
 
-export interface CreateOrganizationRequest {
+export interface CreateTeamRequest {
   name: string;
-  type?: OrganizationType;
+  type?: TeamType;
   experimental_features?: boolean;
   flow_log_level?: FlowLogLevel;
-  /** Partial OCR config merged with defaults (same shape as OrgOcrConfig, nested partials allowed). */
+  /** Partial OCR config merged with defaults (same shape as TeamOcrConfig, nested partials allowed). */
   ocr_config?: Record<string, unknown>;
 }
 
-export interface UpdateOrganizationRequest {
+export interface UpdateTeamRequest {
   name?: string;
-  type?: OrganizationType;
-  members?: OrganizationMember[];
+  type?: TeamType;
+  members?: TeamMember[];
   experimental_features?: boolean;
   flow_log_level?: FlowLogLevel;
   ocr_config?: Record<string, unknown>;
 }
 
-export interface ListOrganizationsResponse {
-  organizations: Organization[];
+export interface ListTeamsResponse {
+  teams: Team[];
   total_count: number;
   skip: number;
 }
@@ -227,7 +227,7 @@ export interface WebhookDelivery {
 
 /** Full delivery record from GET .../webhooks/deliveries/{id} (debugging; no secrets). */
 export interface WebhookDeliveryDetail extends WebhookDelivery {
-  organization_id: string;
+  team_id: string;
   payload: Record<string, unknown>;
   target_url?: string | null;
   auth_type?: string | null;
@@ -538,7 +538,7 @@ export interface ListLLMModelsParams {
   llmEnabled?: boolean;
   /** Use chat-agent model list (fallback: all enabled) */
   chatAgentOnly?: boolean;
-  /** OCR-capable subset (litellm_models_ocr); use for LLM OCR org settings */
+  /** OCR-capable subset (litellm_models_ocr); use for LLM OCR team settings */
   ocrOnly?: boolean;
 }
 
@@ -568,13 +568,13 @@ export interface ListLLMModelsResponse {
   embedding_models: LLMEmbeddingModel[];
 }
 
-export interface ListOrgLLMModelsResponse {
+export interface ListTeamLLMModelsResponse {
   models: string[];
   /** Model used instead of a prompt's model that is not enabled, and for prompts without a model. */
   default_model?: string | null;
 }
 
-export interface ListOrgLLMModelsParams {
+export interface ListTeamLLMModelsParams {
   /** Chat-agent subset (litellm_models_chat_agent, fallback enabled), filtered to chat mode. */
   chatOnly?: boolean;
   /** All enabled models except embedding models (flow LLM pickers). */
@@ -769,7 +769,7 @@ export interface UserUpdate {
 export interface ListUsersParams {
   skip?: number;
   limit?: number;
-  organization_id?: string;
+  team_id?: string;
   user_id?: string;
   search_name?: string;
 }
@@ -956,13 +956,13 @@ export interface Form {
 }
 
 export interface CreateFormParams {
-  organizationId: string;
+  teamId: string;
   name: string;
   response_format: FormResponseFormat;
 }
 
 export interface ListFormsParams {
-  organizationId: string;
+  teamId: string;
   skip?: number;
   limit?: number;
   tag_ids?: string;
@@ -980,24 +980,24 @@ export interface ListFormsResponse {
 }
 
 export interface GetFormParams {
-  organizationId: string;
+  teamId: string;
   formRevId: string;
 }
 
 export interface UpdateFormParams {
-  organizationId: string;
+  teamId: string;
   formId: string;
   form: Partial<Omit<Form, 'form_revid' | 'form_id' | 'form_version' | 'created_at' | 'created_by'>>;
 }
 
 export interface DeleteFormParams {
-  organizationId: string;
+  teamId: string;
   formId: string;
 }
 
 export interface FormSubmission {
   id: string;
-  organization_id: string;
+  team_id: string;
   form_revid: string;
   submission_data: Record<string, unknown>;
   submitted_by?: string;
@@ -1006,7 +1006,7 @@ export interface FormSubmission {
 }
 
 export interface SubmitFormParams {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   formRevId: string;
   submission_data: Record<string, unknown>;
@@ -1014,13 +1014,13 @@ export interface SubmitFormParams {
 }
 
 export interface GetFormSubmissionParams {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   formRevId: string;
 }
 
 export interface DeleteFormSubmissionParams {
-  organizationId: string;
+  teamId: string;
   documentId: string;
   formRevId: string;
 }
@@ -1047,12 +1047,12 @@ export interface Prompt {
 }
 
 export interface CreatePromptParams {
-  organizationId: string;
+  teamId: string;
   prompt: Omit<Prompt, 'prompt_revid' | 'prompt_id' | 'prompt_version' | 'created_at' | 'created_by'>;
 }
 
 export interface ListPromptsParams {
-  organizationId: string;
+  teamId: string;
   skip?: number;
   limit?: number;
   document_id?: string;
@@ -1071,18 +1071,18 @@ export interface ListPromptsResponse {
 }
 
 export interface GetPromptParams {
-  organizationId: string;
+  teamId: string;
   promptRevId: string;
 }
 
 export interface UpdatePromptParams {
-  organizationId: string;
+  teamId: string;
   promptId: string;
   prompt: Partial<Omit<Prompt, 'prompt_revid' | 'prompt_id' | 'prompt_version' | 'created_at' | 'created_by'>>;
 }
 
 export interface DeletePromptParams {
-  organizationId: string;
+  teamId: string;
   promptId: string;
 }
 
@@ -1127,13 +1127,13 @@ export interface SchemaConfig {
 }
 
 export interface CreateSchemaParams {
-  organizationId: string;
+  teamId: string;
   name: string;
   response_format: SchemaResponseFormat;
 }
 
 export interface ListSchemasParams {
-  organizationId: string;
+  teamId: string;
   skip?: number;
   limit?: number;
   nameSearch?: string;
@@ -1150,18 +1150,18 @@ export interface ListSchemasResponse {
 }
 
 export interface GetSchemaParams {
-  organizationId: string;
+  teamId: string;
   schemaRevId: string;
 }
 
 export interface UpdateSchemaParams {
-  organizationId: string;
+  teamId: string;
   schemaId: string;
   schema: Partial<Omit<Schema, 'schema_revid' | 'schema_id' | 'schema_version' | 'created_at' | 'created_by'>>;
 }
 
 export interface DeleteSchemaParams {
-  organizationId: string;
+  teamId: string;
   schemaId: string;
 }
 
@@ -1169,8 +1169,8 @@ export interface DeleteSchemaParams {
 export interface InvitationResponse {
   id: string;
   email: string;
-  organization_id: string;
-  organization_name?: string;
+  team_id: string;
+  team_name?: string;
   role: string;
   user_exists?: boolean;
   created_at: string;
@@ -1187,7 +1187,7 @@ export interface AuthCapabilities {
   registration_enabled: boolean;
   google: boolean;
   github: boolean;
-  /** DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only orgs, no credits or plans). */
+  /** DEPLOYMENT_MODE: "default" or "aws-marketplace" (enterprise-only teams, no credits or plans). */
   deployment_mode?: string;
   /** AWS Marketplace: the bootstrap admin still has its initial password (the EC2 instance ID). */
   initial_admin_sign_in?: boolean;
@@ -1234,7 +1234,7 @@ export interface SmtpSettingsUpdate {
 
 export interface CreateInvitationRequest {
   email: string;
-  organization_id?: string;
+  team_id?: string;
 }
 
 export interface ListInvitationsParams {
@@ -1548,7 +1548,7 @@ export interface GetKnowledgeBaseParams {
 }
 
 export interface CreateKnowledgeBaseParams {
-  organizationId: string;
+  teamId: string;
   kb: KnowledgeBaseConfig;
 }
 

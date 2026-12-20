@@ -2,7 +2,7 @@ export type InvitationStatus = 'pending' | 'accepted' | 'expired';
 
 export interface CreateInvitationRequest {
   email: string;
-  organization_id?: string;
+  team_id?: string;
 }
 
 export interface InvitationResponse {
@@ -12,8 +12,8 @@ export interface InvitationResponse {
   expires: string;
   created_by: string;
   created_at: string;
-  organization_id?: string;
-  organization_name: string;
+  team_id?: string;
+  team_name: string;
   user_exists: boolean;
 }
 

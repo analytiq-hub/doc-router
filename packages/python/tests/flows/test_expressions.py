@@ -212,7 +212,7 @@ async def test_expression_resolves_json() -> None:
     conns = {"t1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]}}
     pin_data = {"t1": [{"json": {"x": 5}, "binary": {}, "meta": {}, "paired_item": None}]}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -259,7 +259,7 @@ async def test_merge_node_expression_can_reference_all_inputs() -> None:
         "b1": {"main": [[ad.flows.NodeConnection(dest_node_id="m1", connection_type="main", index=1)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -284,7 +284,7 @@ async def test_per_item_expression_can_access_current_input_item_via_input_item(
     ]
     conns = {"t1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]}}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -319,7 +319,7 @@ async def test_expression_resolves_node_from_prior_run_data() -> None:
         "c1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -344,7 +344,7 @@ async def test_expression_undefined_key_respects_on_error_continue() -> None:
     ]
     conns = {"t1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]}}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -369,7 +369,7 @@ async def test_expression_rejects_unsafe_call() -> None:
     ]
     conns = {"t1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]}}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -399,7 +399,7 @@ async def test_expression_can_see_pin_data_outputs_via_node() -> None:
     }
     pin_data = {"p1": [{"json": {"a": 9}, "binary": {}, "meta": {}, "paired_item": None}]}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -507,7 +507,7 @@ async def test_merge_node_parameter_resolution_errors_on_node_json_without_item_
         "b1": {"main": [[ad.flows.NodeConnection(dest_node_id="m1", connection_type="main", index=1)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -559,7 +559,7 @@ async def test_expressions_resolve_per_item_including_binary() -> None:
         "j1": {"main": [[ad.flows.NodeConnection(dest_node_id="b1", connection_type="main", index=0)]]},
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",
@@ -594,7 +594,7 @@ async def test_expression_can_read_execution_refs() -> None:
     ]
     conns = {"t1": {"main": [[ad.flows.NodeConnection(dest_node_id="e1", connection_type="main", index=0)]]}}
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec-abc",
         flow_id="flow-xyz",
         flow_revid="rev-222",
@@ -628,7 +628,7 @@ async def test_expression_reads_source_run_timing() -> None:
         }
     }
     ctx = ad.flows.ExecutionContext(
-        organization_id="org",
+        team_id="team",
         execution_id="exec",
         flow_id="flow",
         flow_revid="rev",

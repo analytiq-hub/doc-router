@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getLLMResult = vi.fn();
 
 vi.mock('@/utils/api', () => ({
-  DocRouterOrgApi: class {
+  DocRouterTeamApi: class {
     getLLMResult = getLLMResult;
   },
 }));
@@ -36,7 +36,7 @@ describe('usePromptResults', () => {
     const { result, rerender } = renderHook(
       () =>
         usePromptResults({
-          organizationId: 'org-1',
+          teamId: 'team-1',
           documentId: 'doc-1',
           promptRevIds: ['prompt-v1', 'prompt-v1'],
           enabled: true,
@@ -56,7 +56,7 @@ describe('usePromptResults', () => {
     const { result } = renderHook(
       () =>
         usePromptResults({
-          organizationId: 'org-1',
+          teamId: 'team-1',
           documentId: 'doc-1',
           promptRevIds: ['prompt-v1'],
           enabled: true,
@@ -77,7 +77,7 @@ describe('usePromptResults', () => {
     const { result } = renderHook(
       () =>
         usePromptResults({
-          organizationId: 'org-1',
+          teamId: 'team-1',
           documentId: 'doc-1',
           promptRevIds: ['prompt-v1'],
           enabled: true,

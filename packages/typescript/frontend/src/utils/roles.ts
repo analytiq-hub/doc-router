@@ -1,10 +1,10 @@
 import { useAppSession } from '@/contexts/AppSessionContext';
-import { Organization } from '@/types/organizations';
+import { Team } from '@/types/teams';
 import { AppSession } from '@/types/AppSession';
-import { userHasOrgAdminGroup } from '@/utils/orgPermissionGroups';
-import { CAP_ORG_ADMIN, hasOrgCapability } from '@/utils/orgCapabilities';
+import { userHasTeamAdminGroup } from '@/utils/teamPermissionGroups';
+import { CAP_TEAM_ADMIN, hasTeamCapability } from '@/utils/teamCapabilities';
 
-/** Platform sysadmin (not org Admin permission group). */
+/** Platform sysadmin (not team Admin permission group). */
 export function isSysAdmin(session: AppSession | null): boolean {
   return session?.user?.isSysadmin === true;
 }
@@ -15,13 +15,13 @@ export function useRole() {
   return { isSysadmin: isSysAdmin(session) };
 }
 
-/** Org Admin built-in permission group for the current user. */
-export function isOrgAdmin(organization: Organization, session: AppSession | null): boolean {
+/** Team Admin built-in permission group for the current user. */
+export function isTeamAdmin(team: Team, session: AppSession | null): boolean {
   if (!session?.user?.id) return false;
-  return userHasOrgAdminGroup(organization, session.user.id);
+  return userHasTeamAdminGroup(team, session.user.id);
 }
 
 /** Prefer effective capabilities from `permissions/me` when available. */
-export function hasOrgAdminCapability(capabilities: readonly string[] | null | undefined): boolean {
-  return hasOrgCapability(capabilities, CAP_ORG_ADMIN);
+export function hasTeamAdminCapability(capabilities: readonly string[] | null | undefined): boolean {
+  return hasTeamCapability(capabilities, CAP_TEAM_ADMIN);
 }

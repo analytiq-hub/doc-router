@@ -23,7 +23,7 @@ async def test_manual_execute_polls_outlook() -> None:
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
-        organization_id="org1",
+        team_id="team1",
         mode="manual",
         trigger_data={"type": "manual"},
         run_data={},

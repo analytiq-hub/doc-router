@@ -7,7 +7,7 @@ from datetime import datetime, UTC
 # Import shared test utilities
 from .conftest_utils import (
     client,
-    TEST_ORG_ID,
+    TEST_TEAM_ID,
     TEST_USER_ID,
     get_auth_headers,
 )
@@ -63,7 +63,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         }
         
         create_form_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -84,7 +84,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         }
         
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=document_data,
             headers=get_auth_headers()
         )
@@ -105,7 +105,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         }
         
         submit_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}",
             json=submission_data,
             headers=get_auth_headers()
         )
@@ -125,7 +125,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         
         # Step 4: Get the submission using the new endpoint
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
@@ -146,7 +146,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         }
         
         update_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}",
             json=updated_submission_data,
             headers=get_auth_headers()
         )
@@ -160,7 +160,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         
         # Step 6: Delete the submission
         delete_response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
@@ -170,7 +170,7 @@ async def test_form_submission_lifecycle(test_db, mock_auth):
         
         # Step 7: Verify deletion - should return None (not 404)
         get_deleted_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
@@ -194,7 +194,7 @@ async def test_form_submission_validation(test_db, mock_auth):
         }
         
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/507f1f77bcf86cd799439012",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/507f1f77bcf86cd799439012",
             json=invalid_submission,
             headers=get_auth_headers()
         )
@@ -219,7 +219,7 @@ async def test_form_submission_validation(test_db, mock_auth):
         }
         
         create_form_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -234,7 +234,7 @@ async def test_form_submission_validation(test_db, mock_auth):
         }
         
         response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/507f1f77bcf86cd799439012",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/507f1f77bcf86cd799439012",
             json=invalid_doc_submission,
             headers=get_auth_headers()
         )
@@ -244,7 +244,7 @@ async def test_form_submission_validation(test_db, mock_auth):
         
         # Test getting non-existent submission - should return None (not 404)
         response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/507f1f77bcf86cd799439011?form_revid=507f1f77bcf86cd799439012",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/507f1f77bcf86cd799439011?form_revid=507f1f77bcf86cd799439012",
             headers=get_auth_headers()
         )
         
@@ -253,7 +253,7 @@ async def test_form_submission_validation(test_db, mock_auth):
         
         # Test deleting non-existent submission
         response = client.delete(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/507f1f77bcf86cd799439011?form_revid=507f1f77bcf86cd799439012",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/507f1f77bcf86cd799439011?form_revid=507f1f77bcf86cd799439012",
             headers=get_auth_headers()
         )
         
@@ -265,18 +265,18 @@ async def test_form_submission_validation(test_db, mock_auth):
         raise
 
 @pytest.mark.asyncio
-async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
-    """Test that form submissions are isolated between organizations"""
-    logger.info(f"test_form_submission_cross_organization_isolation() start")
+async def test_form_submission_cross_team_isolation(test_db, mock_auth):
+    """Test that form submissions are isolated between teams"""
+    logger.info(f"test_form_submission_cross_team_isolation() start")
 
     try:
-        # Default test user is platform sysadmin (bypasses org membership checks).
+        # Default test user is platform sysadmin (bypasses team membership checks).
         await test_db.users.update_one(
             {"_id": ObjectId(TEST_USER_ID)},
             {"$unset": {"system_role": ""}},
         )
 
-        # Create a form in the test organization
+        # Create a form in the test team
         form_data = {
             "name": "Isolation Test Form",
             "response_format": {
@@ -293,7 +293,7 @@ async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
         }
         
         create_form_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -302,7 +302,7 @@ async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
         form_result = create_form_response.json()
         form_revid = form_result["form_revid"]
         
-        # Create a document in the test organization
+        # Create a document in the test team
         document_data = {
             "documents": [
                 {
@@ -314,7 +314,7 @@ async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
         }
         
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=document_data,
             headers=get_auth_headers()
         )
@@ -330,7 +330,7 @@ async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
         }
         
         submit_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}",
             json=submission_data,
             headers=get_auth_headers()
         )
@@ -339,44 +339,44 @@ async def test_form_submission_cross_organization_isolation(test_db, mock_auth):
         submission_result = submit_response.json()
         submission_id = submission_result["id"]
         
-        # Try to access the submission from a different organization
-        different_org_id = "507f1f77bcf86cd799439013"
+        # Try to access the submission from a different team
+        different_team_id = "507f1f77bcf86cd799439013"
         
-        # Get submission from different org should fail
+        # Get submission from different team should fail
         get_response = client.get(
-            f"/v0/orgs/{different_org_id}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{different_team_id}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
         assert get_response.status_code == 403
         
-        # Submit to different org should fail
-        submit_different_org_response = client.post(
-            f"/v0/orgs/{different_org_id}/forms/submissions/{document_id}",
+        # Submit to different team should fail
+        submit_different_team_response = client.post(
+            f"/v0/teams/{different_team_id}/forms/submissions/{document_id}",
             json=submission_data,
             headers=get_auth_headers()
         )
         
-        assert submit_different_org_response.status_code == 403
+        assert submit_different_team_response.status_code == 403
         
-        # Delete submission from different org should fail
+        # Delete submission from different team should fail
         delete_response = client.delete(
-            f"/v0/orgs/{different_org_id}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{different_team_id}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
         assert delete_response.status_code == 403
         
-        # Verify the submission still exists in the original organization
+        # Verify the submission still exists in the original team
         verify_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         
         assert verify_response.status_code == 200
         
     except Exception as e:
-        logger.error(f"test_form_submission_cross_organization_isolation() failed: {e}")
+        logger.error(f"test_form_submission_cross_team_isolation() failed: {e}")
         raise
 
 @pytest.mark.asyncio
@@ -402,7 +402,7 @@ async def test_form_submission_update_behavior(test_db, mock_auth):
         }
         
         create_form_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms",
+            f"/v0/teams/{TEST_TEAM_ID}/forms",
             json=form_data,
             headers=get_auth_headers()
         )
@@ -423,7 +423,7 @@ async def test_form_submission_update_behavior(test_db, mock_auth):
         }
         
         upload_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/documents",
+            f"/v0/teams/{TEST_TEAM_ID}/documents",
             json=document_data,
             headers=get_auth_headers()
         )
@@ -439,7 +439,7 @@ async def test_form_submission_update_behavior(test_db, mock_auth):
         }
         
         submit1_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}",
             json=submission1_data,
             headers=get_auth_headers()
         )
@@ -455,7 +455,7 @@ async def test_form_submission_update_behavior(test_db, mock_auth):
         }
         
         submit2_response = client.post(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}",
             json=submission2_data,
             headers=get_auth_headers()
         )
@@ -471,7 +471,7 @@ async def test_form_submission_update_behavior(test_db, mock_auth):
         
         # Verify via GET request
         get_response = client.get(
-            f"/v0/orgs/{TEST_ORG_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
+            f"/v0/teams/{TEST_TEAM_ID}/forms/submissions/{document_id}?form_revid={form_revid}",
             headers=get_auth_headers()
         )
         

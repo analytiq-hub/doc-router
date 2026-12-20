@@ -13,7 +13,7 @@ from bson import ObjectId
 import analytiq_data as ad
 import analytiq_data.queue.queue as queue_mod
 from analytiq_data.msg_handlers import process_flow_run_msg
-from tests.conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 FAIL_NODE_ID = "f1"
 TRIGGER_NODE_ID = "t1"
@@ -96,7 +96,7 @@ async def _queue_and_run_fail_flow(test_db, fail_phase0_node) -> tuple[str, str]
     """Create flow, enqueue run, process via ``process_flow_run_msg``; return ``(flow_id, exec_id)``."""
 
     r0 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows",
+        f"/v0/teams/{TEST_TEAM_ID}/flows",
         json={"name": "Phase0 fail flow"},
         headers=get_auth_headers(),
     )
@@ -105,7 +105,7 @@ async def _queue_and_run_fail_flow(test_db, fail_phase0_node) -> tuple[str, str]
 
     nodes, connections = _fail_flow_graph()
     r1 = client.put(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
         json={
             "base_flow_revid": "",
             "name": "Phase0 fail flow",
@@ -119,7 +119,7 @@ async def _queue_and_run_fail_flow(test_db, fail_phase0_node) -> tuple[str, str]
     assert r1.status_code == 200, r1.text
 
     r2 = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/run",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/run",
         json={},
         headers=get_auth_headers(),
     )
@@ -170,7 +170,7 @@ async def test_get_execution_returns_stack_for_failed_run(test_db, mock_auth, fa
     flow_id, exec_id = await _queue_and_run_fail_flow(test_db, fail_phase0_node)
 
     r = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/flows/{flow_id}/executions/{exec_id}",
+        f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text

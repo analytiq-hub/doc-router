@@ -15,7 +15,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 from analytiq_data.llm.llm import _build_prompt_context, _prompt_used_from_grouped_user_blocks
-from tests.conftest_utils import TEST_ORG_ID
+from tests.conftest_utils import TEST_TEAM_ID
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +60,7 @@ async def test_build_prompt_context_metadata_keys_filters(test_db, mock_auth, se
             analytiq_client,
             doc,
             "dummy_revid",
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             "SYSTEM",
             llm_provider="openai",
             llm_model="gpt-4o",
@@ -94,7 +94,7 @@ async def test_build_prompt_context_empty_metadata_keys_omits_metadata_section(
             analytiq_client,
             doc,
             "dummy_revid",
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             "SYS",
             "openai",
             "gpt-4o",
@@ -120,7 +120,7 @@ async def test_build_prompt_context_metadata_star_includes_all(test_db, mock_aut
             analytiq_client,
             doc,
             "dummy_revid",
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             "SYS",
             "openai",
             "gpt-4o",
@@ -150,7 +150,7 @@ async def test_build_prompt_context_ocr_toggle(test_db, mock_auth, setup_test_mo
             side_effect=_group_off,
         ):
             messages_off, _, used_off = await _build_prompt_context(
-                analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "openai", "gpt-4o", "k"
+                analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "openai", "gpt-4o", "k"
             )
         assert "ocr_text:" not in "\n".join(_user_text_blocks(messages_off))
         assert "ocr_text:" not in used_off
@@ -168,7 +168,7 @@ async def test_build_prompt_context_ocr_toggle(test_db, mock_auth, setup_test_mo
             ),
         ):
             messages_on, _, used_on = await _build_prompt_context(
-                analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "openai", "gpt-4o", "k"
+                analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "openai", "gpt-4o", "k"
             )
     joined = "\n".join(_user_text_blocks(messages_on))
     assert "ocr_text:\nLINE 1\nLINE 2" in joined
@@ -191,7 +191,7 @@ async def test_build_prompt_context_pdf_toggle_off_skips_attachment(test_db, moc
         patch("analytiq_data.llm.llm.supports_pdf_input", return_value=True),
     ):
         messages, _, used = await _build_prompt_context(
-            analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "openai", "gpt-4o", "k"
+            analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "openai", "gpt-4o", "k"
         )
     attach.assert_not_called()
     assert _user_file_blocks(messages) == []
@@ -215,7 +215,7 @@ async def test_build_prompt_context_pdf_file_block_non_openai(test_db, mock_auth
         patch("analytiq_data.llm.llm.supports_pdf_input", return_value=True),
     ):
         messages, _, prompt_used = await _build_prompt_context(
-            analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "anthropic", "claude-sonnet-4-20250514", "k"
+            analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "anthropic", "claude-sonnet-4-20250514", "k"
         )
     files = _user_file_blocks(messages)
     assert len(files) == 1
@@ -243,7 +243,7 @@ async def test_build_prompt_context_pdf_openai_uploads_file(test_db, mock_auth, 
         patch("analytiq_data.llm.llm._litellm_acreate_file_with_retry", new=mock_create),
     ):
         messages, _, _ = await _build_prompt_context(
-            analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "openai", "gpt-4o", "sk-x"
+            analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "openai", "gpt-4o", "sk-x"
         )
     mock_create.assert_awaited_once()
     files = _user_file_blocks(messages)
@@ -267,7 +267,7 @@ async def test_build_prompt_context_pdf_embedded_when_no_vision(test_db, mock_au
         patch("analytiq_data.llm.llm.supports_pdf_input", return_value=False),
     ):
         messages, _, _ = await _build_prompt_context(
-            analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "openai", "some-text-model", "k"
+            analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "openai", "some-text-model", "k"
         )
     assert _user_file_blocks(messages) == []
     texts = _user_text_blocks(messages)
@@ -290,7 +290,7 @@ async def test_build_prompt_context_xai_embeds_pdf_even_if_vision_supported(test
         patch("analytiq_data.llm.llm.supports_pdf_input", return_value=True),
     ):
         messages, _, _ = await _build_prompt_context(
-            analytiq_client, doc, "r", TEST_ORG_ID, "SYS", "xai", "grok-2-latest", "k"
+            analytiq_client, doc, "r", TEST_TEAM_ID, "SYS", "xai", "grok-2-latest", "k"
         )
     assert _user_file_blocks(messages) == []
     assert any(t.startswith("pdf:\n") for t in _user_text_blocks(messages))
@@ -304,13 +304,13 @@ async def test_build_prompt_context_ordered_documents_group_header(test_db, mock
     oid_b = ObjectId()
     doc_a = {
         "_id": oid_a,
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "metadata": {"slot": "first"},
         "user_file_name": "first.pdf",
     }
     doc_b = {
         "_id": oid_b,
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "metadata": {"slot": "second"},
         "user_file_name": "second.pdf",
     }
@@ -325,7 +325,7 @@ async def test_build_prompt_context_ordered_documents_group_header(test_db, mock
             analytiq_client,
             doc_a,
             "r",
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             "SYS",
             "openai",
             "gpt-4o",
@@ -465,7 +465,7 @@ async def test_build_prompt_context_prepends_kb_system_prompt(test_db, mock_auth
             analytiq_client,
             doc,
             "dummy_revid",
-            TEST_ORG_ID,
+            TEST_TEAM_ID,
             "SYSTEM",
             llm_provider="openai",
             llm_model="gpt-4o",

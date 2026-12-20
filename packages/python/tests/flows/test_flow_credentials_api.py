@@ -1,4 +1,4 @@
-"""Org credential REST API: uniqueness of credential name per organization."""
+"""Team credential REST API: uniqueness of credential name per team."""
 
 from __future__ import annotations
 
@@ -30,30 +30,30 @@ class _RecordingHttpClient:
 
 
 @pytest.mark.asyncio
-async def test_credential_name_unique_on_create(org_and_users, test_db):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+async def test_credential_name_unique_on_create(team_and_users, test_db):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
     body = {
         "kind_key": "httpHeaderAuth",
         "name": "My API Token",
         "fields": {"name": "Authorization", "value": "Bearer x"},
     }
-    r1 = client.post(f"/v0/orgs/{org_id}/credentials", json=body, headers=headers)
+    r1 = client.post(f"/v0/teams/{team_id}/credentials", json=body, headers=headers)
     assert r1.status_code == 200, r1.text
 
-    r2 = client.post(f"/v0/orgs/{org_id}/credentials", json=body, headers=headers)
+    r2 = client.post(f"/v0/teams/{team_id}/credentials", json=body, headers=headers)
     assert r2.status_code == 409
     assert "already exists" in (r2.json().get("detail") or "").lower()
 
 
 @pytest.mark.asyncio
-async def test_credential_name_trim_matches_existing(org_and_users, test_db):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+async def test_credential_name_trim_matches_existing(team_and_users, test_db):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
     client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Trimmed",
@@ -62,7 +62,7 @@ async def test_credential_name_trim_matches_existing(org_and_users, test_db):
         headers=headers,
     )
     r = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "  Trimmed  ",
@@ -74,12 +74,12 @@ async def test_credential_name_trim_matches_existing(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_credential_update_preserves_secret_when_omitted(org_and_users, test_db):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+async def test_credential_update_preserves_secret_when_omitted(team_and_users, test_db):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
     created = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Secret keep",
@@ -91,7 +91,7 @@ async def test_credential_update_preserves_secret_when_omitted(org_and_users, te
     cred_id = created.json()["credential_id"]
 
     updated = client.put(
-        f"/v0/orgs/{org_id}/credentials/{cred_id}",
+        f"/v0/teams/{team_id}/credentials/{cred_id}",
         json={
             "name": "Secret keep renamed",
             "fields": {"name": "X-Api-Key", "value": ""},
@@ -102,19 +102,19 @@ async def test_credential_update_preserves_secret_when_omitted(org_and_users, te
     assert updated.json()["name"] == "Secret keep renamed"
     assert "value" in (updated.json().get("secret_fields_set") or [])
 
-    listed = client.get(f"/v0/orgs/{org_id}/credentials/{cred_id}", headers=headers)
+    listed = client.get(f"/v0/teams/{team_id}/credentials/{cred_id}", headers=headers)
     assert listed.status_code == 200
     assert listed.json()["public_fields"]["name"] == "X-Api-Key"
 
 
 @pytest.mark.asyncio
-async def test_credential_rename_conflict(org_and_users, test_db):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+async def test_credential_rename_conflict(team_and_users, test_db):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
 
     a = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Credential A",
@@ -124,7 +124,7 @@ async def test_credential_rename_conflict(org_and_users, test_db):
     )
     assert a.status_code == 200
     b = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Credential B",
@@ -136,7 +136,7 @@ async def test_credential_rename_conflict(org_and_users, test_db):
     cred_b_id = b.json()["credential_id"]
 
     conflict = client.put(
-        f"/v0/orgs/{org_id}/credentials/{cred_b_id}",
+        f"/v0/teams/{team_id}/credentials/{cred_b_id}",
         json={
             "name": "Credential A",
             "fields": {"name": "Authorization", "value": "Bearer b"},
@@ -147,8 +147,8 @@ async def test_credential_rename_conflict(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_same_name_allowed_in_different_orgs(org_and_users, test_db):
-    """Uniqueness is scoped to organization_id."""
+async def test_same_name_allowed_in_different_teams(team_and_users, test_db):
+    """Uniqueness is scoped to team_id."""
 
     import secrets
 
@@ -158,26 +158,26 @@ async def test_same_name_allowed_in_different_orgs(org_and_users, test_db):
     import analytiq_data as ad
     from app.routes.payments import sync_payments_customer
 
-    other_org = str(ObjectId())
-    admin = org_and_users["admin"]
-    await test_db.organizations.insert_one(
+    other_team = str(ObjectId())
+    admin = team_and_users["admin"]
+    await test_db.teams.insert_one(
         {
-            "_id": ObjectId(other_org),
-            "name": "Other Org",
+            "_id": ObjectId(other_team),
+            "name": "Other Team",
             "members": [{"user_id": admin["id"], "permission_group_ids": ["admin"]}],
-            "type": "team",
+            "type": "business",
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC),
         }
     )
-    await sync_payments_customer(test_db, other_org)
+    await sync_payments_customer(test_db, other_team)
 
-    token_plain = f"org_{secrets.token_urlsafe(32)}"
+    token_plain = f"doc_team_{secrets.token_urlsafe(32)}"
     await test_db.access_tokens.insert_one(
         {
             "user_id": admin["id"],
-            "organization_id": other_org,
-            "name": "other-org-token",
+            "team_id": other_team,
+            "name": "other-team-token",
             "token": ad.crypto.encrypt_secret(token_plain),
             "fingerprint": ad.crypto.fingerprint_secret(token_plain),
             "created_at": datetime.now(UTC),
@@ -189,15 +189,15 @@ async def test_same_name_allowed_in_different_orgs(org_and_users, test_db):
         "name": "Shared Label",
         "fields": {"name": "Authorization", "value": "Bearer z"},
     }
-    org_a = org_and_users["org_id"]
+    team_a = team_and_users["team_id"]
     r1 = client.post(
-        f"/v0/orgs/{org_a}/credentials",
+        f"/v0/teams/{team_a}/credentials",
         json=body,
-        headers=get_token_headers(org_and_users["member"]["token"]),
+        headers=get_token_headers(team_and_users["member"]["token"]),
     )
     assert r1.status_code == 200
     r2 = client.post(
-        f"/v0/orgs/{other_org}/credentials",
+        f"/v0/teams/{other_team}/credentials",
         json=body,
         headers=get_token_headers(token_plain),
     )
@@ -205,12 +205,12 @@ async def test_same_name_allowed_in_different_orgs(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_list_credentials_pagination(org_and_users, test_db):
-    org_id = org_and_users["org_id"]
-    headers = get_token_headers(org_and_users["member"]["token"])
+async def test_list_credentials_pagination(team_and_users, test_db):
+    team_id = team_and_users["team_id"]
+    headers = get_token_headers(team_and_users["member"]["token"])
     for i in range(3):
         r = client.post(
-            f"/v0/orgs/{org_id}/credentials",
+            f"/v0/teams/{team_id}/credentials",
             json={
                 "kind_key": "httpHeaderAuth",
                 "name": f"Cred {i}",
@@ -221,7 +221,7 @@ async def test_list_credentials_pagination(org_and_users, test_db):
         assert r.status_code == 200, r.text
 
     p1 = client.get(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         params={"limit": 2, "offset": 0},
         headers=headers,
     )
@@ -231,7 +231,7 @@ async def test_list_credentials_pagination(org_and_users, test_db):
     assert len(j1["items"]) == 2
 
     p2 = client.get(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         params={"limit": 2, "offset": 2},
         headers=headers,
     )
@@ -242,7 +242,7 @@ async def test_list_credentials_pagination(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_credential_test_renders_templated_url(org_and_users, monkeypatch):
+async def test_credential_test_renders_templated_url(team_and_users, monkeypatch):
     """``test_request.url`` supports Jinja2 with ``credentials.<field>`` (Gap 3)."""
 
     import app.routes.flows_credentials as fc
@@ -274,12 +274,12 @@ async def test_credential_test_renders_templated_url(org_and_users, monkeypatch)
 
     monkeypatch.setattr(ad.flows, "get_credential_kind", get_kind_maybe_synthetic)
 
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     hdrs = get_token_headers(member["token"])
 
     create = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpTemplatedUrlTest",
             "name": "Template URL cred",
@@ -295,7 +295,7 @@ async def test_credential_test_renders_templated_url(org_and_users, monkeypatch)
     monkeypatch.setattr(fc.httpx, "AsyncClient", lambda **kw: _RecordingHttpClient(seen, **kw))
 
     probe = client.post(
-        f"/v0/orgs/{org_id}/credentials/{cred_id}/test",
+        f"/v0/teams/{team_id}/credentials/{cred_id}/test",
         headers=hdrs,
     )
 
@@ -305,13 +305,13 @@ async def test_credential_test_renders_templated_url(org_and_users, monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_list_credential_kinds_filters_experimental_without_org_flag(
-    org_and_users, test_db, monkeypatch
+async def test_list_credential_kinds_filters_experimental_without_team_flag(
+    team_and_users, test_db, monkeypatch
 ):
     from bson import ObjectId
 
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
 
     real_list = ad.flows.list_credential_kinds
@@ -335,32 +335,32 @@ async def test_list_credential_kinds_filters_experimental_without_org_flag(
         return kinds
 
     monkeypatch.setattr(ad.flows, "list_credential_kinds", patched_list)
-    r = client.get(f"/v0/orgs/{org_id}/credential-kinds", headers=headers)
+    r = client.get(f"/v0/teams/{team_id}/credential-kinds", headers=headers)
     assert r.status_code == 200
     keys = [x["key"] for x in r.json()]
     assert "expKindTestOnly" not in keys
 
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(org_id)},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(team_id)},
         {"$set": {"experimental_features": True}},
     )
-    r2 = client.get(f"/v0/orgs/{org_id}/credential-kinds", headers=headers)
+    r2 = client.get(f"/v0/teams/{team_id}/credential-kinds", headers=headers)
     keys2 = [x["key"] for x in r2.json()]
     assert "expKindTestOnly" in keys2
 
 
 @pytest.mark.asyncio
-async def test_oauth_kind_includes_redirect_uri(org_and_users, test_db):
+async def test_oauth_kind_includes_redirect_uri(team_and_users, test_db):
     from bson import ObjectId
 
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(org_id)},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(team_id)},
         {"$set": {"experimental_features": True}},
     )
-    r = client.get(f"/v0/orgs/{org_id}/credential-kinds", headers=headers)
+    r = client.get(f"/v0/teams/{team_id}/credential-kinds", headers=headers)
     assert r.status_code == 200
     kinds = {k["key"]: k for k in r.json()}
     gmail = kinds.get("gmailOAuth2")
@@ -393,9 +393,9 @@ async def test_oauth_kind_includes_redirect_uri(org_and_users, test_db):
 
 
 @pytest.mark.asyncio
-async def test_create_experimental_credential_blocked_without_org_flag(org_and_users, monkeypatch):
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+async def test_create_experimental_credential_blocked_without_team_flag(team_and_users, monkeypatch):
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
 
     real_get = ad.flows.get_credential_kind
@@ -408,7 +408,7 @@ async def test_create_experimental_credential_blocked_without_org_flag(org_and_u
     monkeypatch.setattr(ad.flows, "get_credential_kind", get_kind_exp)
 
     r = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Blocked Exp",
@@ -420,17 +420,17 @@ async def test_create_experimental_credential_blocked_without_org_flag(org_and_u
 
 
 @pytest.mark.asyncio
-async def test_create_experimental_credential_allowed_with_org_flag(
-    org_and_users, test_db, monkeypatch
+async def test_create_experimental_credential_allowed_with_team_flag(
+    team_and_users, test_db, monkeypatch
 ):
     from bson import ObjectId
 
-    org_id = org_and_users["org_id"]
-    member = org_and_users["member"]
+    team_id = team_and_users["team_id"]
+    member = team_and_users["member"]
     headers = get_token_headers(member["token"])
 
-    await test_db.organizations.update_one(
-        {"_id": ObjectId(org_id)},
+    await test_db.teams.update_one(
+        {"_id": ObjectId(team_id)},
         {"$set": {"experimental_features": True}},
     )
 
@@ -444,7 +444,7 @@ async def test_create_experimental_credential_allowed_with_org_flag(
     monkeypatch.setattr(ad.flows, "get_credential_kind", get_kind_exp)
 
     r = client.post(
-        f"/v0/orgs/{org_id}/credentials",
+        f"/v0/teams/{team_id}/credentials",
         json={
             "kind_key": "httpHeaderAuth",
             "name": "Allowed Exp",

@@ -10,8 +10,8 @@ import { loginWithPassword } from '@/utils/backendAuth';
 
 interface Invitation {
   email: string;
-  organizationId?: string;
-  organizationName?: string;
+  teamId?: string;
+  teamName?: string;
   userExists: boolean;
 }
 
@@ -22,7 +22,7 @@ interface UserAcceptInvitationProps {
 const handleExistingUserAccept = async (
   token: string,
   userName: string | undefined | null,
-  organizationName: string | undefined,
+  teamName: string | undefined,
   router: ReturnType<typeof useRouter>
 ) => {
   try {
@@ -31,8 +31,8 @@ const handleExistingUserAccept = async (
       name: userName || '',
       password: ''
     });
-    toast.success(organizationName 
-      ? `Successfully joined ${organizationName}`
+    toast.success(teamName 
+      ? `Successfully joined ${teamName}`
       : 'Invitation accepted successfully'
     );
     router.push('/dashboard');
@@ -70,8 +70,8 @@ const UserAcceptInvitation: React.FC<UserAcceptInvitationProps> = ({ token }) =>
 
           const info = {
             email: invitationResp.email,
-            organizationId: invitationResp.organization_id,
-            organizationName: invitationResp.organization_name,
+            teamId: invitationResp.team_id,
+            teamName: invitationResp.team_name,
             userExists: invitationResp.user_exists || false
           };
           
@@ -81,13 +81,13 @@ const UserAcceptInvitation: React.FC<UserAcceptInvitationProps> = ({ token }) =>
         if (!autoAcceptAttempted && 
             session?.user?.email === invitation?.email && 
             invitation?.userExists && 
-            invitation?.organizationId) {
+            invitation?.teamId) {
           autoAcceptAttempted = true;
           setIsSubmitting(true);
           await handleExistingUserAccept(
             token,
             session?.user?.name,
-            invitation.organizationName,
+            invitation.teamName,
             router
           );
           if (mounted) {
@@ -170,8 +170,8 @@ const UserAcceptInvitation: React.FC<UserAcceptInvitationProps> = ({ token }) =>
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="text-center">
             <h2 className="text-2xl font-semibold">
-              {invitation.organizationName 
-                ? `Joining ${invitation.organizationName}`
+              {invitation.teamName 
+                ? `Joining ${invitation.teamName}`
                 : 'Accepting Invitation'}
             </h2>
             <p className="mt-2 text-gray-600">Please wait...</p>
@@ -212,8 +212,8 @@ const UserAcceptInvitation: React.FC<UserAcceptInvitationProps> = ({ token }) =>
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           Create your account for {invitation?.email}
-          {invitation?.organizationName && (
-            <> to join {invitation.organizationName}</>
+          {invitation?.teamName && (
+            <> to join {invitation.teamName}</>
           )}
         </p>
       </div>

@@ -14,7 +14,7 @@ from bson import ObjectId
 from jsonschema import Draft7Validator
 
 import analytiq_data as ad
-from analytiq_data.common.schema_list import list_schemas_for_org
+from analytiq_data.common.schema_list import list_schemas_for_team
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ def _db(context: dict):
 
 async def _get_schema_id_and_version(db, schema_id: str | None) -> tuple[str, int]:
     """Next version for existing schema_id or new schema_id. Uses given db.
-    Caller must set name and organization_id on the schemas doc immediately after (for new schema_id)."""
+    Caller must set name and team_id on the schemas doc immediately after (for new schema_id)."""
     if schema_id is None:
         result = await db.schemas.insert_one({"schema_version": 1})
         return str(result.inserted_id), 1
@@ -57,11 +57,11 @@ def _validate_response_format(rf: dict) -> tuple[bool, str]:
 
 
 async def create_schema(context: dict, params: dict) -> dict[str, Any]:
-    """Creates a new schema in the org. Returns schema_revid or error."""
-    org_id = context.get("organization_id")
+    """Creates a new schema in the team. Returns schema_revid or error."""
+    team_id = context.get("team_id")
     created_by = context.get("created_by", "agent")
-    if not org_id:
-        return {"error": "No organization context"}
+    if not team_id:
+        return {"error": "No team context"}
     name = params.get("name")
     response_format = params.get("response_format")
     if not name:
@@ -74,14 +74,14 @@ async def create_schema(context: dict, params: dict) -> dict[str, Any]:
     db = _db(context)
     escaped = re.escape(name)
     existing = await db.schemas.find_one(
-        {"name": {"$regex": f"^{escaped}$", "$options": "i"}, "organization_id": org_id}
+        {"name": {"$regex": f"^{escaped}$", "$options": "i"}, "team_id": team_id}
     )
     schema_id, new_version = await _get_schema_id_and_version(
         db, str(existing["_id"]) if existing else None
     )
     await db.schemas.update_one(
         {"_id": ObjectId(schema_id)},
-        {"$set": {"name": name, "organization_id": org_id}},
+        {"$set": {"name": name, "team_id": team_id}},
         upsert=True,
     )
     doc = {
@@ -101,9 +101,9 @@ async def create_schema(context: dict, params: dict) -> dict[str, Any]:
 
 async def get_schema(context: dict, params: dict) -> dict[str, Any]:
     """Returns the full schema definition for schema_revid."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     schema_revid = params.get("schema_revid")
     if not schema_revid:
         return {"error": "schema_revid is required"}
@@ -112,20 +112,20 @@ async def get_schema(context: dict, params: dict) -> dict[str, Any]:
     if not revision:
         return {"error": "Schema not found"}
     schema = await db.schemas.find_one(
-        {"_id": ObjectId(revision["schema_id"]), "organization_id": org_id}
+        {"_id": ObjectId(revision["schema_id"]), "team_id": team_id}
     )
     if not schema:
-        return {"error": "Schema not found or not in this organization"}
+        return {"error": "Schema not found or not in this team"}
     revision["schema_revid"] = str(revision.pop("_id"))
     revision["name"] = schema["name"]
     return revision
 
 
 async def list_schemas(context: dict, params: dict) -> dict[str, Any]:
-    """Lists schemas in the org with optional skip, limit, name_search, MUI grid sort/filters."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    """Lists schemas in the team with optional skip, limit, name_search, MUI grid sort/filters."""
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     skip = int(params.get("skip", 0))
     limit = int(params.get("limit", 10))
     limit = min(max(limit, 1), 100)
@@ -145,9 +145,9 @@ async def list_schemas(context: dict, params: dict) -> dict[str, Any]:
         except Exception:
             return {"error": "Invalid filters JSON"}
     db = _db(context)
-    schemas, total = await list_schemas_for_org(
+    schemas, total = await list_schemas_for_team(
         db,
-        org_id,
+        team_id,
         skip=skip,
         limit=limit,
         name_search=name_search,
@@ -159,10 +159,10 @@ async def list_schemas(context: dict, params: dict) -> dict[str, Any]:
 
 async def update_schema(context: dict, params: dict) -> dict[str, Any]:
     """Creates a new version of an existing schema. Returns schema_revid."""
-    org_id = context.get("organization_id")
+    team_id = context.get("team_id")
     created_by = context.get("created_by", "agent")
-    if not org_id:
-        return {"error": "No organization context"}
+    if not team_id:
+        return {"error": "No team context"}
     schema_id = params.get("schema_id")
     name = params.get("name")
     response_format = params.get("response_format")
@@ -172,7 +172,7 @@ async def update_schema(context: dict, params: dict) -> dict[str, Any]:
         return {"error": "At least one of name or response_format is required"}
     db = _db(context)
     existing = await db.schemas.find_one(
-        {"_id": ObjectId(schema_id), "organization_id": org_id}
+        {"_id": ObjectId(schema_id), "team_id": team_id}
     )
     if not existing:
         return {"error": "Schema not found"}
@@ -216,18 +216,18 @@ async def update_schema(context: dict, params: dict) -> dict[str, Any]:
 
 async def delete_schema(context: dict, params: dict) -> dict[str, Any]:
     """Deletes a schema. Fails if dependent prompts exist."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     schema_id = params.get("schema_id")
     if not schema_id:
         return {"error": "schema_id is required"}
     db = _db(context)
     schema = await db.schemas.find_one(
-        {"_id": ObjectId(schema_id), "organization_id": org_id}
+        {"_id": ObjectId(schema_id), "team_id": team_id}
     )
     if not schema:
-        return {"error": "Schema not found or not in this organization"}
+        return {"error": "Schema not found or not in this team"}
     dependent = await db.prompt_revisions.find({"schema_id": schema_id}).to_list(None)
     if dependent:
         return {"error": f"Cannot delete schema: {len(dependent)} prompt(s) depend on it"}
@@ -259,9 +259,9 @@ async def validate_schema(context: dict, params: dict) -> dict[str, Any]:
 
 async def validate_against_schema(context: dict, params: dict) -> dict[str, Any]:
     """Validates data against a schema revision."""
-    org_id = context.get("organization_id")
-    if not org_id:
-        return {"error": "No organization context"}
+    team_id = context.get("team_id")
+    if not team_id:
+        return {"error": "No team context"}
     schema_revid = params.get("schema_revid")
     data = params.get("data")
     if not schema_revid:

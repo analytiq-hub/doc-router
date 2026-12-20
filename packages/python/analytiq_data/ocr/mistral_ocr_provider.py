@@ -20,7 +20,7 @@ def provider_and_llm_enabled(doc: dict | None) -> bool:
     """
     True when the ``llm_providers`` document has the provider on and at least one model enabled.
 
-    Used for OCR catalog / org validation so options appear without requiring a stored API key.
+    Used for OCR catalog / team validation so options appear without requiring a stored API key.
     """
     if doc is None:
         return False

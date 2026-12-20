@@ -16,7 +16,7 @@ Port doc-router’s document PDF pane from **react-pdf + MUI** to orchestrator-s
 | 3 | **Annotations:** **Supported in v1** — same Edge-style toolbar subset as orchestrator (highlight, draw, text, image, eraser, undo, save copy with annotations, print). Annotations are **client-only** (download copy); not stored in doc-router. |
 | 4 | **Toolbar chrome:** **Match orchestrator** (single dense row, `@container` compression, filename in toolbar, no separate MUI menubar / brand-colored bar). |
 
-**Still out of scope v1:** connector PDF versioning, `ranges` streaming, `onStale` version refresh (orchestrator connector model). Doc-router continues **blob fetch + processing poll** via `DocRouterOrgApi`.
+**Still out of scope v1:** connector PDF versioning, `ranges` streaming, `onStale` version refresh (orchestrator connector model). Doc-router continues **blob fetch + processing poll** via `DocRouterTeamApi`.
 
 ---
 
@@ -42,7 +42,7 @@ DocumentViewerPage
 
 | Prop | Consumer |
 |------|----------|
-| `organizationId`, `id` | Loader |
+| `teamId`, `id` | Loader |
 | `highlightInfo?` | Overlay adapter + page jump |
 | `initialShowBoundingBoxes?` | `?bbox` |
 | `onPdfDocumentReady?` | Extraction/forms PDF fallback (`PDFDocumentProxy`) |

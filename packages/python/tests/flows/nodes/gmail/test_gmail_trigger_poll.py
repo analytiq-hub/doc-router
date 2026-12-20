@@ -36,7 +36,7 @@ def _poll_ctx(
     static: dict | None = None,
 ) -> ad.flows.PollContext:
     return ad.flows.PollContext(
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow1",
         flow_revid="rev1",
         node_id="gm1",
@@ -72,7 +72,7 @@ async def test_poll_schedule_enqueues_simplified_messages() -> None:
         },
         {"labels": [{"id": "INBOX", "name": "INBOX"}]},
     ]
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GMAIL}._fetch_label_map", new_callable=AsyncMock, return_value={"INBOX": "INBOX"}):
             with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, side_effect=side_effect) as m:
                 out = await poll_gmail_trigger(ctx, node)
@@ -90,7 +90,7 @@ async def test_poll_schedule_enqueues_simplified_messages() -> None:
 async def test_poll_empty_schedule_returns_none() -> None:
     ctx = _poll_ctx(static={LAST_TIME_CHECKED_KEY: 1_700_000_000})
     node = _node({"simple": True, "filters": {}})
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, return_value={"messages": []}):
             out = await poll_gmail_trigger(ctx, node)
     assert out is None
@@ -100,7 +100,7 @@ async def test_poll_empty_schedule_returns_none() -> None:
 async def test_poll_manual_no_data_raises() -> None:
     ctx = _poll_ctx(mode="manual")
     node = _node({"simple": True, "filters": {}})
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, return_value={"messages": []}):
             with pytest.raises(ad.flows.FlowValidationError, match="No data"):
                 await poll_gmail_trigger(ctx, node)
@@ -110,7 +110,7 @@ async def test_poll_manual_no_data_raises() -> None:
 async def test_poll_activation_testing_verifies_profile() -> None:
     ctx = _poll_ctx(testing=True)
     node = _node({"simple": True, "filters": {}})
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, return_value={"emailAddress": "me@x.com"}) as m:
             out = await poll_gmail_trigger(ctx, node)
     assert out is None
@@ -144,7 +144,7 @@ async def test_poll_deduplicates_possible_duplicates() -> None:
         },
         {"labels": []},
     ]
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", new_callable=AsyncMock, return_value="tok"):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", new_callable=AsyncMock, return_value="tok"):
         with patch(f"{_GMAIL}._fetch_label_map", new_callable=AsyncMock, return_value={}):
             with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, side_effect=side_effect):
                 out = await poll_gmail_trigger(ctx, node)
@@ -154,19 +154,19 @@ async def test_poll_deduplicates_possible_duplicates() -> None:
 
 
 @pytest.mark.asyncio
-async def test_poll_resolves_token_via_for_org() -> None:
+async def test_poll_resolves_token_via_for_team() -> None:
     ctx = _poll_ctx(testing=True)
     node = _node({"simple": True})
-    for_org = AsyncMock(return_value="tok")
+    for_team = AsyncMock(return_value="tok")
     exec_ctx_resolve = AsyncMock()
-    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_org", for_org):
+    with patch(f"{_GMAIL}.resolve_oauth_access_token_for_team", for_team):
         with patch(
             "analytiq_data.flows.nodes.gmail.api.resolve_oauth_access_token",
             exec_ctx_resolve,
         ):
             with patch(f"{_GMAIL}.gmail_api_request", new_callable=AsyncMock, return_value={"emailAddress": "a@b.c"}):
                 await poll_gmail_trigger(ctx, node)
-    for_org.assert_awaited_once_with("org1", node)
+    for_team.assert_awaited_once_with("team1", node)
     exec_ctx_resolve.assert_not_awaited()
 
 
@@ -175,7 +175,7 @@ async def test_trigger_node_execute_replays_items() -> None:
     ad.flows.register_builtin_nodes()
     nt = ad.flows.get("flows.trigger.gmail")
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",

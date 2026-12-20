@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { toastActionError } from '@/utils/toastActionError';
 
 /**
- * After auth, send the user to their first org dashboard or org settings.
+ * After auth, send the user to their first team dashboard or team settings.
  * `navigate` accepts SPA router paths (Next or React Router).
  */
 export function useDashboardRedirect(navigate: (path: string) => void) {
@@ -23,19 +23,19 @@ export function useDashboardRedirect(navigate: (path: string) => void) {
             return;
           }
 
-          const response = await docRouterAccountApi.listOrganizations({ userId: appSession.user.id });
-          const { organizations } = response;
+          const response = await docRouterAccountApi.listTeams({ userId: appSession.user.id });
+          const { teams } = response;
 
-          if (organizations && organizations.length > 0) {
-            navigate(`/orgs/${organizations[0].id}/dashboard`);
+          if (teams && teams.length > 0) {
+            navigate(`/teams/${teams[0].id}/dashboard`);
           } else {
-            toast.error('No organizations found');
-            navigate('/settings/organizations');
+            toast.error('No teams found');
+            navigate('/settings/teams');
           }
         } catch (error) {
-          console.error('Error fetching organizations:', error);
-          toastActionError('Failed to fetch organizations', error);
-          navigate('/settings/organizations');
+          console.error('Error fetching teams:', error);
+          toastActionError('Failed to fetch teams', error);
+          navigate('/settings/teams');
         }
       } else if (status === 'unauthenticated') {
         navigate('/auth/signin');

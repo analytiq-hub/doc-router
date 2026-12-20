@@ -135,7 +135,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_documents",
-            "description": "List documents in the organization with optional filters. Same as MCP list_documents.",
+            "description": "List documents in the team with optional filters. Same as MCP list_documents.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -187,7 +187,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "create_schema",
-            "description": "Create a new schema in the organization. Returns schema_revid.",
+            "description": "Create a new schema in the team. Returns schema_revid.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -219,7 +219,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_schemas",
-            "description": "List schemas in the organization with optional skip, limit, name_search, and optional MUI DataGrid sort/filters (JSON strings).",
+            "description": "List schemas in the team with optional skip, limit, name_search, and optional MUI DataGrid sort/filters (JSON strings).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -423,7 +423,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_cases",
-            "description": "List document cases in the organization (search matches case id or display name).",
+            "description": "List document cases in the team (search matches case id or display name).",
             "parameters": {
                 "type": "object",
                 "properties": {

@@ -16,7 +16,7 @@ import analytiq_data as ad
 from analytiq_data.cloud.cloud_config import TYPE_GCP, gcp_credentials_configured
 from app.auth import get_current_user, get_admin_user
 
-from app.org_auth import require_org_config_read, require_org_config_write, require_org_documents_read, require_org_documents_write, require_org_runs_execute
+from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 from app.secret_mask import mask_secret_plaintext
 from analytiq_data.payments.exceptions import SPUCreditException
@@ -39,7 +39,7 @@ class LLMChatModel(BaseModel):
     max_output_tokens: int
     input_cost_per_token: float
     output_cost_per_token: float
-    # Mongo llm_providers.name / display_name (for org OCR and UIs that cannot call admin-only providers API)
+    # Mongo llm_providers.name / display_name (for team OCR and UIs that cannot call admin-only providers API)
     provider_name: str = ""
     provider_display_name: str = ""
 
@@ -55,7 +55,7 @@ class ListLLMModelsResponse(BaseModel):
     chat_models: List[LLMChatModel]
     embedding_models: List[LLMEmbeddingModel]
 
-class ListOrgLLMModelsResponse(BaseModel):
+class ListTeamLLMModelsResponse(BaseModel):
     models: List[str]
     #: The model used instead of a prompt's model that is not enabled (and for prompts without a model).
     default_model: Optional[str] = None
@@ -184,14 +184,14 @@ class LLMEmbeddingTestResponse(BaseModel):
     embedding: List[float]
     usage: Optional[dict] = None
 
-# Organization-level LLM routes
-@llm_router.post("/v0/orgs/{organization_id}/llm/run/{document_id}", response_model=LLMRunResponse)
+# Team-level LLM routes
+@llm_router.post("/v0/teams/{team_id}/llm/run/{document_id}", response_model=LLMRunResponse)
 async def run_llm_analysis(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     prompt_revid: str = Query(..., description="The prompt revision ID to use"),
     force: bool = Query(default=False, description="Force new run even if result exists"),
-    current_user: User = Depends(require_org_runs_execute)
+    current_user: User = Depends(require_team_runs_execute)
 ):
     """
     Run LLM on a document, with optional force refresh.
@@ -237,7 +237,7 @@ async def run_llm_analysis(
             err_payload = {"stage": "llm_api", "message": str(e)}
             await ad.webhooks.enqueue_event(
                 analytiq_client,
-                organization_id=organization_id,
+                team_id=team_id,
                 event_type="llm.error",
                 document_id=document_id,
                 prompt={
@@ -249,7 +249,7 @@ async def run_llm_analysis(
             )
             await ad.docrouter_flows.send_docrouter_error_event(
                 analytiq_client,
-                organization_id=organization_id,
+                team_id=team_id,
                 event_type="llm.error",
                 document_id=document_id,
                 error=err_payload,
@@ -269,7 +269,7 @@ async def run_llm_analysis(
             err_payload = {"stage": "llm_api", "message": str(e)}
             await ad.webhooks.enqueue_event(
                 analytiq_client,
-                organization_id=organization_id,
+                team_id=team_id,
                 event_type="llm.error",
                 document_id=document_id,
                 prompt={
@@ -281,7 +281,7 @@ async def run_llm_analysis(
             )
             await ad.docrouter_flows.send_docrouter_error_event(
                 analytiq_client,
-                organization_id=organization_id,
+                team_id=team_id,
                 event_type="llm.error",
                 document_id=document_id,
                 error=err_payload,
@@ -295,21 +295,21 @@ async def run_llm_analysis(
             detail=f"Error processing document: {str(e)}"
         )
 
-@llm_router.post("/v0/orgs/{organization_id}/llm/run")
-async def run_llm_chat_org(
-    organization_id: str,
+@llm_router.post("/v0/teams/{team_id}/llm/run")
+async def run_llm_chat_team(
+    team_id: str,
     request: LLMPromptRequest,
     current_user: User = Depends(get_admin_user),
 ):
     """
-    Test LLM with arbitrary prompt (platform sysadmin only) - Organization level.
+    Test LLM with arbitrary prompt (platform sysadmin only) - Team level.
     Supports both streaming and non-streaming responses.
     """
     return await ad.llm.run_llm_chat(request, current_user)
 
-@llm_router.get("/v0/orgs/{organization_id}/llm/result/{document_id}", response_model=LLMResult)
+@llm_router.get("/v0/teams/{team_id}/llm/result/{document_id}", response_model=LLMResult)
 async def get_llm_result(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     prompt_id: Optional[str] = Query(
         default=None,
@@ -329,7 +329,7 @@ async def get_llm_result(
         deprecated=True,
         description="OBSOLETE: use prompt_revid_fallback instead. Retained for backward compatibility.",
     ),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
     """
     Retrieve existing LLM results for a document.
@@ -352,7 +352,7 @@ async def get_llm_result(
     analytiq_client = ad.common.get_analytiq_client()
     
     # Verify document exists and user has access
-    document = await ad.common.get_doc(analytiq_client, document_id, organization_id)
+    document = await ad.common.get_doc(analytiq_client, document_id, team_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
@@ -376,19 +376,19 @@ async def get_llm_result(
     return _llm_result_response(llm_result)
 
 @llm_router.post(
-    "/v0/orgs/{organization_id}/llm/bulk-analyze",
+    "/v0/teams/{team_id}/llm/bulk-analyze",
     response_model=BulkAnalyzeLLMResponse,
 )
 async def bulk_analyze_llm(
-    organization_id: str,
+    team_id: str,
     request: BulkAnalyzeLLMRequest = Body(...),
-    current_user: User = Depends(require_org_runs_execute),
+    current_user: User = Depends(require_team_runs_execute),
 ):
     """
     Analyze which document-prompt pairs need LLM execution for bulk run.
     """
     logger.info(
-        f"bulk_analyze_llm(): org={organization_id} tag_id={request.tag_id} mode={request.mode}"
+        f"bulk_analyze_llm(): team={team_id} tag_id={request.tag_id} mode={request.mode}"
     )
     analytiq_client = ad.common.get_analytiq_client()
     filters = request.document_filters
@@ -402,7 +402,7 @@ async def bulk_analyze_llm(
 
     result = await ad.llm.bulk_analyze_executions(
         analytiq_client,
-        organization_id,
+        team_id,
         request.tag_id,
         request.mode,
         tag_ids=filters.tag_ids,
@@ -413,13 +413,13 @@ async def bulk_analyze_llm(
     )
     return BulkAnalyzeLLMResponse(**result)
 
-@llm_router.put("/v0/orgs/{organization_id}/llm/result/{document_id}", response_model=LLMResult)
+@llm_router.put("/v0/teams/{team_id}/llm/result/{document_id}", response_model=LLMResult)
 async def update_llm_result(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     prompt_revid: str = Query(..., description="The prompt revision ID to update"),
     update: UpdateLLMResultRequest = Body(..., description="The update request"),
-    current_user: User = Depends(require_org_runs_execute)
+    current_user: User = Depends(require_team_runs_execute)
 ):
     """
     Update LLM results with user edits and verification status.
@@ -427,7 +427,7 @@ async def update_llm_result(
     analytiq_client = ad.common.get_analytiq_client()
     
     # Verify document exists and user has access
-    document = await ad.common.get_doc(analytiq_client, document_id, organization_id)
+    document = await ad.common.get_doc(analytiq_client, document_id, team_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
@@ -454,12 +454,12 @@ async def update_llm_result(
             detail=f"Error updating LLM result: {str(e)}"
         )
 
-@llm_router.delete("/v0/orgs/{organization_id}/llm/result/{document_id}")
+@llm_router.delete("/v0/teams/{team_id}/llm/result/{document_id}")
 async def delete_llm_result(
-    organization_id: str,
+    team_id: str,
     document_id: str,
     prompt_revid: str = Query(..., description="The prompt revision ID to delete"),
-    current_user: User = Depends(require_org_runs_execute)
+    current_user: User = Depends(require_team_runs_execute)
 ):
     """
     Delete LLM results for a specific document and prompt.
@@ -467,7 +467,7 @@ async def delete_llm_result(
     logger.debug(f"delete_llm_result() start: document_id: {document_id}, prompt_revid: {prompt_revid}")
     analytiq_client = ad.common.get_analytiq_client()
     # Verify document exists and user has access
-    document = await ad.common.get_doc(analytiq_client, document_id, organization_id)
+    document = await ad.common.get_doc(analytiq_client, document_id, team_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
@@ -481,11 +481,11 @@ async def delete_llm_result(
     
     return {"status": "success", "message": "LLM result deleted"}
 
-@llm_router.get("/v0/orgs/{organization_id}/llm/results/{document_id}/download")
+@llm_router.get("/v0/teams/{team_id}/llm/results/{document_id}/download")
 async def download_all_llm_results(
-    organization_id: str,
+    team_id: str,
     document_id: str,
-    current_user: User = Depends(require_org_documents_read)
+    current_user: User = Depends(require_team_documents_read)
 ):
     """
     Download all LLM results for a document as a JSON file.
@@ -494,7 +494,7 @@ async def download_all_llm_results(
     analytiq_client = ad.common.get_analytiq_client()
     
     # Verify document exists and user has access
-    document = await ad.common.get_doc(analytiq_client, document_id, organization_id)
+    document = await ad.common.get_doc(analytiq_client, document_id, team_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
@@ -523,7 +523,7 @@ async def download_all_llm_results(
     # Prepare download data
     download_data = {
         "document_id": document_id,
-        "organization_id": organization_id,
+        "team_id": team_id,
         "document_name": document.get("user_file_name", "Unknown"),
         "extraction_date": datetime.now(UTC).isoformat(),
         "results": []
@@ -636,9 +636,9 @@ async def test_embedding_model(
             detail=f"Error testing embedding model: {str(e)}"
         )
 
-@llm_router.get("/v0/orgs/{organization_id}/llm/models", response_model=ListOrgLLMModelsResponse)
-async def list_org_llm_models(
-    organization_id: str,
+@llm_router.get("/v0/teams/{team_id}/llm/models", response_model=ListTeamLLMModelsResponse)
+async def list_team_llm_models(
+    team_id: str,
     chat_only: bool = Query(
         False,
         description="If true, return chat-agent models only (litellm_models_chat_agent, fallback enabled), filtered to chat mode.",
@@ -647,9 +647,9 @@ async def list_org_llm_models(
         False,
         description="If true, return all enabled models except embedding models (for flow LLM pickers).",
     ),
-    current_user: User = Depends(require_org_config_read)
+    current_user: User = Depends(require_team_config_read)
 ):
-    """List enabled LLM model names for the organization"""
+    """List enabled LLM model names for the team"""
     db = ad.common.get_async_db()
 
     # Retrieve only enabled providers from MongoDB
@@ -672,10 +672,10 @@ async def list_org_llm_models(
         model_names = [m for m in model_names if ad.llm.is_chat_model(m)]
 
     try:
-        default = await ad.llm.default_model(organization_id)
+        default = await ad.llm.default_model(team_id)
     except ad.llm.NoLLMModelError:
         default = None
-    return ListOrgLLMModelsResponse(models=model_names, default_model=default)
+    return ListTeamLLMModelsResponse(models=model_names, default_model=default)
 
 @llm_router.get("/v0/account/llm/models", response_model=ListLLMModelsResponse)
 async def list_llm_models(

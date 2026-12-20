@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 
 interface SchemaNameModalProps {
   isOpen: boolean;
@@ -7,7 +7,7 @@ interface SchemaNameModalProps {
   schemaName: string;
   onSubmit: (newName: string) => Promise<void>;
   isCloning?: boolean;
-  organizationId: string;
+  teamId: string;
 }
 
 const SchemaNameModal: React.FC<SchemaNameModalProps> = ({ 
@@ -16,9 +16,9 @@ const SchemaNameModal: React.FC<SchemaNameModalProps> = ({
   schemaName, 
   onSubmit,
   isCloning = false,
-  organizationId
+  teamId
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [newName, setNewName] = useState(schemaName);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +34,7 @@ const SchemaNameModal: React.FC<SchemaNameModalProps> = ({
     if (isOpen) {
       const fetchSchemaNames = async () => {
         try {
-          const response = await docRouterOrgApi.listSchemas({
+          const response = await docRouterTeamApi.listSchemas({
             limit: 100
           });
           
@@ -46,7 +46,7 @@ const SchemaNameModal: React.FC<SchemaNameModalProps> = ({
       
       fetchSchemaNames();
     }
-  }, [isOpen, docRouterOrgApi]);
+  }, [isOpen, docRouterTeamApi]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

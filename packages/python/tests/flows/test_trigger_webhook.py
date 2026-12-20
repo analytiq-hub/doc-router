@@ -44,7 +44,7 @@ def test_filename_from_content_disposition_bare_filename_prefix() -> None:
 async def test_webhook_trigger_maps_binary_properties_to_flowitem() -> None:
     n = ad.flows.FlowsWebhookTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o",
+        team_id="o",
         execution_id="64f3a1b2c3d4e5f6a7b8c9d1",
         flow_id="f",
         flow_revid="r",
@@ -90,7 +90,7 @@ async def test_webhook_trigger_maps_binary_properties_to_flowitem() -> None:
 async def test_webhook_trigger_flat_json_test_mode_form_body_and_url() -> None:
     n = ad.flows.FlowsWebhookTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o",
+        team_id="o",
         execution_id="64f3a1b2c3d4e5f6a7b8c9d1",
         flow_id="f",
         flow_revid="r",
@@ -232,7 +232,7 @@ async def test_webhook_trigger_body_stashed_keeps_json_body_empty() -> None:
     """When ``body_stashed_as_binary``, do not duplicate payload under ``json.body``."""
     n = ad.flows.FlowsWebhookTriggerNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o",
+        team_id="o",
         execution_id="64f3a1b2c3d4e5f6a7b8c9d1",
         flow_id="f",
         flow_revid="r",
@@ -513,7 +513,7 @@ def test_respond_to_webhook_validate_accepts_missing_body_mode() -> None:
 async def test_respond_to_webhook_node_sets_context_response() -> None:
     n = ad.flows.FlowsRespondToWebhookNode()
     ctx = ad.flows.ExecutionContext(
-        organization_id="o",
+        team_id="o",
         execution_id="64f3a1b2c3d4e5f6a7b8c9d1",
         flow_id="f",
         flow_revid="r",

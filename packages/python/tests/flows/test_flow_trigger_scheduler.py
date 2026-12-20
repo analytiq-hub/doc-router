@@ -138,7 +138,7 @@ async def test_registry_run_immediately_enqueues(test_db, register_nodes, flow_r
     db = ad.common.get_async_db(aclient)
     try:
         await registry.register_flow(
-            "org1",
+            "team1",
             "flow1",
             flow_revid,
             flow_revision,
@@ -162,7 +162,7 @@ async def test_registry_registers_cron_jobs(test_db, register_nodes, flow_revisi
         scheduler,
         leader_check=lambda: True,
     )
-    await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+    await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
     assert scheduler.job_count() == 1
     assert "flow1:trig1:0" in scheduler._interval_jobs
     await registry.deregister_flow("flow1")
@@ -179,7 +179,7 @@ async def test_registry_tick_enqueues_flow_run(test_db, register_nodes, flow_rev
         lease_ttl_secs=60,
     )
     flow_revid = str(flow_revision["_id"])
-    await registry.register_flow("org1", "flow1", flow_revid, flow_revision)
+    await registry.register_flow("team1", "flow1", flow_revid, flow_revision)
 
     with patch.object(registry, "_run_tick", new_callable=AsyncMock) as mock_tick:
         job_id = "flow1:trig1:0"
@@ -213,7 +213,7 @@ async def test_registry_tick_enqueues_flow_run(test_db, register_nodes, flow_rev
 async def test_schedule_trigger_execute_replays_trigger_items(register_nodes):
     nt = ad.flows.get("flows.trigger.schedule")
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -241,7 +241,7 @@ async def test_trigger_service_start_stop(test_db, register_nodes, flow_revision
     await db.flows.insert_one(
         {
             "_id": ObjectId(flow_id),
-            "organization_id": "org1",
+            "team_id": "team1",
             "name": "Scheduled flow",
             "active": True,
             "active_flow_revid": rev_id,
@@ -262,7 +262,7 @@ async def test_enqueue_dedupe_skips_duplicate(test_db, register_nodes, aclient):
     items = [[ad.flows.FlowItem(json={"timestamp": "t0"}, binary={}, meta={})]]
     tick_key = "2026-05-21T12:00"
     kwargs = dict(
-        organization_id="org1",
+        team_id="team1",
         flow_id="flow-dedupe",
         flow_revid="rev1",
         trigger_node_id="trig1",
@@ -293,7 +293,7 @@ async def test_registry_persists_trigger_registrations(test_db, register_nodes, 
     )
     db = ad.common.get_async_db(aclient)
     try:
-        await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+        await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
         regs = await db.flow_trigger_registrations.find({"flow_id": "flow1"}).to_list(10)
         assert len(regs) == 1
         assert regs[0]["node_id"] == "trig1"
@@ -316,27 +316,27 @@ async def test_registry_deregister_clears_trigger_registrations(
         leader_check=lambda: True,
     )
     db = ad.common.get_async_db(aclient)
-    await registry.register_flow("org1", "flow1", str(flow_revision["_id"]), flow_revision)
+    await registry.register_flow("team1", "flow1", str(flow_revision["_id"]), flow_revision)
     await registry.deregister_flow("flow1")
     assert await db.flow_trigger_registrations.count_documents({"flow_id": "flow1"}) == 0
     await scheduler.shutdown()
 
 
 @pytest.mark.asyncio
-async def test_scheduled_flow_run_worker_applies_org_flow_log_level(
+async def test_scheduled_flow_run_worker_applies_team_flow_log_level(
     test_db, register_nodes, flow_revision, aclient, monkeypatch
 ):
-    """``process_flow_run_msg`` loads org ``flow_log_level`` and honors it for trace emission."""
+    """``process_flow_run_msg`` loads team ``flow_log_level`` and honors it for trace emission."""
 
     from analytiq_data.msg_handlers import process_flow_run_msg
 
     db = ad.common.get_async_db(aclient)
-    org_oid = ObjectId()
+    team_oid = ObjectId()
     flow_id = "flow-log-level"
     flow_revid = str(flow_revision["_id"])
     rev_doc = {**flow_revision, "_id": flow_revision["_id"], "flow_id": flow_id}
 
-    await db.organizations.insert_one({"_id": org_oid, "name": "Trace org", "flow_log_level": "TRACE"})
+    await db.teams.insert_one({"_id": team_oid, "name": "Trace team", "flow_log_level": "TRACE"})
     await db.flow_revisions.insert_one(rev_doc)
 
     captured: dict[str, object] = {}
@@ -368,7 +368,7 @@ async def test_scheduled_flow_run_worker_applies_org_flow_log_level(
     items = [[ad.flows.FlowItem(json={"timestamp": "t0"}, binary={}, meta={})]]
     exec_id = await ad.flows.enqueue_scheduled_flow_run(
         aclient,
-        organization_id=str(org_oid),
+        team_id=str(team_oid),
         flow_id=flow_id,
         flow_revid=flow_revid,
         trigger_node_id="trig1",
@@ -394,7 +394,7 @@ async def test_scheduled_flow_run_worker_applies_org_flow_log_level(
 async def test_on_schedule_tick_rejects_execution_context(register_nodes):
     nt = ad.flows.get("flows.trigger.schedule")
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="e1",
         flow_id="f1",
         flow_revid="r1",
@@ -434,7 +434,7 @@ async def test_new_leader_resumes_scheduled_ticks_after_lease_expiry(
         lease_ttl_secs=60,
     )
     try:
-        await registry_a.register_flow("org1", "flow1", flow_revid, flow_revision)
+        await registry_a.register_flow("team1", "flow1", flow_revid, flow_revision)
         job_id = "flow1:trig1:0"
 
         leader_a.is_leader = False
@@ -455,7 +455,7 @@ async def test_new_leader_resumes_scheduled_ticks_after_lease_expiry(
             leader_check=lambda: leader_b.is_leader,
             lease_ttl_secs=60,
         )
-        await registry_b.register_flow("org1", "flow1", flow_revid, flow_revision)
+        await registry_b.register_flow("team1", "flow1", flow_revid, flow_revision)
 
         await scheduler_b._interval_jobs[job_id].callback()
 

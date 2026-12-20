@@ -7,11 +7,11 @@ import SubscriptionSPUUsageChart from './SubscriptionSPUUsageChart';
 import { formatLocalDate } from '@/utils/date';
 
 interface SubscriptionUsageProps {
-  organizationId: string;
+  teamId: string;
   refreshKey?: number;
 }
 
-const SubscriptionUsage: React.FC<SubscriptionUsageProps> = ({ organizationId, refreshKey }) => {
+const SubscriptionUsage: React.FC<SubscriptionUsageProps> = ({ teamId, refreshKey }) => {
   const [usageData, setUsageData] = useState<UsageData | null>(null);
   const [subscriptionData, setSubscriptionData] = useState<SubscriptionResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -24,8 +24,8 @@ const SubscriptionUsage: React.FC<SubscriptionUsageProps> = ({ organizationId, r
         
         // Fetch both usage and subscription data in parallel
         const [usageResponse, subscriptionResponse] = await Promise.all([
-          docRouterAccountApi.getCurrentUsage(organizationId),
-          docRouterAccountApi.getSubscription(organizationId)
+          docRouterAccountApi.getCurrentUsage(teamId),
+          docRouterAccountApi.getSubscription(teamId)
         ]);
         
         if (usageResponse.data) {
@@ -41,7 +41,7 @@ const SubscriptionUsage: React.FC<SubscriptionUsageProps> = ({ organizationId, r
     };
 
     fetchData();
-  }, [organizationId, refreshKey, docRouterAccountApi]);
+  }, [teamId, refreshKey, docRouterAccountApi]);
 
   // Helper function to convert UTC timestamp to local date string (YYYY-MM-DD format)
   const convertUtcTimestampToLocalDateString = (timestamp: number): string => {
@@ -115,7 +115,7 @@ const SubscriptionUsage: React.FC<SubscriptionUsageProps> = ({ organizationId, r
     <div className="space-y-6">
       {/* SPU Usage Chart */}
       <SubscriptionSPUUsageChart 
-        organizationId={organizationId} 
+        teamId={teamId} 
         refreshKey={refreshKey}
         defaultBillingPeriod={getBillingPeriod()}
       />

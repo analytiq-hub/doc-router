@@ -9,7 +9,7 @@ import {
   useMemo,
 } from 'react';
 import type { BulkAnalyzeFlowsResponse, FlowListItem, Tag } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import { DocumentListSearchParameters } from '@/utils/documentListQuery';
 import { DocumentBulkProgress } from './DocumentBulkProgress';
 import { pollFlowRerunUntilDone } from '@/utils/flowRerunPoll';
@@ -104,7 +104,7 @@ async function runWithConcurrency(
 }
 
 interface DocumentBulkRunFlowsProps {
-  organizationId: string;
+  teamId: string;
   searchParameters: DocumentListSearchParameters;
   totalDocuments: number;
   disabled?: boolean;
@@ -130,11 +130,11 @@ export interface DocumentBulkRunFlowsRef {
 }
 
 export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, DocumentBulkRunFlowsProps>(
-  ({ organizationId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
-    const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  ({ teamId, searchParameters, disabled, onProgress, onComplete, availableTags, onDataChange }, ref) => {
+    const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
     const [selectedTag, setSelectedTag] = useState<Tag | null>(null);
     const [selectedFlowIds, setSelectedFlowIds] = useState<string[]>([]);
-    const [orgFlows, setOrgFlows] = useState<FlowListItem[]>([]);
+    const [teamFlows, setTeamFlows] = useState<FlowListItem[]>([]);
     const [flowsLoading, setFlowsLoading] = useState(false);
     const [executionMode, setExecutionMode] = useState<ExecutionMode>('outdated');
     const [rerunMode, setRerunMode] = useState<BulkFlowRerunMode>(readBulkFlowRerunModeFromSession);
@@ -166,8 +166,8 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
     const hasDiscoveryInput = selectedTag !== null || selectedFlowIds.length > 0;
 
     const activeFlows = useMemo(
-      () => orgFlows.filter((item) => item.flow.active),
-      [orgFlows],
+      () => teamFlows.filter((item) => item.flow.active),
+      [teamFlows],
     );
 
     const notifyExecutionProgress = useCallback((processed: number) => {
@@ -198,10 +198,10 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
     useEffect(() => {
       let cancelled = false;
       setFlowsLoading(true);
-      void docRouterOrgApi
+      void docRouterTeamApi
         .listFlows({ limit: 200 })
         .then((res) => {
-          if (!cancelled) setOrgFlows(res.items);
+          if (!cancelled) setTeamFlows(res.items);
         })
         .catch((err) => {
           console.error('Failed to load flows:', err);
@@ -212,7 +212,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
       return () => {
         cancelled = true;
       };
-    }, [docRouterOrgApi]);
+    }, [docRouterTeamApi]);
 
     const handleParallelRunsCommit = useCallback(() => {
       const clamped = clampParallelRuns(parallelRuns);
@@ -280,7 +280,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
       setIsAnalysisCancelled(false);
 
       try {
-        const response: BulkAnalyzeFlowsResponse = await docRouterOrgApi.bulkAnalyzeFlows({
+        const response: BulkAnalyzeFlowsResponse = await docRouterTeamApi.bulkAnalyzeFlows({
           tagId: selectedTag?.id,
           flowIds: selectedFlowIds.length > 0 ? selectedFlowIds : undefined,
           mode: executionMode,
@@ -337,7 +337,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
       selectedFlowIds,
       executionMode,
       buildDocumentFilters,
-      docRouterOrgApi,
+      docRouterTeamApi,
     ]);
 
     useEffect(() => {
@@ -489,7 +489,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
             markExecutionStatus(group, execution.documentId, { status: 'running' });
 
             try {
-              const { execution_id: execId } = await docRouterOrgApi.rerunFlowForDocument(
+              const { execution_id: execId } = await docRouterTeamApi.rerunFlowForDocument(
                 execution.flowId,
                 execution.documentId,
                 { mode: rerunMode },
@@ -503,7 +503,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
                 return;
               }
 
-              await pollFlowRerunUntilDone(docRouterOrgApi, {
+              await pollFlowRerunUntilDone(docRouterTeamApi, {
                 flowId: execution.flowId,
                 documentId: execution.documentId,
                 execId,
@@ -598,7 +598,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
               {flowsLoading ? (
                 <p className="text-sm text-gray-500">Loading flows…</p>
               ) : activeFlows.length === 0 ? (
-                <p className="text-sm text-gray-500">No active flows in this organization.</p>
+                <p className="text-sm text-gray-500">No active flows in this team.</p>
               ) : (
                 <div className="max-h-40 overflow-y-auto border border-gray-200 rounded-md divide-y divide-gray-100">
                   {activeFlows.map((item) => (
@@ -815,7 +815,7 @@ export const DocumentBulkRunFlows = forwardRef<DocumentBulkRunFlowsRef, Document
                         className="flex items-center justify-between text-xs"
                       >
                         <Link
-                          to={`/orgs/${organizationId}/docs/${execution.documentId}`}
+                          to={`/teams/${teamId}/docs/${execution.documentId}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="min-w-0 truncate max-w-[200px] text-gray-700 hover:text-primary-700 hover:underline"

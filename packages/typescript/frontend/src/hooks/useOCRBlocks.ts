@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import type { OCRBlock } from '@docrouter/sdk';
 import { isOCRSupported, isOcrNotReadyError, normalizeOcrBlocksPayload } from '@/utils/ocr-utils';
 import { searchPdf, type PdfSearchHit } from '@/utils/pdfTextSearch';
@@ -16,7 +16,7 @@ export interface HighlightInfo {
 
 export interface UseOCRBlocksReturn {
   ocrBlocks: OCRBlock[] | null;
-  loadOCRBlocks: (organizationId: string, documentId: string, fileName?: string) => Promise<void>;
+  loadOCRBlocks: (teamId: string, documentId: string, fileName?: string) => Promise<void>;
   findBlocksWithContext: (
     text: string,
     promptId: string,
@@ -33,8 +33,8 @@ export function useOCRBlocks(): UseOCRBlocksReturn {
   const [error, setError] = useState<string | null>(null);
   const blockCache = useRef(new Map<string, OCRBlock[]>());
 
-  const loadOCRBlocks = useCallback(async (organizationId: string, documentId: string, fileName?: string) => {
-    const cacheKey = `${organizationId}-${documentId}`;
+  const loadOCRBlocks = useCallback(async (teamId: string, documentId: string, fileName?: string) => {
+    const cacheKey = `${teamId}-${documentId}`;
     const cache = blockCache.current;
 
     if (cache.has(cacheKey)) {
@@ -52,8 +52,8 @@ export function useOCRBlocks(): UseOCRBlocksReturn {
     try {
       setIsLoading(true);
       setError(null);
-      const docRouterOrgApi = new DocRouterOrgApi(organizationId);
-      const blocks = normalizeOcrBlocksPayload(await docRouterOrgApi.getOCRBlocks({ documentId }));
+      const docRouterTeamApi = new DocRouterTeamApi(teamId);
+      const blocks = normalizeOcrBlocksPayload(await docRouterTeamApi.getOCRBlocks({ documentId }));
       cache.set(cacheKey, blocks);
       setOCRBlocks(blocks);
     } catch (err) {

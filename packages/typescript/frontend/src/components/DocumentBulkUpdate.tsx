@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Document, Tag } from '@docrouter/sdk';
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -128,7 +128,7 @@ function activeFilterSummary(filtersJson?: string): string | null {
 interface DocumentBulkUpdateProps {
   isOpen: boolean
   onClose: () => void
-  organizationId: string
+  teamId: string
   availableTags: Tag[]
   searchParameters: DocumentListSearchParameters
   onRefresh?: () => void
@@ -137,12 +137,12 @@ interface DocumentBulkUpdateProps {
 export function DocumentBulkUpdate({
   isOpen,
   onClose,
-  organizationId,
+  teamId,
   availableTags,
   searchParameters,
   onRefresh
 }: DocumentBulkUpdateProps) {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [previewDocuments, setPreviewDocuments] = useState<Document[]>([])
   // Remove individual state - now handled by sub-components
   const [isLoading, setIsLoading] = useState(false)
@@ -254,7 +254,7 @@ export function DocumentBulkUpdate({
         }
       };
 
-      const response = await docRouterOrgApi.listDocuments(
+      const response = await docRouterTeamApi.listDocuments(
         buildListDocumentsQuery(searchParameters, 0, 3)
       )
       setPreviewDocuments(response.documents)
@@ -265,7 +265,7 @@ export function DocumentBulkUpdate({
     } finally {
       setIsLoading(false)
     }
-  }, [searchParameters, docRouterOrgApi])
+  }, [searchParameters, docRouterTeamApi])
 
   useEffect(() => {
     if (isOpen) {
@@ -277,7 +277,7 @@ export function DocumentBulkUpdate({
       setPendingOperation(null)
       fetchPreviewDocuments()
     }
-  }, [isOpen, searchParameters, organizationId, fetchPreviewDocuments])
+  }, [isOpen, searchParameters, teamId, fetchPreviewDocuments])
 
   // Parse and URL-encode metadata search to handle special characters
   const parseAndEncodeMetadataSearch = (searchStr: string): string | null => {
@@ -311,7 +311,7 @@ export function DocumentBulkUpdate({
 
   const countTotalMatchingDocuments = async (): Promise<number> => {
     try {
-      const response = await docRouterOrgApi.listDocuments(
+      const response = await docRouterTeamApi.listDocuments(
         buildListDocumentsQuery(searchParameters, 0, 1)
       );
       return response.total_count;
@@ -706,7 +706,7 @@ export function DocumentBulkUpdate({
                         {(selectedOperation === 'assignToCase' || selectedOperation === 'removeFromCase') && (
                           <DocumentBulkUpdateCase
                             ref={caseRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             selectedOperation={selectedOperation}
@@ -728,7 +728,7 @@ export function DocumentBulkUpdate({
                             onDataChange={setOperationData}
                             disabled={isOperationLoading}
                             selectedOperation={selectedOperation}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             onProgress={(processed) => setProcessedDocuments(processed)}
                             onComplete={() => {
@@ -747,7 +747,7 @@ export function DocumentBulkUpdate({
                             onDataChange={setOperationData}
                             disabled={isOperationLoading}
                             selectedOperation={selectedOperation}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             onProgress={(processed) => setProcessedDocuments(processed)}
                             onComplete={() => {
@@ -762,7 +762,7 @@ export function DocumentBulkUpdate({
                         {selectedOperation === 'downloadDocuments' && (
                           <DocumentBulkDownload
                             ref={downloadRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             disabled={isOperationLoading}
@@ -773,7 +773,7 @@ export function DocumentBulkUpdate({
                         {selectedOperation === 'deleteDocuments' && (
                           <DocumentBulkDelete
                             ref={deleteRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             disabled={isOperationLoading}
@@ -790,7 +790,7 @@ export function DocumentBulkUpdate({
                         {selectedOperation === 'runLLMOperations' && (
                           <DocumentBulkRunLLM
                             ref={runLLMRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             disabled={isOperationLoading}
@@ -809,7 +809,7 @@ export function DocumentBulkUpdate({
                         {selectedOperation === 'runOCROperations' && (
                           <DocumentBulkRunOCR
                             ref={runOCRRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             disabled={isOperationLoading}
@@ -828,7 +828,7 @@ export function DocumentBulkUpdate({
                         {selectedOperation === 'runFlowsOperations' && (
                           <DocumentBulkRunFlows
                             ref={runFlowsRef}
-                            organizationId={organizationId}
+                            teamId={teamId}
                             searchParameters={searchParameters}
                             totalDocuments={totalDocuments}
                             disabled={isOperationLoading}

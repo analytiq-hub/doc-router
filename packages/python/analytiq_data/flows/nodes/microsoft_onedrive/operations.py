@@ -306,7 +306,7 @@ async def _read_input_binary(
         blob = ref.data if isinstance(ref.data, bytes) else bytes(ref.data)
     elif ref.storage_id and context.analytiq_client is not None:
         blob = await ad.flows.get_binary_stream(
-            ref, context.analytiq_client, organization_id=context.organization_id
+            ref, context.analytiq_client, team_id=context.team_id
         )
     else:
         raise RuntimeError("Microsoft OneDrive binary upload requires item binary data.")

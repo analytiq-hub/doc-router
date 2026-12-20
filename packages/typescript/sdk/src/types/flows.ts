@@ -30,7 +30,7 @@ export interface FlowNodeType {
   output_port_types?: FlowConnectionType[];
   parameter_schema: Record<string, unknown>;
   credential_slots?: FlowCredentialSlot[];
-  /** Requires organization `experimental_features` to list this node type. */
+  /** Requires team `experimental_features` to list this node type. */
   experimental?: boolean;
   /** Poll trigger: platform calls poll() on schedule ticks. */
   polling?: boolean;
@@ -52,7 +52,7 @@ export interface ListNodeTypesResponse {
 
 export interface FlowHeader {
   flow_id: string;
-  organization_id: string;
+  team_id: string;
   name: string;
   active: boolean;
   active_flow_revid: string | null;
@@ -86,7 +86,7 @@ export interface FlowNode {
   batch_size?: number;
   notes?: string | null;
   webhook_id?: string | null;
-  /** Credential slot name → saved org credential id (see `FlowCredentialSlot`). */
+  /** Credential slot name → saved team credential id (see `FlowCredentialSlot`). */
   credentials?: Record<string, string>;
 }
 
@@ -163,7 +163,7 @@ export interface FlowExecution {
   execution_id: string;
   flow_id: string;
   flow_revid: string;
-  organization_id: string;
+  team_id: string;
   mode: string;
   status: FlowExecutionStatus;
   started_at: string | null;
@@ -174,7 +174,7 @@ export interface FlowExecution {
   run_data: Record<string, unknown>;
   error: Record<string, unknown> | null;
   trigger: Record<string, unknown>;
-  /** Populated on org-wide execution list responses when the flow header exists. */
+  /** Populated on team-wide execution list responses when the flow header exists. */
   flow_name?: string | null;
   /** Trigger node that seeded the run (multi-trigger graphs and webhooks). */
   start_trigger_node_id?: string | null;
@@ -231,7 +231,7 @@ export interface FlowSourceRef {
 export interface FlowExecutionSummary {
   execution_id: string;
   flow_id: string;
-  organization_id: string;
+  team_id: string;
   mode: string;
   status: FlowExecutionStatus;
   started_at: string | null;
@@ -239,7 +239,7 @@ export interface FlowExecutionSummary {
   last_heartbeat_at: string | null;
   stop_requested: boolean;
   trigger: Record<string, unknown>;
-  /** Populated on org-wide execution list responses when the flow header exists. */
+  /** Populated on team-wide execution list responses when the flow header exists. */
   flow_name?: string | null;
 }
 
@@ -350,14 +350,14 @@ export interface FlowCredentialKindSummary {
   oauth_redirect_uri?: string | null;
   /** Kind defines `pre_auth` (session bootstrap before inject). */
   has_pre_auth?: boolean;
-  /** Requires organization `experimental_features` to list this kind. */
+  /** Requires team `experimental_features` to list this kind. */
   experimental?: boolean;
 }
 
-/** Saved org credential metadata (no secrets) from `GET .../credentials`. */
+/** Saved team credential metadata (no secrets) from `GET .../credentials`. */
 export interface FlowCredentialHeader {
   credential_id: string;
-  organization_id: string;
+  team_id: string;
   kind_key: string;
   name: string;
   public_fields: Record<string, unknown>;

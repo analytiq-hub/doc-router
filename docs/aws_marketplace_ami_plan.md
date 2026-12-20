@@ -51,14 +51,14 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
 |---|---|---|---|---|---|
 | S1 | High | **Session JWT never expires** — no `exp` / `iat`; the cookie `max_age` (30 days) only limits the browser | `app/session_jwt.py::mint_session_jwt`, `app/auth.py::user_from_session_jwt` | A leaked token (log, proxy, stolen laptop) is valid forever | Fixed |
 | S2 | High | **Sessions cannot be revoked** — password change and admin reset leave existing tokens valid (only deleting the user works) | `app/routes/users.py`, `app/auth.py` | "Change your password" does not evict an attacker; the AMI's forced change is ineffective | Fixed |
-| S3 | High | **Session JWT exposed to JavaScript** — `GET /v0/account/auth/session` returns a fresh JWT as `apiAccessToken`, kept in React state and sent as a Bearer token; `POST /v0/account/auth/session` turns any valid JWT back into a cookie | `account_auth.py::_app_session_payload_for_user_async`, `AppSessionContext.tsx`, `OrganizationContext.tsx` | Any XSS can steal a long-lived token, defeating the httpOnly cookie | Fixed (SPA never sees a token) |
+| S3 | High | **Session JWT exposed to JavaScript** — `GET /v0/account/auth/session` returns a fresh JWT as `apiAccessToken`, kept in React state and sent as a Bearer token; `POST /v0/account/auth/session` turns any valid JWT back into a cookie | `account_auth.py::_app_session_payload_for_user_async`, `AppSessionContext.tsx`, `TeamContext.tsx` | Any XSS can steal a long-lived token, defeating the httpOnly cookie | Fixed (SPA never sees a token) |
 | S4 | High | **Self password change does not verify the current password** — the modal asks for it, the backend ignores it | `app/routes/users.py::update_user` | Anyone holding a session can take over the account permanently | Fixed |
-| S5 | High | **Outbound requests can reach internal addresses (SSRF).** Webhook delivery posts to any URL with **no guard at all**; the flows HTTP node's guard misses carrier-grade NAT / NAT64 / other non-global ranges, is open to DNS rebinding (checks, then httpx resolves again), and skips the check when a name does not resolve | `analytiq_data/webhooks/dispatch.py:411`; `analytiq_data/flows/url_ssrf_guard.py` | An org admin can make the server call `backend:8000`, `mongodb`, other services on the instance's network, or the cloud metadata endpoint | Fixed (`net_guard.GuardedTransport`, flows.md §9.1 R13; webhooks.md §6) |
+| S5 | High | **Outbound requests can reach internal addresses (SSRF).** Webhook delivery posts to any URL with **no guard at all**; the flows HTTP node's guard misses carrier-grade NAT / NAT64 / other non-global ranges, is open to DNS rebinding (checks, then httpx resolves again), and skips the check when a name does not resolve | `analytiq_data/webhooks/dispatch.py:411`; `analytiq_data/flows/url_ssrf_guard.py` | A team admin can make the server call `backend:8000`, `mongodb`, other services on the instance's network, or the cloud metadata endpoint | Fixed (`net_guard.GuardedTransport`, flows.md §9.1 R13; webhooks.md §6) |
 | S6 | Medium | **No CSRF check** on cookie-authenticated state changes — only `SameSite=Lax` | `app/auth.py` | Cross-site form posts / same-site subdomain attacks against signed-in users | Fixed (Origin + `X-Requested-With`) |
 | S7 | Medium | **`Secure` cookie flag trusts `X-Forwarded-Proto`** from the request, which a client can set when no proxy overwrites it | `app/session_jwt.py::_request_is_https` | Cookie may be sent over plain HTTP in some deployments | Fixed (derived from the configured site URL) |
 | S8 | Medium | **No login rate limiting or lockout** | `POST /v0/account/auth/login` | Online password guessing against `admin` on an internet-facing instance | Not fixed |
 | S9 | Medium | **No backend password policy** — 8-character minimum exists only in the frontend modal | register model, `UserCreate`, `UserUpdate` | Weak passwords via API, admin user creation, or registration | Not fixed (deliberately "not empty") |
-| S10 | Medium | **API token controls** — any user can create account-level tokens; org admins cannot revoke members' tokens; expiry enforcement of `lifetime` unverified | `app/routes/token.py`, `app/auth.py` | Long-lived broad credentials with no admin oversight | Fixed (`docs/design/api-tokens.md`) |
+| S10 | Medium | **API token controls** — any user can create account-level tokens; team admins cannot revoke members' tokens; expiry enforcement of `lifetime` unverified | `app/routes/token.py`, `app/auth.py` | Long-lived broad credentials with no admin oversight | Fixed (`docs/design/api-tokens.md`) |
 
 ### Fixes
 
@@ -90,7 +90,7 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
   `apiAccessToken`.
 - The SPA calls the API with the cookie (same origin through nginx `/fastapi`; in development the
   Vite dev server proxies `/fastapi` to the backend so the browser still sees one origin).
-  Replace every frontend use of `apiAccessToken` as a Bearer token (`OrganizationContext.tsx` and
+  Replace every frontend use of `apiAccessToken` as a Bearer token (`TeamContext.tsx` and
   any others found by search).
 - Remove `POST /v0/account/auth/session` once its callers are gone (OAuth callbacks already set the
   cookie in the redirect) — verify with a search first.
@@ -152,7 +152,7 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
 **S10 — API token controls** (as doc-orchestrator `docs/design/api-tokens.md`)
 
 - Enforce `lifetime` (days, 0 = no expiry): an expired token gets 401 (verify; add if missing).
-- Account-level tokens only for sysadmins; org admins can list and revoke members' org tokens;
+- Account-level tokens only for sysadmins; team admins can list and revoke members' team tokens;
   sysadmins can revoke any.
 - **Implemented now, no backward compatibility.** Existing account-level tokens owned by
   non-sysadmins stop working (401) as soon as the change ships; a migration deletes them, and
@@ -169,7 +169,7 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
    `OUTBOUND_ALLOW_HOSTS`.
 5. `app/routes/token.py` / `app/auth.py`: token expiry, sysadmin-only account tokens, admin revoke.
 6. Frontend: cookie-only API calls (no `apiAccessToken`), `X-Requested-With` on every request,
-   Vite dev proxy, send `current_password`, token-revoke UI for org admins.
+   Vite dev proxy, send `current_password`, token-revoke UI for team admins.
 7. Migrations (existing mechanism): TTL index for the login-attempts collection; delete account
    tokens owned by non-sysadmins and expired tokens (S10). `password_changed_at` needs none
    (missing = never changed).
@@ -192,7 +192,7 @@ Most of these were already fixed in the `../doc-orchestrator` port. **Reuse its 
    - 6th failed login → 429 with `Retry-After`; successful login resets
    - short passwords rejected on every endpoint
    - expired API token → 401; non-sysadmin cannot create an account token; a non-sysadmin's
-     pre-existing account token → 401 and is removed by the migration; org admin can revoke a
+     pre-existing account token → 401 and is removed by the migration; team admin can revoke a
      member's token
    - existing auth / API-token tests still pass
 
@@ -471,7 +471,7 @@ Phase 0** (S2: the change revokes other sessions; S4: it verifies the current pa
   knows the instance ID could change the password themselves anyway, so a block adds little.
 - **Replacing the bootstrap password revokes the account's API tokens.** The first password change
   of a flagged account (own change, or a sysadmin reset) clears the flag and deletes that user's
-  API tokens (account and organization): whoever signed in with the instance ID before the real
+  API tokens (account and team): whoever signed in with the instance ID before the real
   admin could have created one, and tokens outlive the session revocation a password change does.
   Later password changes leave tokens alone.
 
@@ -902,14 +902,14 @@ only on 127.0.0.1), IMDSv2, log rotation, backup and restore, stop/start with a 
 login throttling. Remaining Phase 4 items are manual (browser, webhook / SSRF, extraction, upgrade
 between two releases, load test).
 
-**AWS Marketplace mode (2026-12-10).** The first test launch showed the admin organization as
+**AWS Marketplace mode (2026-12-10).** The first test launch showed the admin team as
 `individual` with 100 granted SPU credits: extraction would stop at 100 SPUs, with no way to buy
 more on the AMI. `DEPLOYMENT_MODE=aws-marketplace` (set by `docker-compose.ami.yml`) makes every
-organization Enterprise: new organizations (admin, registration, invitations, OAuth, the API),
+team Enterprise: new teams (admin, registration, invitations, OAuth, the API),
 startup conversion of existing ones, the API refusing other types and plan checkout, and a Billing
-page that shows only usage. Separately, for every deployment: an organization whose type is
+page that shows only usage. Separately, for every deployment: a team whose type is
 Enterprise is no longer blocked by credits when it has no Stripe subscription record (the plan
-change only set the organization's type). The AWS settings accept only an S3 bucket, so the EC2
+change only set the team's type). The AWS settings accept only an S3 bucket, so the EC2
 instance role provides the credentials (`credentials: instance_role`); the page text now explains
 the instance role, the permissions (SES only when used) and that S3 only stages Textract input.
 

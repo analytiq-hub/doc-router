@@ -2,14 +2,14 @@ import json
 
 import pytest
 
-from .conftest_utils import TEST_ORG_ID, client, get_auth_headers
+from .conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
 _MIN_FORMIO = [{"type": "textfield", "key": "k", "label": "L", "input": True}]
 
 
 def _create_form(name: str) -> dict:
     r = client.post(
-        f"/v0/orgs/{TEST_ORG_ID}/forms",
+        f"/v0/teams/{TEST_TEAM_ID}/forms",
         json={"name": name, "response_format": {"json_formio": _MIN_FORMIO}, "tag_ids": []},
         headers=get_auth_headers(),
     )
@@ -19,7 +19,7 @@ def _create_form(name: str) -> dict:
 
 def _list_forms(params: dict) -> dict:
     resp = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/forms",
+        f"/v0/teams/{TEST_TEAM_ID}/forms",
         params=params,
         headers=get_auth_headers(),
     )
@@ -53,14 +53,14 @@ async def test_forms_grid_sort_filters_focused(test_db, mock_auth):
     assert r["forms"][0]["name"] == "Gamma Form"
 
     bad = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/forms",
+        f"/v0/teams/{TEST_TEAM_ID}/forms",
         params={"sort": "not-json"},
         headers=get_auth_headers(),
     )
     assert bad.status_code == 400
 
     bad_f = client.get(
-        f"/v0/orgs/{TEST_ORG_ID}/forms",
+        f"/v0/teams/{TEST_TEAM_ID}/forms",
         params={"filters": "not-json"},
         headers=get_auth_headers(),
     )

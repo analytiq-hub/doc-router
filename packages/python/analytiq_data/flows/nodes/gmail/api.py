@@ -21,7 +21,7 @@ class GmailApiError(RuntimeError):
         self.status_code = status_code
 
 
-async def resolve_oauth_access_token_for_org(organization_id: str, node: dict[str, Any]) -> str:
+async def resolve_oauth_access_token_for_team(team_id: str, node: dict[str, Any]) -> str:
     """Resolve OAuth access token from a node credential binding."""
 
     bindings = node.get("credentials") if isinstance(node.get("credentials"), dict) else {}
@@ -29,7 +29,7 @@ async def resolve_oauth_access_token_for_org(organization_id: str, node: dict[st
     if not cred_id:
         raise RuntimeError("Gmail requires a gmailOAuth2 credential on the node.")
     _kind, fields = await ad.flows.fetch_credential_kind_and_fields(
-        organization_id, str(cred_id)
+        team_id, str(cred_id)
     )
     token = str(fields.get("oauthAccessToken") or "").strip()
     if not token:
@@ -43,7 +43,7 @@ async def resolve_oauth_access_token(
     context: "ad.flows.ExecutionContext",
     node: dict[str, Any],
 ) -> str:
-    return await resolve_oauth_access_token_for_org(context.organization_id, node)
+    return await resolve_oauth_access_token_for_team(context.team_id, node)
 
 
 async def gmail_api_request(

@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID, TEST_USER,
+    client, TEST_TEAM_ID, TEST_USER,
     get_auth_headers, get_token_headers
 )
 import analytiq_data as ad

@@ -24,7 +24,7 @@ flows, not part of `map_reduce`.
 ## 1. Goals
 
 1. Add `docrouter.map_reduce` as a first-class flow node (palette, manifest, executor).
-2. **Configurable classification** via org prompt + linked JSON schema (not hardcoded
+2. **Configurable classification** via team prompt + linked JSON schema (not hardcoded
    `anesthesia_bundle_page_classifier` field names).
 3. Reuse in-flow OCR (`json.ocr_pages`) instead of Temporal’s per-page document upload.
 4. Emit one `FlowItem` per discovered group with a reassembled sub-PDF (`binary.pdf`).
@@ -73,7 +73,7 @@ with a clear error (OCR must run upstream).
 | Parameter | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
 | `classifier_type` | `"llm_prompt"` \| `"keyword_rule"` | yes | Map strategy |
-| `classifier_prompt_id` | `string` | when `llm_prompt` | Org prompt (latest revision). Prompt content + linked schema drive classification. UI: `org_prompt_picker`. |
+| `classifier_prompt_id` | `string` | when `llm_prompt` | Team prompt (latest revision). Prompt content + linked schema drive classification. UI: `team_prompt_picker`. |
 | `key_fields` | `string[]` | when `llm_prompt` | Subset of schema property names used as the group key. Pages with equal values for **all** `key_fields` merge. Empty/missing key → unmatched group. |
 | `keyword_rules` | `{ key: string, keywords: string[] }[]` | when `keyword_rule` | First rule whose keywords all appear (case-insensitive) in page text wins. No match → unmatched. |
 
@@ -199,7 +199,7 @@ flowchart TB
 
 ### 4.2 Service layer
 
-#### `run_flow_page_classification(analytiq_client, org_id, *, prompt_id, page_text, item_json?)`
+#### `run_flow_page_classification(analytiq_client, team_id, *, prompt_id, page_text, item_json?)`
 
 Thin wrapper around `run_flow_llm_run` optimized for **single-page** input:
 
@@ -313,7 +313,7 @@ Optional async validation hook (on flow save): resolve prompt schema and verify
 - **LLM classifier:** one `run_flow_page_classification` per page → each charges
   `spu_llm_min_for_page_count(1)` (same as single-page `llm_run`).
 - **Keyword classifier:** no LLM SPU.
-- Pre-check option: `check_spu_limits(org_id, n_pages * min_per_page)` before the loop
+- Pre-check option: `check_spu_limits(team_id, n_pages * min_per_page)` before the loop
   to fail fast on large PDFs.
 
 OCR SPUs are charged by upstream `docrouter.ocr`, not this node.
@@ -332,7 +332,7 @@ OCR SPUs are charged by upstream `docrouter.ocr`, not this node.
 | Parameter | Widget |
 | --------- | ------ |
 | `classifier_type` | `enum` select |
-| `classifier_prompt_id` | `org_prompt_picker` (existing) |
+| `classifier_prompt_id` | `team_prompt_picker` (existing) |
 | `key_fields` | **New** `schema_field_multi_picker` — loads schema for selected prompt, multi-select property names |
 | `keyword_rules` | **New** `keyword_rules_editor` — repeatable rows: key + keywords tag input |
 
@@ -486,7 +486,7 @@ contracts) work with schema-driven keys only.
 
 - [ ] `docrouter.map_reduce` appears in palette and validates parameters.
 - [ ] Flow: `trigger → ocr → map_reduce` splits a multi-entity PDF into N group items.
-- [ ] Classifier prompt and JSON schema are configurable via org Prompts UI (no code changes).
+- [ ] Classifier prompt and JSON schema are configurable via team Prompts UI (no code changes).
 - [ ] `key_fields` controls which schema properties define groups.
 - [ ] Each output item has `binary.pdf` (flow blob) and `json.page_indices`.
 - [ ] Malformed per-page LLM output → unmatched, not full failure.

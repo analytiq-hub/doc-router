@@ -19,7 +19,7 @@ from analytiq_data.docrouter_flows.event_dispatch import (
 from analytiq_data.msg_handlers import flow_run as flow_run_mod
 from analytiq_data.queue import queue as queue_mod
 
-from tests.conftest_utils import TEST_ORG_ID
+from tests.conftest_utils import TEST_TEAM_ID
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +44,7 @@ async def _minimal_enqueue_kwargs(
 ) -> dict:
     doc = {
         "_id": ObjectId(document_id),
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "document_id": document_id,
         "user_file_name": "invoice.pdf",
         "tag_ids": [],
@@ -62,7 +62,7 @@ async def _minimal_enqueue_kwargs(
         source_node_id="trigger-1",
     )
     return {
-        "organization_id": TEST_ORG_ID,
+        "team_id": TEST_TEAM_ID,
         "flow_id": flow_id,
         "flow_revid": flow_revid,
         "trigger_node_id": "trigger-1",
@@ -182,7 +182,7 @@ async def test_concurrent_manual_runs_same_flow_not_blocked(test_db, indexes_rea
                 "_id": oid,
                 "flow_id": flow_id,
                 "flow_revid": flow_revid,
-                "organization_id": TEST_ORG_ID,
+                "team_id": TEST_TEAM_ID,
                 "mode": "manual",
                 "status": "queued",
                 "started_at": now,
@@ -213,7 +213,7 @@ async def test_recover_stale_flow_run_skips_alive_execution(test_db, indexes_rea
             "_id": ObjectId(exec_id),
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": stale_started,
@@ -251,7 +251,7 @@ async def test_recover_stale_flow_run_reclaims_dead_execution(test_db, indexes_r
             "_id": ObjectId(exec_id),
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": stale,
@@ -292,7 +292,7 @@ async def test_recover_stale_flow_run_skips_queued_pre_running(test_db, indexes_
             "_id": ObjectId(exec_id),
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "queued",
             "started_at": recent_started_at,
@@ -327,7 +327,7 @@ async def test_recv_flow_run_skips_alive_stale_processing(test_db, indexes_ready
             "_id": ObjectId(exec_id),
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": stale,
@@ -361,7 +361,7 @@ async def test_recv_flow_run_reclaims_dead_stale_processing(test_db, indexes_rea
             "_id": ObjectId(exec_id),
             "flow_id": str(ObjectId()),
             "flow_revid": str(ObjectId()),
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
             "mode": "event",
             "status": "running",
             "started_at": stale,

@@ -53,12 +53,12 @@ x-ms-connector-metadata:
   - propertyName: Categories
     propertyValue: AI, Data
 parameters:
-  organization_id:
-    name: organization_id
+  team_id:
+    name: team_id
     in: path
     required: true
     type: string
-    x-ms-summary: Organization ID
+    x-ms-summary: Team ID
   document_id:
     name: document_id
     in: path
@@ -176,9 +176,9 @@ definitions:
         type: string
         x-ms-summary: Processing State
         description: uploaded | ocr_processing | ocr_completed | llm_completed
-      organization_id:
+      team_id:
         type: string
-        x-ms-summary: Organization ID
+        x-ms-summary: Team ID
       tag_ids:
         type: array
         items:
@@ -577,9 +577,9 @@ definitions:
         type: integer
         x-ms-summary: Timestamp
         description: Unix timestamp (seconds) when the event was fired.
-      organization_id:
+      team_id:
         type: string
-        x-ms-summary: Organization ID
+        x-ms-summary: Team ID
       document:
         type: object
         x-ms-summary: Document
@@ -647,17 +647,17 @@ tags:
   - name: Knowledge Bases
     description: Manage knowledge bases for semantic search and RAG-augmented prompts.
 paths:
-  /v0/orgs/{organization_id}/documents:
+  /v0/teams/{team_id}/documents:
     get:
       operationId: ListDocuments
       summary: List Documents
       description: >-
-        Returns a paginated list of documents in the organization, optionally
+        Returns a paginated list of documents in the team, optionally
         filtered by tag or name.
       tags:
         - Documents
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: skip
           in: query
           type: integer
@@ -694,7 +694,7 @@ paths:
       tags:
         - Documents
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -710,7 +710,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/definitions/Document'
-  /v0/orgs/{organization_id}/documents/{document_id}:
+  /v0/teams/{team_id}/documents/{document_id}:
     delete:
       operationId: DeleteDocument
       summary: Delete Document
@@ -720,7 +720,7 @@ paths:
       tags:
         - Documents
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
       responses:
         '200':
@@ -736,7 +736,7 @@ paths:
       tags:
         - Documents
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: include_content
           in: query
@@ -758,7 +758,7 @@ paths:
       tags:
         - Documents
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - in: body
           name: body
@@ -770,7 +770,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/MessageResponse'
-  /v0/orgs/{organization_id}/ocr/run/{document_id}:
+  /v0/teams/{team_id}/ocr/run/{document_id}:
     post:
       operationId: RunOCR
       summary: Run OCR on Document
@@ -779,7 +779,7 @@ paths:
         - OCR
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: force
           in: query
@@ -798,7 +798,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/OCRRunResponse'
-  /v0/orgs/{organization_id}/ocr/download/text/{document_id}:
+  /v0/teams/{team_id}/ocr/download/text/{document_id}:
     get:
       operationId: GetOCRText
       summary: Get OCR Text
@@ -809,7 +809,7 @@ paths:
       produces:
         - text/plain
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: page_num
           in: query
@@ -821,7 +821,7 @@ paths:
           description: Plain text OCR output
           schema:
             type: string
-  /v0/orgs/{organization_id}/ocr/download/metadata/{document_id}:
+  /v0/teams/{team_id}/ocr/download/metadata/{document_id}:
     get:
       operationId: GetOCRMetadata
       summary: Get OCR Metadata
@@ -830,14 +830,14 @@ paths:
         - OCR
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
       responses:
         '200':
           description: OK
           schema:
             $ref: '#/definitions/OCRMetadataResponse'
-  /v0/orgs/{organization_id}/ocr/export/markdown/{document_id}:
+  /v0/teams/{team_id}/ocr/export/markdown/{document_id}:
     get:
       operationId: ExportOCRMarkdown
       summary: Export OCR as Markdown
@@ -850,14 +850,14 @@ paths:
       produces:
         - text/markdown
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
       responses:
         '200':
           description: Markdown
           schema:
             type: string
-  /v0/orgs/{organization_id}/ocr/export/html/{document_id}:
+  /v0/teams/{team_id}/ocr/export/html/{document_id}:
     get:
       operationId: ExportOCRHtml
       summary: Export OCR as HTML
@@ -870,14 +870,14 @@ paths:
       produces:
         - text/html
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
       responses:
         '200':
           description: HTML
           schema:
             type: string
-  /v0/orgs/{organization_id}/llm/run/{document_id}:
+  /v0/teams/{team_id}/llm/run/{document_id}:
     post:
       operationId: RunLLM
       summary: Run LLM Extraction on Document
@@ -885,7 +885,7 @@ paths:
       tags:
         - LLM
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: prompt_revid
           in: query
@@ -905,7 +905,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/LLMRunResponse'
-  /v0/orgs/{organization_id}/llm/result/{document_id}:
+  /v0/teams/{team_id}/llm/result/{document_id}:
     delete:
       operationId: DeleteLLMResult
       summary: Delete LLM Result
@@ -916,7 +916,7 @@ paths:
         - LLM
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: prompt_revid
           in: query
@@ -938,7 +938,7 @@ paths:
       tags:
         - LLM
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: prompt_revid
           in: query
@@ -962,7 +962,7 @@ paths:
         - LLM
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
         - name: prompt_revid
           in: query
@@ -980,7 +980,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/LLMResult'
-  /v0/orgs/{organization_id}/llm/results/{document_id}/download:
+  /v0/teams/{team_id}/llm/results/{document_id}/download:
     get:
       operationId: DownloadLLMResult
       summary: Download LLM Result as JSON
@@ -993,25 +993,25 @@ paths:
       produces:
         - application/json
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/document_id'
       responses:
         '200':
           description: JSON file download
           schema:
             type: object
-  /v0/orgs/{organization_id}/llm/models:
+  /v0/teams/{team_id}/llm/models:
     get:
-      operationId: ListOrgLLMModels
+      operationId: ListTeamLLMModels
       summary: List Available LLM Models
       description: >-
-        Returns the LLM models enabled for this organization, for use in prompt
+        Returns the LLM models enabled for this team, for use in prompt
         configuration or direct LLM calls.
       tags:
         - LLM
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: chat_only
           in: query
           type: boolean
@@ -1023,7 +1023,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListLLMModelsResponse'
-  /v0/orgs/{organization_id}/prompts:
+  /v0/teams/{team_id}/prompts:
     post:
       operationId: CreatePrompt
       summary: Create Prompt
@@ -1034,7 +1034,7 @@ paths:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -1049,13 +1049,13 @@ paths:
       operationId: ListPrompts
       summary: List Prompts
       description: >-
-        Returns all prompts in the organization. Each prompt drives LLM
+        Returns all prompts in the team. Each prompt drives LLM
         extraction for documents matching its assigned tags.
       tags:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: name_search
           in: query
           type: string
@@ -1078,7 +1078,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListPromptsResponse'
-  /v0/orgs/{organization_id}/prompts/{prompt_id}:
+  /v0/teams/{team_id}/prompts/{prompt_id}:
     delete:
       operationId: DeletePrompt
       summary: Delete Prompt (by Prompt ID)
@@ -1089,7 +1089,7 @@ paths:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/prompt_id'
       responses:
         '200':
@@ -1107,7 +1107,7 @@ paths:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: prompt_id
           in: path
           required: true
@@ -1129,7 +1129,7 @@ paths:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/prompt_id'
         - in: body
           name: body
@@ -1141,7 +1141,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Prompt'
-  /v0/orgs/{organization_id}/prompts/{prompt_id}/versions:
+  /v0/teams/{team_id}/prompts/{prompt_id}/versions:
     get:
       operationId: ListPromptVersions
       summary: List Prompt Versions
@@ -1152,14 +1152,14 @@ paths:
         - Prompts
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/prompt_id'
       responses:
         '200':
           description: OK
           schema:
             $ref: '#/definitions/ListPromptsResponse'
-  /v0/orgs/{organization_id}/tags:
+  /v0/teams/{team_id}/tags:
     post:
       operationId: CreateTag
       summary: Create Tag
@@ -1170,7 +1170,7 @@ paths:
         - Tags
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -1185,13 +1185,13 @@ paths:
       operationId: ListTags
       summary: List Tags
       description: >-
-        Returns all tags in the organization. Tags are used to categorize
+        Returns all tags in the team. Tags are used to categorize
         documents and route them to the correct prompts.
       tags:
         - Tags
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: name_search
           in: query
           type: string
@@ -1214,7 +1214,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListTagsResponse'
-  /v0/orgs/{organization_id}/tags/{tag_id}:
+  /v0/teams/{team_id}/tags/{tag_id}:
     delete:
       operationId: DeleteTag
       summary: Delete Tag
@@ -1225,7 +1225,7 @@ paths:
         - Tags
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/tag_id'
       responses:
         '200':
@@ -1240,7 +1240,7 @@ paths:
         - Tags
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/tag_id'
       responses:
         '200':
@@ -1255,7 +1255,7 @@ paths:
         - Tags
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/tag_id'
         - in: body
           name: body
@@ -1267,7 +1267,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Tag'
-  /v0/orgs/{organization_id}/schemas:
+  /v0/teams/{team_id}/schemas:
     post:
       operationId: CreateSchema
       summary: Create Schema
@@ -1278,7 +1278,7 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -1293,13 +1293,13 @@ paths:
       operationId: ListSchemas
       summary: List Schemas
       description: >-
-        Returns all JSON schemas in the organization. Schemas define the
+        Returns all JSON schemas in the team. Schemas define the
         structured output shape for LLM extraction prompts.
       tags:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: name_search
           in: query
           type: string
@@ -1322,7 +1322,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListSchemasResponse'
-  /v0/orgs/{organization_id}/schemas/{schema_id}:
+  /v0/teams/{team_id}/schemas/{schema_id}:
     delete:
       operationId: DeleteSchema
       summary: Delete Schema (by Schema ID)
@@ -1333,7 +1333,7 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/schema_id'
       responses:
         '200':
@@ -1351,7 +1351,7 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: schema_id
           in: path
           required: true
@@ -1373,7 +1373,7 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/schema_id'
         - in: body
           name: body
@@ -1385,7 +1385,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Schema'
-  /v0/orgs/{organization_id}/schemas/{schema_id}/validate:
+  /v0/teams/{team_id}/schemas/{schema_id}/validate:
     post:
       operationId: ValidateSchema
       summary: Validate Data Against Schema
@@ -1397,7 +1397,7 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/schema_id'
         - in: body
           name: body
@@ -1409,7 +1409,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/SchemaValidateResponse'
-  /v0/orgs/{organization_id}/schemas/{schema_id}/versions:
+  /v0/teams/{team_id}/schemas/{schema_id}/versions:
     get:
       operationId: ListSchemaVersions
       summary: List Schema Versions
@@ -1420,14 +1420,14 @@ paths:
         - Schemas
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/schema_id'
       responses:
         '200':
           description: OK
           schema:
             $ref: '#/definitions/ListSchemasResponse'
-  /v0/orgs/{organization_id}/knowledge-bases:
+  /v0/teams/{team_id}/knowledge-bases:
     post:
       operationId: CreateKnowledgeBase
       summary: Create Knowledge Base
@@ -1438,7 +1438,7 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -1453,13 +1453,13 @@ paths:
       operationId: ListKnowledgeBases
       summary: List Knowledge Bases
       description: >-
-        Returns all knowledge bases in the organization. Knowledge bases index
+        Returns all knowledge bases in the team. Knowledge bases index
         documents for semantic search and RAG-augmented prompts.
       tags:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - name: name_search
           in: query
           type: string
@@ -1482,7 +1482,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListKnowledgeBasesResponse'
-  /v0/orgs/{organization_id}/knowledge-bases/{kb_id}:
+  /v0/teams/{team_id}/knowledge-bases/{kb_id}:
     delete:
       operationId: DeleteKnowledgeBase
       summary: Delete Knowledge Base
@@ -1493,7 +1493,7 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/kb_id'
       responses:
         '200':
@@ -1508,7 +1508,7 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/kb_id'
       responses:
         '200':
@@ -1525,7 +1525,7 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/kb_id'
         - in: body
           name: body
@@ -1537,7 +1537,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/KnowledgeBase'
-  /v0/orgs/{organization_id}/knowledge-bases/{kb_id}/search:
+  /v0/teams/{team_id}/knowledge-bases/{kb_id}/search:
     post:
       operationId: SearchKnowledgeBase
       summary: Search Knowledge Base
@@ -1546,7 +1546,7 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/kb_id'
         - in: body
           name: body
@@ -1558,7 +1558,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/KBSearchResponse'
-  /v0/orgs/{organization_id}/knowledge-bases/{kb_id}/reconcile:
+  /v0/teams/{team_id}/knowledge-bases/{kb_id}/reconcile:
     post:
       operationId: ReconcileKnowledgeBase
       summary: Reconcile Knowledge Base
@@ -1567,14 +1567,14 @@ paths:
         - Knowledge Bases
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/kb_id'
       responses:
         '200':
           description: OK
           schema:
             $ref: '#/definitions/MessageResponse'
-  /v0/orgs/{organization_id}/webhook/subscriptions:
+  /v0/teams/{team_id}/webhook/subscriptions:
     x-ms-notification-content:
       description: DocRouter event payload
       schema:
@@ -1590,7 +1590,7 @@ paths:
         - Triggers
       x-ms-trigger: single
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - in: body
           name: body
           required: true
@@ -1621,7 +1621,7 @@ paths:
           description: Subscription created.
           schema:
             $ref: '#/definitions/WebhookSubscribeResponse'
-  /v0/orgs/{organization_id}/webhook/subscriptions/{subscription_id}:
+  /v0/teams/{team_id}/webhook/subscriptions/{subscription_id}:
     delete:
       operationId: DeleteDocRouterEventSubscription
       summary: Unsubscribe from DocRouter Events
@@ -1632,7 +1632,7 @@ paths:
         - Triggers
       x-ms-visibility: advanced
       parameters:
-        - $ref: '#/parameters/organization_id'
+        - $ref: '#/parameters/team_id'
         - $ref: '#/parameters/subscription_id'
       responses:
         '200':

@@ -19,12 +19,12 @@ from bcrypt import hashpw, gensalt
 # Local imports
 import analytiq_data as ad
 from app.password_policy import validate_password
-from analytiq_data.org_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
+from analytiq_data.team_permissions import BUILTIN_ADMIN, build_member_entry, builtin_permission_groups_document
 from app import email_transport, email_utils
-from app.auth import get_admin_user, get_current_user, is_system_admin, is_organization_admin
+from app.auth import get_admin_user, get_current_user, is_system_admin, is_team_admin
 from app.models import User
 from app.routes.payments import sync_customer
-from app.deployment import default_org_type
+from app.deployment import default_team_type
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ class InvitationStatus(str, Enum):
 
 class CreateInvitationRequest(BaseModel):
     email: str
-    organization_id: Optional[str] = None  # For future use
+    team_id: Optional[str] = None  # For future use
 
 class InvitationResponse(BaseModel):
     id: str
@@ -51,8 +51,8 @@ class InvitationResponse(BaseModel):
     expires: datetime
     created_by: str
     created_at: datetime
-    organization_id: Optional[str] = None
-    organization_name: Optional[str] = None
+    team_id: Optional[str] = None
+    team_name: Optional[str] = None
     user_exists: Optional[bool] = None
     # Set only in the response to the admin who created the invitation: the link to share when
     # no email was sent (email not configured), or to copy anyway.
@@ -210,28 +210,28 @@ async def verify_email(token: str, background_tasks: BackgroundTasks):
         logger.info(f"Failed to verify email for user {verification['user_id']}")
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Ensure a default individual organization exists for the verified user
+    # Ensure a default individual team exists for the verified user
     # If none exists, create one and sync payments customer
-    existing_org = await db.organizations.find_one({
+    existing_team = await db.teams.find_one({
         "members.user_id": str(updated_user["_id"]),
-        "type": default_org_type()
+        "type": default_team_type()
     })
-    if not existing_org:
-        org_insert_result = await db.organizations.insert_one({
+    if not existing_team:
+        team_insert_result = await db.teams.insert_one({
             "name": updated_user.get("email"),
             "permission_groups": builtin_permission_groups_document(),
             "members": [build_member_entry(str(updated_user["_id"]), permission_group_ids=[BUILTIN_ADMIN])],
-            "type": default_org_type(),
+            "type": default_team_type(),
             "created_at": datetime.now(UTC),
             "updated_at": datetime.now(UTC)
         })
-        logger.info(f"Created default individual organization for user {updated_user['_id']}")
+        logger.info(f"Created default individual team for user {updated_user['_id']}")
         try:
-            await sync_customer(db=db, org_id=str(org_insert_result.inserted_id))
+            await sync_customer(db=db, team_id=str(team_insert_result.inserted_id))
         except Exception as e:
-            logger.warning(f"Failed to sync payments customer for org {org_insert_result.inserted_id}: {e}")
+            logger.warning(f"Failed to sync payments customer for team {team_insert_result.inserted_id}: {e}")
     else:
-        logger.info(f"Default individual organization already exists for user {updated_user['_id']}")
+        logger.info(f"Default individual team already exists for user {updated_user['_id']}")
 
     # Allow the user to re-verify their email for 1 minute
     logger.info(f"Scheduling deletion of verification record for token: {token}")
@@ -250,26 +250,26 @@ async def create_invitation(
     invitation: CreateInvitationRequest,
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new invitation (system admin, or org admin for org invitations)."""
+    """Create a new invitation (system admin, or team admin for team invitations)."""
     logger.info(f"Got invitation request: {invitation}")
     analytiq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db(analytiq_client)
 
-    org_oid = None
-    if invitation.organization_id:
+    team_oid = None
+    if invitation.team_id:
         try:
-            org_oid = ObjectId(invitation.organization_id)
+            team_oid = ObjectId(invitation.team_id)
         except InvalidId:
-            raise HTTPException(status_code=400, detail="Invalid organization_id")
+            raise HTTPException(status_code=400, detail="Invalid team_id")
 
     is_sys_admin = await is_system_admin(current_user.user_id)
-    if invitation.organization_id:
-        if not is_sys_admin and not await is_organization_admin(
-            invitation.organization_id, current_user.user_id
+    if invitation.team_id:
+        if not is_sys_admin and not await is_team_admin(
+            invitation.team_id, current_user.user_id
         ):
             raise HTTPException(
                 status_code=403,
-                detail="Not authorized to invite users to this organization",
+                detail="Not authorized to invite users to this team",
             )
     elif not is_sys_admin:
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -282,31 +282,31 @@ async def create_invitation(
         user_exists = False
     
     if user_exists:
-        if invitation.organization_id:
-            # Check if user is already in the organization
-            org = await db.organizations.find_one({
-                "_id": org_oid,
+        if invitation.team_id:
+            # Check if user is already in the team
+            team = await db.teams.find_one({
+                "_id": team_oid,
                 "members.user_id": str(existing_user["_id"]),
             })
-            if org:
-                raise HTTPException(status_code=400, detail="User is already a member of this organization")
+            if team:
+                raise HTTPException(status_code=400, detail="User is already a member of this team")
         else:
-            # User already exists, and this is not an org invitation
+            # User already exists, and this is not a team invitation
             raise HTTPException(status_code=400, detail="User already exists")
 
-    # If there's an existing pending invitation for the same organization, invalidate it
+    # If there's an existing pending invitation for the same team, invalidate it
     query = {
         "email": invitation.email,
         "status": "pending",
         "expires": {"$gt": datetime.now(UTC)}
     }
     
-    # Only add organization_id to query if it exists
-    if invitation.organization_id:
-        query["organization_id"] = invitation.organization_id
+    # Only add team_id to query if it exists
+    if invitation.team_id:
+        query["team_id"] = invitation.team_id
     else:
-        # If this is not an org invitation, only invalidate other non-org invitations
-        query["organization_id"] = {"$exists": False}
+        # If this is not a team invitation, only invalidate other non-team invitations
+        query["team_id"] = {"$exists": False}
 
     await db.invitations.update_many(
         query,
@@ -328,14 +328,14 @@ async def create_invitation(
         "user_exists": user_exists
     }
     
-    # Get organization name if this is an org invitation
-    organization_name = None
-    if invitation.organization_id:
-        invitation_doc["organization_id"] = invitation.organization_id
+    # Get team name if this is a team invitation
+    team_name = None
+    if invitation.team_id:
+        invitation_doc["team_id"] = invitation.team_id
         
-        org = await db.organizations.find_one({"_id": org_oid})
-        if org:
-            organization_name = org["name"]
+        team = await db.teams.find_one({"_id": team_oid})
+        if team:
+            team_name = team["name"]
     
     result = await db.invitations.insert_one(invitation_doc)
     invitation_doc["id"] = str(result.inserted_id)
@@ -346,7 +346,7 @@ async def create_invitation(
         invitation_url=invitation_url,
         site_url=ad.common.public_url(),
         expires=expires,
-        organization_name=organization_name
+        team_name=team_name
     )
     
     invitation_doc["invitation_url"] = invitation_url
@@ -394,8 +394,8 @@ async def list_invitations(
                 expires=inv["expires"],
                 created_by=inv["created_by"],
                 created_at=inv["created_at"],
-                organization_id=inv.get("organization_id"),
-                organization_role=inv.get("organization_role")
+                team_id=inv.get("team_id"),
+                team_role=inv.get("team_role")
             )
             for inv in invitations
         ],
@@ -433,12 +433,12 @@ async def get_invitation(token: str):
     # Check if user already exists
     user_exists = await db.users.find_one({"email": invitation["email"]}) is not None
 
-    # Get organization name if this is an org invitation
-    organization_name = None
-    if invitation.get("organization_id"):
-        org = await db.organizations.find_one({"_id": ObjectId(invitation["organization_id"])})
-        if org:
-            organization_name = org["name"]
+    # Get team name if this is a team invitation
+    team_name = None
+    if invitation.get("team_id"):
+        team = await db.teams.find_one({"_id": ObjectId(invitation["team_id"])})
+        if team:
+            team_name = team["name"]
     
     return InvitationResponse(
         id=str(invitation["_id"]),
@@ -447,8 +447,8 @@ async def get_invitation(token: str):
         expires=invitation["expires"],
         created_by=invitation["created_by"],
         created_at=invitation["created_at"],
-        organization_id=invitation.get("organization_id"),
-        organization_name=organization_name,  # Add organization name
+        team_id=invitation.get("team_id"),
+        team_name=team_name,  # Add team name
         user_exists=user_exists  # Add user existence status
     )
 
@@ -490,23 +490,23 @@ async def accept_invitation(
     if existing_user:
         user_id = str(existing_user["_id"])
         
-        # If this is an organization invitation, add user to the organization
-        if invitation.get("organization_id"):
-            # Check if user is already in the organization
-            org = await db.organizations.find_one({
-                "_id": ObjectId(invitation["organization_id"]),
+        # If this is a team invitation, add user to the team
+        if invitation.get("team_id"):
+            # Check if user is already in the team
+            team = await db.teams.find_one({
+                "_id": ObjectId(invitation["team_id"]),
                 "members.user_id": user_id
             })
             
-            if org:
+            if team:
                 raise HTTPException(
                     status_code=400,
-                    detail="User is already a member of this organization"
+                    detail="User is already a member of this team"
                 )
             
-            # Add user to organization
-            await db.organizations.update_one(
-                {"_id": ObjectId(invitation["organization_id"])},
+            # Add user to team
+            await db.teams.update_one(
+                {"_id": ObjectId(invitation["team_id"])},
                 {
                     "$push": {
                         "members": build_member_entry(user_id),
@@ -520,7 +520,7 @@ async def accept_invitation(
             {"$set": {"status": "accepted"}}
         )
         
-        return {"message": "User added to organization successfully"}
+        return {"message": "User added to team successfully"}
     
     # Create new user account if they don't exist
     if not data.name or not data.password:
@@ -543,28 +543,28 @@ async def accept_invitation(
         result = await db.users.insert_one(user_doc)
         user_id = str(result.inserted_id)
         
-        # If organization invitation, add to organization
-        if invitation.get("organization_id"):
-            org_id = invitation["organization_id"]
-            await db.organizations.update_one(
-                {"_id": ObjectId(org_id)},
+        # If team invitation, add to team
+        if invitation.get("team_id"):
+            team_id = invitation["team_id"]
+            await db.teams.update_one(
+                {"_id": ObjectId(team_id)},
                 {"$push": {"members": build_member_entry(user_id)}},
             )
         else:
-            # Create default individual organization
-            result = await db.organizations.insert_one({
+            # Create default individual team
+            result = await db.teams.insert_one({
                 "name": invitation["email"],
                 "permission_groups": builtin_permission_groups_document(),
                 "members": [build_member_entry(user_id, permission_group_ids=[BUILTIN_ADMIN])],
-                "type": default_org_type(),
+                "type": default_team_type(),
                 "created_at": datetime.now(UTC),
                 "updated_at": datetime.now(UTC)
             })
 
-            org_id = str(result.inserted_id)
+            team_id = str(result.inserted_id)
 
-        # Sync the organization (local and Stripe if configured)
-        await sync_customer(db=db, org_id=org_id)
+        # Sync the team (local and Stripe if configured)
+        await sync_customer(db=db, team_id=team_id)
         
         # Mark invitation as accepted
         await db.invitations.update_one(

@@ -125,9 +125,9 @@ def test_build_oauth_authorization_url_microsoft_uses_localhost_redirect(
 
 
 def test_oauth_state_roundtrip():
-    t = encode_flow_oauth_state("orgA", "cid1", "user1", ttl_seconds=60)
+    t = encode_flow_oauth_state("teamA", "cid1", "user1", ttl_seconds=60)
     payload = decode_flow_oauth_state(t)
-    assert payload["org"] == "orgA"
+    assert payload["team"] == "teamA"
     assert payload["cid"] == "cid1"
     assert payload["uid"] == "user1"
 
@@ -140,7 +140,7 @@ async def test_flow_oauth_server_state_store_and_consume(test_db, monkeypatch: p
     )
 
     nonce = await store_flow_oauth_authorization_state(
-        organization_id="orgA",
+        team_id="teamA",
         credential_id="cid1",
         user_id="u1",
         oauth_grant_type="pkce",
@@ -151,7 +151,7 @@ async def test_flow_oauth_server_state_store_and_consume(test_db, monkeypatch: p
 
     row = await consume_flow_oauth_authorization_state(nonce)
     assert row is not None
-    assert row["organization_id"] == "orgA"
+    assert row["team_id"] == "teamA"
     assert row["credential_id"] == "cid1"
     assert row["user_id"] == "u1"
     assert row["grant_type"] == "pkce"
@@ -170,7 +170,7 @@ async def test_flow_oauth_server_state_rejects_expired(test_db, monkeypatch: pyt
     await test_db[FLOW_OAUTH_STATE_COLLECTION].insert_one(
         {
             "_id": "stale-nonce",
-            "organization_id": "o",
+            "team_id": "o",
             "credential_id": "c",
             "user_id": "u",
             "grant_type": "authorizationCode",
@@ -229,7 +229,7 @@ def test_oauth_callback_popup_redirect_targets_frontend_page():
 
 
 def test_oauth_callback_redirect_success_includes_credential_id():
-    url = oauth_callback_redirect_success("org1", "6a0b802bb023c1430b14a216")
+    url = oauth_callback_redirect_success("team1", "6a0b802bb023c1430b14a216")
     assert "flow_oauth=success" in url
     assert "flow_oauth_credential_id=6a0b802bb023c1430b14a216" in url
 
@@ -377,7 +377,7 @@ async def test_apply_runtime_skips_persist_when_unchanged(monkeypatch: pytest.Mo
         persist,
     )
 
-    out = await apply_runtime_credential_updates("org", "507f1f77bcf86cd799439011", kind, fields)
+    out = await apply_runtime_credential_updates("team", "507f1f77bcf86cd799439011", kind, fields)
     assert out == fields
     persist.assert_not_called()
 
@@ -408,7 +408,7 @@ async def test_exchange_authorization_code_uses_basic_auth_when_authentication_h
         "clientSecret": " secret ",
         "authentication": "header",
     }
-    await exchange_authorization_code("org", "507f1f77bcf86cd799439011", fields, "code")
+    await exchange_authorization_code("team", "507f1f77bcf86cd799439011", fields, "code")
     assert "client_id" not in captured["body"]
     assert "client_secret" not in captured["body"]
     assert captured["auth_basic"] == ("id", "secret")
@@ -437,7 +437,7 @@ async def test_exchange_authorization_code_raises_when_access_token_missing(monk
     }
     with pytest.raises(RuntimeError, match="missing access_token"):
         await exchange_authorization_code(
-            "org", "507f1f77bcf86cd799439011", fields, "auth-code"
+            "team", "507f1f77bcf86cd799439011", fields, "auth-code"
         )
     persist.assert_not_called()
 
@@ -466,7 +466,7 @@ async def test_exchange_authorization_code_persists_when_access_token_present(
         "authentication": "body",
     }
     out = await exchange_authorization_code(
-        "org", "507f1f77bcf86cd799439011", fields, "auth-code"
+        "team", "507f1f77bcf86cd799439011", fields, "auth-code"
     )
     assert out["oauthAccessToken"] == "atok"
     assert out["oauthRefreshToken"] == "rtok"
@@ -496,7 +496,7 @@ async def test_exchange_authorization_code_includes_pkce_verifier(monkeypatch: p
         "clientSecret": "b",
     }
     await exchange_authorization_code(
-        "org",
+        "team",
         "507f1f77bcf86cd799439011",
         fields,
         "auth-code",
@@ -528,6 +528,6 @@ async def test_exchange_authorization_code_omits_pkce_when_not_used(monkeypatch:
         "clientSecret": "b",
     }
     await exchange_authorization_code(
-        "org", "507f1f77bcf86cd799439011", fields, "auth-code"
+        "team", "507f1f77bcf86cd799439011", fields, "auth-code"
     )
     assert "code_verifier" not in captured["body"]

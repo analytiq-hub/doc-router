@@ -188,7 +188,7 @@ async def test_pypdf_merges_input_pages(runner, monkeypatch):
     blobs = {f"flow_blobs:e0/split/{i}/pdf": _page_pdf(f"page {i}") for i in range(3)}
     written: dict[str, bytes] = {}
 
-    async def fake_get(ref, _client: Any, *, organization_id: str) -> bytes:
+    async def fake_get(ref, _client: Any, *, team_id: str) -> bytes:
         return blobs[ref.storage_id]
 
     async def fake_save(_client: Any, **kw: Any) -> ad.flows.BinaryRef:
@@ -208,7 +208,7 @@ async def test_pypdf_merges_input_pages(runner, monkeypatch):
         for sid, b in blobs.items()
     ]
     ctx = ad.flows.ExecutionContext(
-        organization_id="org1", execution_id="e1", flow_id="f", flow_revid="r", mode="manual",
+        team_id="team1", execution_id="e1", flow_id="f", flow_revid="r", mode="manual",
         trigger_data={}, run_data={}, analytiq_client=object(),
     )
     node = {"id": "c1", "parameters": {"python_code": _MERGE_CODE, "timeout_seconds": 10}}

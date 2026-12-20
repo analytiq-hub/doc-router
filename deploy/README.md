@@ -70,7 +70,7 @@ AUTH_GOOGLE_ID=...
 AUTH_GOOGLE_SECRET=...
 
 # LLM providers (configure the ones you use; all are optional at deploy time
-# and can also be set later via the organization settings UI)
+# and can also be set later via the team settings UI)
 OPENAI_API_KEY=sk-...
 ANTHROPIC_API_KEY=sk-ant-...
 GEMINI_API_KEY=...          # Google Gemini direct API
@@ -290,7 +290,7 @@ The `@docrouter/mcp` package exposes doc-router tools (document management, OCR,
 npm install -g @docrouter/mcp
 ```
 
-Configure with your API token and organization ID. See `packages/typescript/mcp/` for details.
+Configure with your API token and team ID. See `packages/typescript/mcp/` for details.
 
 ### n8n
 
@@ -298,7 +298,7 @@ Install the community node package `n8n-nodes-docrouter` in your n8n instance to
 
 ### Power Automate
 
-Deploy the open-source `power-automate-docrouter` custom connector with the Power Platform CLI (`paconn`). This exposes the same organization-scoped REST API as n8n within Microsoft Power Automate flows.
+Deploy the open-source `power-automate-docrouter` custom connector with the Power Platform CLI (`paconn`). This exposes the same team-scoped REST API as n8n within Microsoft Power Automate flows.
 
 ### Temporal
 

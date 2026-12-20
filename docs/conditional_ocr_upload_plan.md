@@ -42,7 +42,7 @@ Plan for skipping automatic whole-document OCR when it is not needed, and adding
 
 **“Needed”** means at least one of:
 
-- Organization `default_prompt_enabled` is true **and** the default prompt uses OCR text (`include.ocr_text`, default true).
+- Team `default_prompt_enabled` is true **and** the default prompt uses OCR text (`include.ocr_text`, default true).
 - Document upload tags map to at least one prompt revision that uses OCR text.
 - Document would be indexed into at least one KB that requires OCR/plain text (tag rules on KBs).
 
@@ -74,11 +74,11 @@ Add operation under a new **OCR** group in `DocumentBulkUpdate.tsx`:
 
 | Mode | Label (UI) | OCR behavior |
 |------|------------|--------------|
-| `outdated` | Run when missing or outdated | Queue OCR if no result **or** stored OCR config fingerprint ≠ current org OCR settings |
+| `outdated` | Run when missing or outdated | Queue OCR if no result **or** stored OCR config fingerprint ≠ current team OCR settings |
 | `missing` | Run only when completely missing | Queue OCR only if `get_ocr_json()` is absent |
 | `all` | Run on all matching documents | Queue OCR for every OCR-supported match with `force=true` |
 
-**Outdated** for OCR means **org OCR settings changed** since the stored run (provider/mode, Textract feature types, etc.)—not prompt version. Prompt version remains the concern of **Bulk Run LLM**.
+**Outdated** for OCR means **team OCR settings changed** since the stored run (provider/mode, Textract feature types, etc.)—not prompt version. Prompt version remains the concern of **Bulk Run LLM**.
 
 **Parallel runs:** reuse `runWithConcurrency` + session-stored concurrency limit (same pattern as `DocumentBulkRunLLM`).
 
@@ -91,7 +91,7 @@ Add operation under a new **OCR** group in `DocumentBulkUpdate.tsx`:
 Location: `packages/python/analytiq_data/ocr/bulk_analyze.py` (parallel to `llm/bulk_analyze.py`).
 
 ```text
-POST /v0/orgs/{organization_id}/ocr/bulk-analyze
+POST /v0/teams/{team_id}/ocr/bulk-analyze
 Body: {
   tag_id?: str,              // optional anchor tag (include in doc tag filter if set)
   mode: "all" | "missing" | "outdated",
@@ -108,7 +108,7 @@ Logic:
 1. `list_all_matching_docs(...)` — reuse `analytiq_data.common.doc.list_all_matching_docs`.
 2. Filter to `ocr_supported(user_file_name)`.
 3. Batch-load OCR presence + stored metadata (`get_ocr_json` / `get_ocr_metadata` or one aggregation on blob keys).
-4. For `outdated`, compare **OCR config fingerprint** (see below) with current `fetch_org_ocr_config(org_id)`.
+4. For `outdated`, compare **OCR config fingerprint** (see below) with current `fetch_team_ocr_config(team_id)`.
 5. Return flat `executions` list (no prompt groups—OCR is per document).
 
 #### OCR config fingerprint
@@ -116,7 +116,7 @@ Logic:
 When saving OCR JSON/text, persist in blob metadata:
 
 ```text
-ocr_config_fingerprint: stable hash of OrgOcrConfig
+ocr_config_fingerprint: stable hash of TeamOcrConfig
   (mode, textract.feature_types, mistral/llm/pymupdf settings as applicable)
 ```
 
@@ -129,7 +129,7 @@ Documents with `ocr_failed` count as needing run in `outdated` and `missing`.
 No new “bulk execute” API required for v1: frontend calls existing per-doc endpoint in parallel:
 
 ```text
-POST /v0/orgs/{organization_id}/ocr/run/{document_id}?force={mode==all}&ocr_only=true
+POST /v0/teams/{team_id}/ocr/run/{document_id}?force={mode==all}&ocr_only=true
 ```
 
 Use `ocr_only=true` so completion does **not** auto-enqueue LLM/KB (operator may run Bulk LLM separately).
@@ -142,7 +142,7 @@ Optional later: `POST /ocr/bulk-run` that enqueues all IDs server-side (fewer HT
 |------|--------|
 | `DocumentBulkRunOCR.tsx` | New; clone structure from `DocumentBulkRunLLM.tsx` |
 | `DocumentBulkUpdate.tsx` | Add `runOCROperations` to Actions menu |
-| `docrouter-org.ts` / SDK types | `bulkAnalyzeOCR`, types for mode + response |
+| `docrouter-team.ts` / SDK types | `bulkAnalyzeOCR`, types for mode + response |
 | Tests | `test_bulk_analyze_ocr.py`; frontend smoke optional |
 
 ### Tests (Phase 1)
@@ -162,7 +162,7 @@ Optional later: `POST /ocr/bulk-run` that enqueues all IDs server-side (fewer HT
 Replace unconditional OCR enqueue:
 
 ```python
-if await document_needs_upload_ocr(analytiq_client, org_id, tag_ids):
+if await document_needs_upload_ocr(analytiq_client, team_id, tag_ids):
     await ad.queue.send_msg(analytiq_client, "ocr", msg={"document_id": document_id})
 else:
     # state stays uploaded; still fire webhooks + docrouter events
@@ -187,7 +187,7 @@ async def document_needs_upload_kb_index(...) -> bool:
 `document_needs_upload_ocr` implementation sketch:
 
 - If file not `ocr_supported` → False.
-- Load org `default_prompt_enabled`; if true, default prompt uses `include.ocr_text` (true by default) → True.
+- Load team `default_prompt_enabled`; if true, default prompt uses `include.ocr_text` (true by default) → True.
 - If any active KB tag-overlaps upload `tag_ids` and file is OCR-supported → True (`find_one` / `limit 1`).
 - Else ask **one efficient prompt query** (below): True if any latest revision for those tags needs OCR text.
 
@@ -202,10 +202,10 @@ Upload policy runs on **every** document save. Keep it to a boolean “does anyt
 1. `ocr_supported(file_name)` → False.
 2. No `tag_ids` and `default_prompt_enabled` is false → False for prompts/KB (no tag overlap).
 3. `default_prompt_enabled` → True (no prompt DB read).
-4. KB existence: `knowledge_bases.find_one({ organization_id, status ∈ active, tag_ids: { $in: tag_ids } })`.
+4. KB existence: `knowledge_bases.find_one({ team_id, status ∈ active, tag_ids: { $in: tag_ids } })`.
 5. Prompt existence (efficient aggregation below).
 
-**Batch uploads:** cache policy per `(org_id, frozenset(tag_ids))` for the lifetime of the request so N files in one `POST …/documents` body share one org + KB + prompt lookup.
+**Batch uploads:** cache policy per `(team_id, frozenset(tag_ids))` for the lifetime of the request so N files in one `POST …/documents` body share one team + KB + prompt lookup.
 
 #### Efficient prompt query
 
@@ -242,7 +242,7 @@ Notes:
 
 - **Latest revision only:** `$sort` + `$group` with `$first` — same semantics as `get_prompt_revision_ids_by_tag_ids(..., latest_version=True)` without loading every historical revision.
 - **Existence, not enumeration:** `$limit 1` after the `include.ocr_text` filter; we never need the full prompt list on upload.
-- **Index:** existing `prompt_id_tag_ids_idx` on `(prompt_id, tag_ids)` helps; optional later: multikey index on `tag_ids` if explain plans show collection scans on large orgs.
+- **Index:** existing `prompt_id_tag_ids_idx` on `(prompt_id, tag_ids)` helps; optional later: multikey index on `tag_ids` if explain plans show collection scans on large teams.
 - **Shared helper:** `document_needs_upload_llm` can use the same aggregation without the `include.ocr_text` `$match` (any latest revision for tags ⇒ LLM needed).
 
 When skip:
@@ -297,7 +297,7 @@ When processing a queued job, keep existing behavior. Optional guard: if `not fo
 - Auto-OCR from LLM/KB when missing (queue + poll + dedupe).
 - S3 multipart / longer timeouts (orthogonal; bulk OCR on large docs still needs ops tuning).
 - Prompt-change backfill (configuring a new prompt does not auto-OCR existing docs).
-- Org flag `disable_ocr_on_upload` (automatic skip replaces explicit flag unless we want an override later).
+- Team flag `disable_ocr_on_upload` (automatic skip replaces explicit flag unless we want an override later).
 
 ---
 

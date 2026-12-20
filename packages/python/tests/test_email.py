@@ -8,7 +8,7 @@ import logging
 
 # Import shared test utilities
 from .conftest_utils import (
-    client, TEST_ORG_ID,
+    client, TEST_TEAM_ID,
     get_auth_headers, get_token_headers,
 )
 import analytiq_data as ad
@@ -38,7 +38,7 @@ async def test_email_verification(test_db, mock_auth, mock_send_email):
         # Create an invitation for a new user
         invitation_data = {
             "email": "verify@example.com",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
         }
         
         create_invitation_response = client.post(
@@ -118,7 +118,7 @@ async def test_invitation_lifecycle(test_db, mock_auth, mock_send_email):
         # Step 1: Create an invitation using the API
         invitation_data = {
             "email": "invited@example.com",
-            "organization_id": TEST_ORG_ID,
+            "team_id": TEST_TEAM_ID,
         }
         
         create_response = client.post(
@@ -136,7 +136,7 @@ async def test_invitation_lifecycle(test_db, mock_auth, mock_send_email):
         assert invitation_result["email"] == "invited@example.com"
         assert invitation_result["status"] == "pending"
         assert "expires" in invitation_result
-        assert invitation_result["organization_id"] == TEST_ORG_ID
+        assert invitation_result["team_id"] == TEST_TEAM_ID
         
         invitation_id = invitation_result["id"]
         
@@ -186,7 +186,7 @@ async def test_invitation_lifecycle(test_db, mock_auth, mock_send_email):
         invitation_by_token = get_invitation_response.json()
         assert invitation_by_token["email"] == "invited@example.com"
         assert invitation_by_token["status"] == "pending"
-        assert invitation_by_token["organization_id"] == TEST_ORG_ID
+        assert invitation_by_token["team_id"] == TEST_TEAM_ID
         
         # Step 4: Test invitation acceptance with the real token
         accept_data = {
@@ -245,15 +245,15 @@ async def test_invitation_lifecycle(test_db, mock_auth, mock_send_email):
 
 
 @pytest.mark.asyncio
-async def test_org_admin_can_invite_to_own_organization(
-    org_and_users, test_db, mock_send_email,
+async def test_team_admin_can_invite_to_own_team(
+    team_and_users, test_db, mock_send_email,
 ):
-    """Organization admins (non-system) may invite new users into their org."""
-    org_id = org_and_users["org_id"]
-    org_admin = org_and_users["admin"]
+    """Team admins (non-system) may invite new users into their team."""
+    team_id = team_and_users["team_id"]
+    team_admin = team_and_users["admin"]
 
     await test_db.users.update_one(
-        {"_id": ObjectId(org_admin["id"])},
+        {"_id": ObjectId(team_admin["id"])},
         {"$unset": {"system_role": ""}},
     )
 
@@ -265,9 +265,9 @@ async def test_org_admin_can_invite_to_own_organization(
             "/v0/account/email/invitations",
             json={
                 "email": "new-member@example.com",
-                "organization_id": org_id,
+                "team_id": team_id,
             },
-            headers=get_token_headers(org_admin["session_token"]),
+            headers=get_token_headers(team_admin["session_token"]),
         )
         assert response.status_code == 200
         assert response.json()["email"] == "new-member@example.com"
@@ -278,14 +278,14 @@ async def test_org_admin_can_invite_to_own_organization(
 
 
 @pytest.mark.asyncio
-async def test_org_admin_cannot_invite_to_other_organization(
-    org_and_users, test_db, mock_send_email,
+async def test_team_admin_cannot_invite_to_other_team(
+    team_and_users, test_db, mock_send_email,
 ):
-    """Organization admins cannot invite users into organizations they do not administer."""
-    org_admin = org_and_users["admin"]
+    """Team admins cannot invite users into teams they do not administer."""
+    team_admin = team_and_users["admin"]
 
     await test_db.users.update_one(
-        {"_id": ObjectId(org_admin["id"])},
+        {"_id": ObjectId(team_admin["id"])},
         {"$unset": {"system_role": ""}},
     )
 
@@ -296,10 +296,10 @@ async def test_org_admin_cannot_invite_to_other_organization(
         response = client.post(
             "/v0/account/email/invitations",
             json={
-                "email": "cross-org@example.com",
-                "organization_id": TEST_ORG_ID,
+                "email": "cross-team@example.com",
+                "team_id": TEST_TEAM_ID,
             },
-            headers=get_token_headers(org_admin["session_token"]),
+            headers=get_token_headers(team_admin["session_token"]),
         )
         assert response.status_code == 403
         assert not mock_send_email.called
@@ -308,15 +308,15 @@ async def test_org_admin_cannot_invite_to_other_organization(
 
 
 @pytest.mark.asyncio
-async def test_org_invitation_rejects_existing_member(
-    org_and_users, test_db, mock_send_email,
+async def test_team_invitation_rejects_existing_member(
+    team_and_users, test_db, mock_send_email,
 ):
     """Inviting an email that already belongs to a member must fail before sending mail."""
-    org_id = org_and_users["org_id"]
-    org_admin = org_and_users["admin"]
+    team_id = team_and_users["team_id"]
+    team_admin = team_and_users["admin"]
 
     await test_db.users.update_one(
-        {"_id": ObjectId(org_admin["id"])},
+        {"_id": ObjectId(team_admin["id"])},
         {"$unset": {"system_role": ""}},
     )
 
@@ -327,10 +327,10 @@ async def test_org_invitation_rejects_existing_member(
         response = client.post(
             "/v0/account/email/invitations",
             json={
-                "email": "org-member@example.com",
-                "organization_id": org_id,
+                "email": "team-member@example.com",
+                "team_id": team_id,
             },
-            headers=get_token_headers(org_admin["session_token"]),
+            headers=get_token_headers(team_admin["session_token"]),
         )
         assert response.status_code == 400
         assert "already a member" in response.json()["detail"].lower()
@@ -340,17 +340,17 @@ async def test_org_invitation_rejects_existing_member(
 
 
 @pytest.mark.asyncio
-async def test_create_invitation_rejects_invalid_organization_id(
+async def test_create_invitation_rejects_invalid_team_id(
     mock_auth, mock_send_email,
 ):
     response = client.post(
         "/v0/account/email/invitations",
         json={
             "email": "someone@example.com",
-            "organization_id": "not-a-valid-object-id",
+            "team_id": "not-a-valid-object-id",
         },
         headers=get_auth_headers(),
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid organization_id"
+    assert response.json()["detail"] == "Invalid team_id"
     assert not mock_send_email.called

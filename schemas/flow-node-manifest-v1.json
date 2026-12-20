@@ -193,7 +193,7 @@
     },
     "experimental": {
       "type": "boolean",
-      "description": "Hidden from palette unless org experimental_features is enabled"
+      "description": "Hidden from palette unless team experimental_features is enabled"
     },
     "executor": {
       "oneOf": [

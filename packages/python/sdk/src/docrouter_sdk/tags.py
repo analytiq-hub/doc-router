@@ -9,12 +9,12 @@ class TagsAPI:
     def __init__(self, client):
         self.client = client
     
-    def create(self, organization_id: str, tag_config: Dict[str, Any]) -> Tag:
+    def create(self, team_id: str, tag_config: Dict[str, Any]) -> Tag:
         """
         Create a tag
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             tag_config: The tag configuration
             
         Returns:
@@ -22,17 +22,17 @@ class TagsAPI:
         """
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/tags",
+            f"/v0/teams/{team_id}/tags",
             json=tag_config
         )
         return Tag(**data)
     
-    def list(self, organization_id: str, skip: int = 0, limit: int = 10) -> ListTagsResponse:
+    def list(self, team_id: str, skip: int = 0, limit: int = 10) -> ListTagsResponse:
         """
         List tags
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             skip: Number of tags to skip
             limit: Maximum number of tags to return
             
@@ -43,17 +43,17 @@ class TagsAPI:
         
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/tags",
+            f"/v0/teams/{team_id}/tags",
             params=params
         )
         return ListTagsResponse(**data)
     
-    def update(self, organization_id: str, tag_id: str, tag_config: Dict[str, Any]) -> Tag:
+    def update(self, team_id: str, tag_id: str, tag_config: Dict[str, Any]) -> Tag:
         """
         Update a tag
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             tag_id: The tag ID
             tag_config: The updated tag configuration
             
@@ -62,17 +62,17 @@ class TagsAPI:
         """
         data = self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/tags/{tag_id}",
+            f"/v0/teams/{team_id}/tags/{tag_id}",
             json=tag_config
         )
         return Tag(**data)
     
-    def delete(self, organization_id: str, tag_id: str) -> Dict[str, str]:
+    def delete(self, team_id: str, tag_id: str) -> Dict[str, str]:
         """
         Delete a tag
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             tag_id: The tag ID
             
         Returns:
@@ -80,5 +80,5 @@ class TagsAPI:
         """
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/tags/{tag_id}"
+            f"/v0/teams/{team_id}/tags/{tag_id}"
         )

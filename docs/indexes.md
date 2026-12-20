@@ -180,9 +180,9 @@ deploy
 | Collection | Index name | Keys / options |
 |------------|------------|----------------|
 | `embedding_cache` | `chunk_hash_embedding_model_unique` | `(chunk_hash, embedding_model)` unique |
-| `credentials` | `credentials_org_kind_key` | `(organization_id, kind_key)` |
+| `credentials` | `credentials_team_kind_key` | `(team_id, kind_key)` |
 | `flow_oauth_states` | `flow_oauth_states_ttl` | `expires_at` TTL |
-| `payments_usage_records` | `org_timestamp_idx` | `(org_id, timestamp)` |
+| `payments_usage_records` | `team_timestamp_idx` | `(team_id, timestamp)` |
 | `flow_static_data` | `flow_static_data_flow_node_unique` | `(flow_id, node_id)` unique |
 | `flow_trigger_leases` | `flow_trigger_leases_expires_at_ttl` | `expires_at` TTL |
 | `flow_trigger_registrations` | `flow_trigger_registrations_flow_node_rule_unique` | `(flow_id, node_id, rule_index)` unique |
@@ -190,10 +190,10 @@ deploy
 | `flow_executions` | `flow_executions_trigger_dedupe_key_unique` | `trigger.dedupe_key` unique sparse |
 | `flow_executions` | `flow_executions_active_flow_document_unique` | `(flow_id, trigger.document_id)` unique + partial filter |
 | `flow_triggers` | `flow_triggers_flow_node_unique` | `(flow_id, trigger_node_id)` unique |
-| `flow_triggers` | `flow_triggers_org_trigger_type` | `(org_id, trigger_type)` |
+| `flow_triggers` | `flow_triggers_team_trigger_type` | `(team_id, trigger_type)` |
 | `flow_results` | `flow_results_doc_flow_unique` | `(document_id, flow_id)` unique |
-| `flow_results` | `flow_results_org_document` | `(org_id, document_id)` |
-| `flow_results` | `flow_results_org_flow` | `(org_id, flow_id)` |
+| `flow_results` | `flow_results_team_document` | `(team_id, document_id)` |
+| `flow_results` | `flow_results_team_flow` | `(team_id, flow_id)` |
 
 Lifespan `ensure_*` calls remain as create-only safety nets (redundant with reconcile after migrate). Phase 2 indexes are in the same `EXPECTED_INDEXES` tuple — see **Phase 2 registry additions** under Implementation phases.
 
@@ -235,18 +235,18 @@ Worker **`queues.kb_index_*`** collections are included dynamically when present
 | Area | Indexes |
 |------|---------|
 | `access_tokens` | `access_tokens_fingerprint_unique` |
-| `webhook_deliveries` | `webhook_deliveries_org_created_at`, `webhook_deliveries_status_next_attempt_at`, `webhook_deliveries_org_webhook_created_at` |
-| `webhook_endpoints` | `webhook_endpoints_org_created_at` |
+| `webhook_deliveries` | `webhook_deliveries_team_created_at`, `webhook_deliveries_status_next_attempt_at`, `webhook_deliveries_team_webhook_created_at` |
+| `webhook_endpoints` | `webhook_endpoints_team_created_at` |
 | `document_index` | `kb_id_document_id_unique_idx`, `document_id_idx` |
-| `docs` | `org_upload_date_idx` |
+| `docs` | `team_upload_date_idx` |
 | `llm_runs` | `doc_prompt_version_idx`, `doc_prompt_revid_idx` |
 | `knowledge_bases` | `reconcile_status_idx` |
 | `prompt_revisions` | `prompt_id_latest_idx`, `prompt_id_tag_ids_idx` |
 | `schema_revisions` | `schema_id_latest_idx` |
-| `prompts` | `organization_id_idx` |
-| `credentials` | `credentials_org_name_unique`, `credentials_org_updated_at` |
-| `flow_executions` | `flow_executions_org_started_at`, `flow_executions_org_flow_started_at` |
-| `flows` | `flows_org_updated_at` |
+| `prompts` | `team_id_idx` |
+| `credentials` | `credentials_team_name_unique`, `credentials_team_updated_at` |
+| `flow_executions` | `flow_executions_team_started_at`, `flow_executions_team_flow_started_at` |
+| `flows` | `flows_team_updated_at` |
 | `chat_threads` | `chat_threads_doc_list_idx`, `chat_threads_kb_list_idx` |
 | GridFS | `files.files`, `files.chunks`, `ocr.files`, `ocr.chunks` (when present) |
 | Worker queues | `status_created_at_idx`, `status_processing_attempts_idx` per queue collection |

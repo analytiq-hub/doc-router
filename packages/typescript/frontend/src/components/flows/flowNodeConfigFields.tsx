@@ -3,7 +3,7 @@ import { Switch } from '@/components/ui/switch';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import Editor from '@monaco-editor/react';
 import type { FlowNode, FlowNodeType } from '@docrouter/sdk';
-import type { DocRouterOrgApi } from '@/utils/api';
+import type { DocRouterTeamApi } from '@/utils/api';
 import {
   flowInputClass,
   flowLabelClass,
@@ -33,8 +33,8 @@ import {
   resolveEnumSchemaForParams,
 } from './flowSchemaParameterUtils';
 import { FlowCredentialAuthenticationField } from './FlowCredentialAuthenticationField';
-import { FlowOrgEntityPickerField } from './FlowOrgEntityPickerField';
-import { FlowOrgTagMultiPickerField } from './FlowOrgTagMultiPickerField';
+import { FlowTeamEntityPickerField } from './FlowTeamEntityPickerField';
+import { FlowTeamTagMultiPickerField } from './FlowTeamTagMultiPickerField';
 import { FlowEnumMultiCheckboxField } from './FlowEnumMultiCheckboxField';
 import { FlowCollectionFieldsField } from './FlowCollectionFieldsField';
 import { FlowCodeEditorField, type FlowCodeEditorLanguage } from './FlowCodeEditorField';
@@ -74,7 +74,7 @@ function FlowFlowPickerField({
   description,
   value,
   readOnly,
-  flowOrgApi,
+  flowTeamApi,
   currentFlowId,
   pickerMode = 'callable',
   onChange,
@@ -83,7 +83,7 @@ function FlowFlowPickerField({
   description?: string;
   value: string;
   readOnly: boolean;
-  flowOrgApi: DocRouterOrgApi | null | undefined;
+  flowTeamApi: DocRouterTeamApi | null | undefined;
   currentFlowId?: string | null;
   /** ``callable`` = Flow Tool targets; ``subflow`` = active flows for Execute Flow. */
   pickerMode?: 'callable' | 'subflow';
@@ -94,7 +94,7 @@ function FlowFlowPickerField({
   const [listOpen, setListOpen] = useState(false);
 
   useEffect(() => {
-    if (!flowOrgApi) return;
+    if (!flowTeamApi) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -102,7 +102,7 @@ function FlowFlowPickerField({
         let offset = 0;
         const limit = 200;
         for (;;) {
-          const res = await flowOrgApi.listFlows({
+          const res = await flowTeamApi.listFlows({
             limit,
             offset,
             ...(pickerMode === 'callable' ? { callableAsTool: true } : { activeOnly: true }),
@@ -128,7 +128,7 @@ function FlowFlowPickerField({
     return () => {
       cancelled = true;
     };
-  }, [currentFlowId, flowOrgApi, pickerMode]);
+  }, [currentFlowId, flowTeamApi, pickerMode]);
 
   const selected = items.find((x) => x.flow_id === value);
   const filtered = useMemo(() => {
@@ -137,8 +137,8 @@ function FlowFlowPickerField({
     return items.filter((x) => x.name.toLowerCase().includes(q) || x.flow_id.toLowerCase().includes(q));
   }, [items, query]);
 
-  const organizationId = flowOrgApi?.organizationId?.trim() ?? '';
-  const openHref = value.trim() && organizationId ? flowEditorPath(organizationId, value.trim()) : null;
+  const teamId = flowTeamApi?.teamId?.trim() ?? '';
+  const openHref = value.trim() && teamId ? flowEditorPath(teamId, value.trim()) : null;
 
   return (
     <div className="relative">
@@ -221,23 +221,23 @@ function FlowLlmModelPickerField({
   description,
   value,
   readOnly,
-  flowOrgApi,
+  flowTeamApi,
   onChange,
 }: {
   label: string;
   description?: string;
   value: string;
   readOnly: boolean;
-  flowOrgApi: DocRouterOrgApi | null | undefined;
+  flowTeamApi: DocRouterTeamApi | null | undefined;
   onChange: (model: string) => void;
 }) {
   const [models, setModels] = useState<string[]>([]);
   useEffect(() => {
-    if (!flowOrgApi) return;
+    if (!flowTeamApi) return;
     let cancelled = false;
     void (async () => {
       try {
-        const res = await flowOrgApi.listLLMModels({ excludeEmbeddings: true });
+        const res = await flowTeamApi.listLLMModels({ excludeEmbeddings: true });
         if (!cancelled) setModels(Array.isArray(res.models) ? res.models : []);
       } catch {
         /* ignore */
@@ -246,7 +246,7 @@ function FlowLlmModelPickerField({
     return () => {
       cancelled = true;
     };
-  }, [flowOrgApi]);
+  }, [flowTeamApi]);
 
   return (
     <div>
@@ -273,23 +273,23 @@ function FlowKnowledgeBasePickerField({
   description,
   value,
   readOnly,
-  flowOrgApi,
+  flowTeamApi,
   onChange,
 }: {
   label: string;
   description?: string;
   value: string;
   readOnly: boolean;
-  flowOrgApi: DocRouterOrgApi | null | undefined;
+  flowTeamApi: DocRouterTeamApi | null | undefined;
   onChange: (kbId: string) => void;
 }) {
   const [items, setItems] = useState<Array<{ kb_id: string; name: string }>>([]);
   useEffect(() => {
-    if (!flowOrgApi) return;
+    if (!flowTeamApi) return;
     let cancelled = false;
     void (async () => {
       try {
-        const res = await flowOrgApi.listKnowledgeBases({ limit: 200 });
+        const res = await flowTeamApi.listKnowledgeBases({ limit: 200 });
         const rows = (res.knowledge_bases ?? []).filter((kb) => kb.status === 'active');
         if (!cancelled) setItems(rows.map((kb) => ({ kb_id: kb.kb_id, name: kb.name })));
       } catch {
@@ -299,7 +299,7 @@ function FlowKnowledgeBasePickerField({
     return () => {
       cancelled = true;
     };
-  }, [flowOrgApi]);
+  }, [flowTeamApi]);
 
   return (
     <div>
@@ -459,8 +459,8 @@ export const FlowNodeParameterFields: React.FC<{
   expressionPreview?: ExpressionPreviewContext | null;
   /** Single inbound edge source id — upstream drops from that node use `_json` instead of `_node[…].json`. */
   soleInboundParentNodeId?: string | null;
-  /** Org API for credential pickers (e.g. ``credential_authentication`` widget). */
-  flowOrgApi?: DocRouterOrgApi | null;
+  /** Team API for credential pickers (e.g. ``credential_authentication`` widget). */
+  flowTeamApi?: DocRouterTeamApi | null;
   /** Canvas edges — used by tool_name picker on tool_consumer nodes. */
   edges?: readonly { source: string; target: string; targetHandle?: string | null; data?: { connectionType?: string } }[];
   /** All flow nodes — used to resolve wired tool names for tool_executor / agent. */
@@ -474,7 +474,7 @@ export const FlowNodeParameterFields: React.FC<{
   readOnly = false,
   expressionPreview = null,
   soleInboundParentNodeId = null,
-  flowOrgApi = null,
+  flowTeamApi = null,
   edges = [],
   allNodes = [],
   currentFlowId = null,
@@ -574,7 +574,7 @@ export const FlowNodeParameterFields: React.FC<{
             companionKeys={companionKeys}
             title={propLabel}
             onChange={onChange}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             readOnly={readOnly}
           />
         </div>
@@ -595,31 +595,31 @@ export const FlowNodeParameterFields: React.FC<{
     const rawPlaceholder =
       typeof subschema['x-ui-placeholder'] === 'string' ? (subschema['x-ui-placeholder'] as string) : '';
 
-    if (uiHint === 'org_tag_picker') {
+    if (uiHint === 'team_tag_picker') {
       return (
         <div key={key} className="mb-3">
-          <FlowOrgTagMultiPickerField
+          <FlowTeamTagMultiPickerField
             label={propLabel}
             description={schemaDescription(subschema)}
             value={v}
             readOnly={readOnly}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             onChange={(ids) => setField(key, ids)}
           />
         </div>
       );
     }
 
-    if (uiHint === 'org_prompt_picker') {
+    if (uiHint === 'team_prompt_picker') {
       return (
         <div key={key} className="mb-3">
-          <FlowOrgEntityPickerField
+          <FlowTeamEntityPickerField
             kind="prompt"
             label={propLabel}
             description={schemaDescription(subschema)}
             value={v}
             readOnly={readOnly}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             onChange={(id) => setField(key, id)}
           />
         </div>
@@ -634,7 +634,7 @@ export const FlowNodeParameterFields: React.FC<{
             description={schemaDescription(subschema)}
             value={typeof v === 'string' ? v : ''}
             readOnly={readOnly}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             onChange={(id) => setField(key, id)}
           />
         </div>
@@ -649,7 +649,7 @@ export const FlowNodeParameterFields: React.FC<{
             description={schemaDescription(subschema)}
             value={typeof v === 'string' ? v : ''}
             readOnly={readOnly}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             onChange={(id) => setField(key, id)}
           />
         </div>
@@ -667,7 +667,7 @@ export const FlowNodeParameterFields: React.FC<{
             description={schemaDescription(subschema)}
             value={typeof v === 'string' ? v : ''}
             readOnly={readOnly}
-            flowOrgApi={flowOrgApi}
+            flowTeamApi={flowTeamApi}
             currentFlowId={currentFlowId}
             pickerMode={pickerMode}
             onChange={(id) => setField(key, id)}

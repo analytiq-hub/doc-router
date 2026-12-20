@@ -1,23 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { DocRouterOrgApi } from '@/utils/api'
+import { DocRouterTeamApi } from '@/utils/api'
 import { Prompt } from '@docrouter/sdk'
 import { getApiErrorMsg } from '@/utils/api'
 import { RevisionVersionSelector } from '@/components/RevisionVersionSelector'
 
 interface PromptVersionSelectorProps {
-  organizationId: string
+  teamId: string
   promptId: string
   currentVersion: number
   onVersionSelect: (promptRevId: string, version: number) => void
 }
 
 const PromptVersionSelector: React.FC<PromptVersionSelectorProps> = ({
-  organizationId,
+  teamId,
   promptId,
   currentVersion,
   onVersionSelect,
 }) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [versions, setVersions] = useState<Prompt[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +28,7 @@ const PromptVersionSelector: React.FC<PromptVersionSelectorProps> = ({
       setIsLoading(true)
       setError(null)
       try {
-        const response = await docRouterOrgApi.listPromptVersions({ promptId })
+        const response = await docRouterTeamApi.listPromptVersions({ promptId })
         const sorted = response.prompts.sort((a, b) => b.prompt_version - a.prompt_version)
         setVersions(sorted)
       } catch (err) {
@@ -43,7 +43,7 @@ const PromptVersionSelector: React.FC<PromptVersionSelectorProps> = ({
     if (promptId) {
       void loadVersions()
     }
-  }, [promptId, docRouterOrgApi])
+  }, [promptId, docRouterTeamApi])
 
   useEffect(() => {
     setSelectedVersion(currentVersion)

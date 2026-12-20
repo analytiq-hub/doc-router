@@ -33,13 +33,13 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/lib/useDebounced'
 import { shortName } from '@/lib/shortName'
-import { useInvalidateOrgLists, useOrgPrompts, useOrgSchemas, useOrgTags } from '@/api/orgQueries'
-import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api'
+import { useInvalidateTeamLists, useTeamPrompts, useTeamSchemas, useTeamTags } from '@/api/teamQueries'
+import { DocRouterAccountApi, DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 import PromptModelLabel from '@/components/PromptModelLabel'
-import { useOrgLlmModels, type OrgLlmModels } from '@/hooks/useOrgLlmModels'
+import { useTeamLlmModels, type TeamLlmModels } from '@/hooks/useTeamLlmModels'
 
 const jsonStringifyForQuery = (value: unknown): string =>
   JSON.stringify(value, (_key, v) => (v instanceof Date ? v.toISOString() : v))
@@ -106,7 +106,7 @@ function PromptPropertiesPanel({
 }: {
   prompt: PromptRow
   onClose: () => void
-  llm: OrgLlmModels
+  llm: TeamLlmModels
 }) {
   const [createdByName, setCreatedByName] = useState<string | null>(null)
   const docRouterAccountApi = useMemo(() => new DocRouterAccountApi(), [])
@@ -159,10 +159,10 @@ function PromptPropertiesPanel({
   )
 }
 
-const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
-  const llm = useOrgLlmModels(organizationId)
+const PromptList: React.FC<{ teamId: string }> = ({ teamId }) => {
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
+  const llm = useTeamLlmModels(teamId)
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'name', sort: 'asc' }])
@@ -172,16 +172,16 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
   const nameSearch = useDebounced(search.trim())
   const activeFilters = filters.filter(isActiveFilter)
   const sortForApi = sortModel.filter((s) => s.field !== 'actions')
-  const promptsQuery = useOrgPrompts(organizationId, {
+  const promptsQuery = useTeamPrompts(teamId, {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
     nameSearch: nameSearch || undefined,
     sort: sortForApi.length ? jsonStringifyForQuery(sortForApi) : undefined,
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   })
-  const tagsQuery = useOrgTags(organizationId, { skip: 0, limit: 100 })
-  const schemasQuery = useOrgSchemas(organizationId, { skip: 0, limit: 100 })
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const tagsQuery = useTeamTags(teamId, { skip: 0, limit: 100 })
+  const schemasQuery = useTeamSchemas(teamId, { skip: 0, limit: 100 })
+  const invalidate = useInvalidateTeamLists(teamId)
   const availableTags = tagsQuery.data?.tags ?? []
   const availableSchemas = schemasQuery.data?.schemas ?? []
   const tagsById = useMemo(() => new Map(availableTags.map((t) => [t.id, t])), [availableTags])
@@ -196,7 +196,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>(null)
 
-  const editPath = (prompt: Prompt) => `/orgs/${organizationId}/prompts/${prompt.prompt_revid}`
+  const editPath = (prompt: Prompt) => `/teams/${teamId}/prompts/${prompt.prompt_revid}`
 
   const handleRenameSubmit = async (newName: string) => {
     if (!nameEdit) return
@@ -210,9 +210,9 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
       model: prompt.model,
     }
     if (cloning) {
-      await docRouterOrgApi.createPrompt({ prompt: promptConfig })
+      await docRouterTeamApi.createPrompt({ prompt: promptConfig })
     } else {
-      await docRouterOrgApi.updatePrompt({ promptId: prompt.prompt_id, prompt: promptConfig })
+      await docRouterTeamApi.updatePrompt({ promptId: prompt.prompt_id, prompt: promptConfig })
     }
     await invalidate.prompts()
   }
@@ -223,7 +223,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
       if (prompt.schema_id && prompt.schema_version) {
         const matchingSchema = availableSchemas.find((s) => s.schema_id === prompt.schema_id)
         if (matchingSchema) {
-          schema = await docRouterOrgApi.getSchema({ schemaRevId: matchingSchema.schema_revid })
+          schema = await docRouterTeamApi.getSchema({ schemaRevId: matchingSchema.schema_revid })
         }
       }
       const promptExport = {
@@ -256,7 +256,7 @@ const PromptList: React.FC<{ organizationId: string }> = ({ organizationId }) =>
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await docRouterOrgApi.deletePrompt({ promptId: deleting.prompt_id })
+      await docRouterTeamApi.deletePrompt({ promptId: deleting.prompt_id })
       toast.success('Prompt deleted')
       setDeleting(null)
       void invalidate.prompts()

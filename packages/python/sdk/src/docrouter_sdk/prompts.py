@@ -9,12 +9,12 @@ class PromptsAPI:
     def __init__(self, client):
         self.client = client
     
-    def create(self, organization_id: str, prompt_config: Dict[str, Any]) -> Prompt:
+    def create(self, team_id: str, prompt_config: Dict[str, Any]) -> Prompt:
         """
         Create a prompt
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             prompt_config: The prompt configuration
             
         Returns:
@@ -22,17 +22,17 @@ class PromptsAPI:
         """
         data = self.client.request(
             "POST",
-            f"/v0/orgs/{organization_id}/prompts",
+            f"/v0/teams/{team_id}/prompts",
             json=prompt_config
         )
         return Prompt(**data)
     
-    def list(self, organization_id: str, skip: int = 0, limit: int = 10, document_id: Optional[str] = None, tag_ids: List[str] = None) -> ListPromptsResponse:
+    def list(self, team_id: str, skip: int = 0, limit: int = 10, document_id: Optional[str] = None, tag_ids: List[str] = None) -> ListPromptsResponse:
         """
         List prompts
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             skip: Number of prompts to skip
             limit: Maximum number of prompts to return
             document_id: Optional document ID to filter by
@@ -49,17 +49,17 @@ class PromptsAPI:
             
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/prompts",
+            f"/v0/teams/{team_id}/prompts",
             params=params
         )
         return ListPromptsResponse(**data)
     
-    def get(self, organization_id: str, prompt_revid: str) -> Prompt:
+    def get(self, team_id: str, prompt_revid: str) -> Prompt:
         """
         Get a prompt
 
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             prompt_revid: The prompt revision ID
 
         Returns:
@@ -67,16 +67,16 @@ class PromptsAPI:
         """
         data = self.client.request(
             "GET",
-            f"/v0/orgs/{organization_id}/prompts/{prompt_revid}"
+            f"/v0/teams/{team_id}/prompts/{prompt_revid}"
         )
         return Prompt(**data)
     
-    def update(self, organization_id: str, prompt_id: str, prompt_config: Dict[str, Any]) -> Prompt:
+    def update(self, team_id: str, prompt_id: str, prompt_config: Dict[str, Any]) -> Prompt:
         """
         Update a prompt
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             prompt_id: The prompt ID
             prompt_config: The updated prompt configuration
             
@@ -85,17 +85,17 @@ class PromptsAPI:
         """
         data = self.client.request(
             "PUT",
-            f"/v0/orgs/{organization_id}/prompts/{prompt_id}",
+            f"/v0/teams/{team_id}/prompts/{prompt_id}",
             json=prompt_config
         )
         return Prompt(**data)
     
-    def delete(self, organization_id: str, prompt_id: str) -> Dict[str, str]:
+    def delete(self, team_id: str, prompt_id: str) -> Dict[str, str]:
         """
         Delete a prompt
         
         Args:
-            organization_id: The organization ID
+            team_id: The team ID
             prompt_id: The prompt ID
             
         Returns:
@@ -103,5 +103,5 @@ class PromptsAPI:
         """
         return self.client.request(
             "DELETE",
-            f"/v0/orgs/{organization_id}/prompts/{prompt_id}"
+            f"/v0/teams/{team_id}/prompts/{prompt_id}"
         )

@@ -34,7 +34,7 @@ const AgentTab = dynamic(() => import('@/components/agent/AgentTab'), {
 });
 
 interface Props {
-  organizationId: string;
+  teamId: string;
   id: string;
   pdfDocument?: PDFDocumentProxy | null;
   onHighlight: (highlight: HighlightInfo) => void;
@@ -70,7 +70,7 @@ const TAB_LABELS: Record<DocSidebarTab, string> = {
   forms: 'Forms',
 };
 
-const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fileName }: Props) => {
+const PDFSidebar = ({ teamId, id, pdfDocument, onHighlight, pdfPage, fileName }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -132,14 +132,14 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
       <PDFFormsTabProbe
-        organizationId={organizationId}
+        teamId={teamId}
         documentId={id}
         onHasForms={handleFormsHasForms}
       />
       {!showFlowsTab ? (
         <div className="sr-only" aria-hidden>
           <PDFFlowsSidebar
-            organizationId={organizationId}
+            teamId={teamId}
             id={id}
             panelActive={false}
             onHasFlows={handleFlowsHasFlows}
@@ -170,7 +170,7 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
 
           <TabsContent value="extraction" className={tabContentClass}>
             <PDFExtractionSidebar
-              organizationId={organizationId}
+              teamId={teamId}
               id={id}
               pdfDocument={pdfDocument}
               onHighlight={onHighlight}
@@ -180,7 +180,7 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
           {showFlowsTab ? (
             <TabsContent value="flows" className={tabContentClass}>
               <PDFFlowsSidebar
-                organizationId={organizationId}
+                teamId={teamId}
                 id={id}
                 panelActive={activeMode === 'flows'}
                 onHasFlows={handleFlowsHasFlows}
@@ -191,7 +191,7 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
           {showFormsTab ? (
             <TabsContent value="forms" className={tabContentClass}>
               <PDFFormSidebar
-                organizationId={organizationId}
+                teamId={teamId}
                 id={id}
                 pdfDocument={pdfDocument}
                 onHighlight={onHighlight}
@@ -202,7 +202,7 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
 
           <TabsContent value="text" className={tabContentClass}>
             <PDFTextPanel
-              organizationId={organizationId}
+              teamId={teamId}
               documentId={id}
               page={pdfPage}
               fileName={fileName}
@@ -210,12 +210,12 @@ const PDFSidebar = ({ organizationId, id, pdfDocument, onHighlight, pdfPage, fil
           </TabsContent>
 
           <TabsContent value="info" className={cnInfoTabContent(tabContentClass)}>
-            <PDFInfoPanel organizationId={organizationId} documentId={id} />
+            <PDFInfoPanel teamId={teamId} documentId={id} />
           </TabsContent>
 
           <TabsContent value="chat" className={tabContentClass}>
             <div className="flex h-full min-h-0 flex-col">
-              <AgentTab organizationId={organizationId} documentId={id} />
+              <AgentTab teamId={teamId} documentId={id} />
             </div>
           </TabsContent>
         </Tabs>

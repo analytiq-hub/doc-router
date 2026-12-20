@@ -4,8 +4,8 @@
   model; otherwise the first enabled chat model in catalog order. ``NoLLMModelError`` when none is enabled.
 - ``resolve_model(prompt_model)``: the prompt's model when it is usable (an enabled model of an enabled
   provider), otherwise the default model. Each fallback is logged; nothing is stored.
-- ``organization_id`` (all functions): the organization the model is for. Ignored today (models and the
-  default are deployment-wide); in place so per-organization models can be added in these functions only.
+- ``team_id`` (all functions): the team the model is for. Ignored today (models and the
+  default are deployment-wide); in place so per-team models can be added in these functions only.
 - ``is_model_gone_error(exc)``: the vendor says the model no longer exists (retired, invalid identifier).
   Callers retry such runs once on the default model; other errors (credentials, quota, throttling,
   content) are never retried on another model.
@@ -40,7 +40,7 @@ class NoLLMModelError(Exception):
         super().__init__("No LLM model is enabled. Enable one under System > LLM.")
 
 
-async def enabled_models(organization_id: str | None = None) -> list[str]:
+async def enabled_models(team_id: str | None = None) -> list[str]:
     """Enabled models of enabled providers, in catalog order (providers, then models)."""
     db = ad.common.get_async_db()
     rows = await db.llm_providers.find(
@@ -56,8 +56,8 @@ async def enabled_models(organization_id: str | None = None) -> list[str]:
     return models
 
 
-async def enabled_chat_models(organization_id: str | None = None) -> list[str]:
-    return [m for m in await enabled_models(organization_id) if _is_chat(m)]
+async def enabled_chat_models(team_id: str | None = None) -> list[str]:
+    return [m for m in await enabled_models(team_id) if _is_chat(m)]
 
 
 def _is_chat(model: str) -> bool:
@@ -72,10 +72,10 @@ def can_be_default(model: str) -> bool:
         return False
 
 
-async def default_model(organization_id: str | None = None) -> str:
+async def default_model(team_id: str | None = None) -> str:
     """The configured default model if still an enabled chat model, else the first enabled chat model that
     can be a default (``can_be_default``); a text-only model only when no other chat model is enabled."""
-    chat_models = await enabled_chat_models(organization_id)
+    chat_models = await enabled_chat_models(team_id)
     configured = ad.llm.canonical_model(await ad.system.settings.get_default_llm_model())
     if configured and configured in chat_models:
         return configured
@@ -90,14 +90,14 @@ async def default_model(organization_id: str | None = None) -> str:
 
 
 async def resolve_model(
-    prompt_model: str | None, *, organization_id: str | None = None, context: str = ""
+    prompt_model: str | None, *, team_id: str | None = None, context: str = ""
 ) -> str:
     """The prompt's model if it is an enabled model, otherwise the default model (logged).
     Old Bedrock names with a region prefix resolve to the catalog name."""
     prompt_model = ad.llm.canonical_model(prompt_model)
-    if prompt_model and prompt_model in await enabled_models(organization_id):
+    if prompt_model and prompt_model in await enabled_models(team_id):
         return prompt_model
-    default = await default_model(organization_id)
+    default = await default_model(team_id)
     reason = "no model set" if not prompt_model else "not enabled"
     logger.info(f"{context + ': ' if context else ''}model {prompt_model!r} {reason}; using default model {default}")
     return default

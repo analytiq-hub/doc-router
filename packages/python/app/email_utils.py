@@ -133,7 +133,7 @@ def get_email_subject(email_type: str) -> str:
     """
     subjects = {
         "verification": "Verify your email address",
-        "invitation": f"You've been invited to join a {app_name()} organization",
+        "invitation": f"You've been invited to join a {app_name()} team",
         "password_reset": "Reset your password",
         "test": f"{app_name()} test email",
         "email_change": "Confirm your new email address",
@@ -164,7 +164,7 @@ def get_invitation_email_content(
     invitation_url: str,
     site_url: str,
     expires: datetime,
-    organization_name: Optional[str] = None
+    team_name: Optional[str] = None
 ) -> str:
     """
     Generate HTML content for invitation email
@@ -173,18 +173,18 @@ def get_invitation_email_content(
         invitation_url: The URL for accepting the invitation
         site_url: The base URL of the site
         expires: When the invitation expires
-        organization_name: Optional organization name for org-specific invites
+        team_name: Optional team name for team-specific invites
     
     Returns:
         str: HTML content for the email
     """
     expires_str = expires.strftime("%B %d, %Y at %I:%M %p UTC")
     
-    # Customize message based on whether it's an org invite
+    # Customize message based on whether it's a team invite
     invite_message = (
-        f"You've been invited to join a {app_name()} organization: {organization_name}" 
-        if organization_name 
-        else f"You've been invited to join a {app_name()} organization"
+        f"You've been invited to join a {app_name()} team: {team_name}" 
+        if team_name 
+        else f"You've been invited to join a {app_name()} team"
     )
     
     return f"""

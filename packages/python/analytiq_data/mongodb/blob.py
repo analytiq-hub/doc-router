@@ -146,14 +146,14 @@ async def delete_blob_async(analytiq_client, bucket:str, key:str):
 async def delete_flow_pins_for_flow_async(
     analytiq_client,
     *,
-    organization_id: str,
+    team_id: str,
     flow_id: str,
     flow_revision_ids: list[str],
 ) -> int:
     """
     Delete all ``flow_pins`` GridFS files tied to one flow before the flow header is removed.
 
-    - Matches uploads that stored ``metadata.flow_id`` / ``metadata.organization_id`` (current upload path).
+    - Matches uploads that stored ``metadata.flow_id`` / ``metadata.team_id`` (current upload path).
     - Also deletes filenames ``pin/<revision_id>/…`` for each known ``flow_revision_ids`` row (covers
       legacy blobs and any orphaned keys under those revision prefixes).
 
@@ -172,7 +172,7 @@ async def delete_flow_pins_for_flow_async(
     async for doc in files_col.find(
         {
             "metadata.flow_id": flow_id,
-            "metadata.organization_id": organization_id,
+            "metadata.team_id": team_id,
         },
         {"_id": 1},
     ):

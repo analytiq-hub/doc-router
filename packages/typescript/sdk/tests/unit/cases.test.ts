@@ -1,16 +1,16 @@
-import { DocRouterOrg } from '../../src';
+import { DocRouterTeam } from '../../src';
 
-function orgClient() {
-  return new DocRouterOrg({
+function teamClient() {
+  return new DocRouterTeam({
     baseURL: 'https://api.example.com',
-    orgToken: 'org-token',
-    organizationId: 'org-123',
+    teamToken: 'team-token',
+    teamId: 'team-123',
   });
 }
 
 describe('Cases API unit tests', () => {
-  test('DocRouterOrg exposes case methods', () => {
-    const client = orgClient();
+  test('DocRouterTeam exposes case methods', () => {
+    const client = teamClient();
     expect(typeof client.listCases).toBe('function');
     expect(typeof client.getCase).toBe('function');
     expect(typeof client.createCase).toBe('function');
@@ -22,7 +22,7 @@ describe('Cases API unit tests', () => {
 
   test('listCases passes query params', async () => {
     const mockGet = jest.fn().mockResolvedValue({ cases: [], total_count: 0, skip: 0 });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
     await client.listCases({
@@ -33,7 +33,7 @@ describe('Cases API unit tests', () => {
       metadataSearch: 'policy%3D123',
     });
 
-    expect(mockGet).toHaveBeenCalledWith('/v0/orgs/org-123/cases', {
+    expect(mockGet).toHaveBeenCalledWith('/v0/teams/team-123/cases', {
       params: {
         skip: 5,
         limit: 20,
@@ -55,11 +55,11 @@ describe('Cases API unit tests', () => {
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
     await client.getCase({ caseId: 'A:B' });
-    expect(mockGet).toHaveBeenCalledWith('/v0/orgs/org-123/cases/A%3AB');
+    expect(mockGet).toHaveBeenCalledWith('/v0/teams/team-123/cases/A%3AB');
   });
 
   test('createCase posts body', async () => {
@@ -73,13 +73,13 @@ describe('Cases API unit tests', () => {
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { post: jest.Mock } }).http.post = mockPost;
 
     await client.createCase({
       body: { name: 'Claim', metadata: { region: 'US' } },
     });
-    expect(mockPost).toHaveBeenCalledWith('/v0/orgs/org-123/cases', {
+    expect(mockPost).toHaveBeenCalledWith('/v0/teams/team-123/cases', {
       name: 'Claim',
       metadata: { region: 'US' },
     });
@@ -87,51 +87,51 @@ describe('Cases API unit tests', () => {
 
   test('updateCase puts to encoded path', async () => {
     const mockPut = jest.fn().mockResolvedValue({});
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { put: jest.Mock } }).http.put = mockPut;
 
     await client.updateCase({
       caseId: 'X/Y',
       body: { name: 'Updated' },
     });
-    expect(mockPut).toHaveBeenCalledWith('/v0/orgs/org-123/cases/X%2FY', {
+    expect(mockPut).toHaveBeenCalledWith('/v0/teams/team-123/cases/X%2FY', {
       name: 'Updated',
     });
   });
 
   test('deleteCase passes cascade query param', async () => {
     const mockDelete = jest.fn().mockResolvedValue({ message: 'Case delete started' });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { delete: jest.Mock } }).http.delete = mockDelete;
 
     await client.deleteCase({ caseId: 'CLM-9', cascade: true });
-    expect(mockDelete).toHaveBeenCalledWith('/v0/orgs/org-123/cases/CLM-9', {
+    expect(mockDelete).toHaveBeenCalledWith('/v0/teams/team-123/cases/CLM-9', {
       params: { cascade: true },
     });
   });
 
   test('assignDocumentsToCase posts document_ids', async () => {
     const mockPost = jest.fn().mockResolvedValue({ message: 'ok', count: 2 });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { post: jest.Mock } }).http.post = mockPost;
 
     await client.assignDocumentsToCase({
       caseId: 'CLM-1',
       documentIds: ['d1', 'd2'],
     });
-    expect(mockPost).toHaveBeenCalledWith('/v0/orgs/org-123/cases/CLM-1/documents', {
+    expect(mockPost).toHaveBeenCalledWith('/v0/teams/team-123/cases/CLM-1/documents', {
       document_ids: ['d1', 'd2'],
     });
   });
 
   test('removeDocumentFromCase deletes document membership', async () => {
     const mockDelete = jest.fn().mockResolvedValue({ message: 'ok' });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { delete: jest.Mock } }).http.delete = mockDelete;
 
     await client.removeDocumentFromCase({ caseId: 'CLM-1', documentId: 'doc-99' });
     expect(mockDelete).toHaveBeenCalledWith(
-      '/v0/orgs/org-123/cases/CLM-1/documents/doc-99',
+      '/v0/teams/team-123/cases/CLM-1/documents/doc-99',
     );
   });
 });
@@ -139,7 +139,7 @@ describe('Cases API unit tests', () => {
 describe('Documents case fields unit tests', () => {
   test('uploadDocuments includes case_id', async () => {
     const mockPost = jest.fn().mockResolvedValue({ documents: [] });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { post: jest.Mock } }).http.post = mockPost;
 
     await client.uploadDocuments({
@@ -152,7 +152,7 @@ describe('Documents case fields unit tests', () => {
       ],
     });
 
-    expect(mockPost).toHaveBeenCalledWith('/v0/orgs/org-123/documents', {
+    expect(mockPost).toHaveBeenCalledWith('/v0/teams/team-123/documents', {
       documents: [
         {
           name: 'a.pdf',
@@ -175,7 +175,7 @@ describe('Documents case fields unit tests', () => {
         metadata: {},
       },
     });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { postFormData: jest.Mock } }).http.postFormData =
       mockPostFormData;
 
@@ -192,25 +192,25 @@ describe('Documents case fields unit tests', () => {
 
   test('listDocuments passes case_id query param', async () => {
     const mockGet = jest.fn().mockResolvedValue({ documents: [], total_count: 0, skip: 0 });
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
     await client.listDocuments({ caseId: 'CLM-3' });
-    expect(mockGet).toHaveBeenCalledWith('/v0/orgs/org-123/documents', {
+    expect(mockGet).toHaveBeenCalledWith('/v0/teams/team-123/documents', {
       params: expect.objectContaining({ case_id: 'CLM-3' }),
     });
   });
 
   test('updateDocument sends case_id null', async () => {
     const mockPut = jest.fn().mockResolvedValue({});
-    const client = orgClient();
+    const client = teamClient();
     (client as unknown as { http: { put: jest.Mock } }).http.put = mockPut;
 
     await client.updateDocument({
       documentId: 'doc-1',
       caseId: null,
     });
-    expect(mockPut).toHaveBeenCalledWith('/v0/orgs/org-123/documents/doc-1', {
+    expect(mockPut).toHaveBeenCalledWith('/v0/teams/team-123/documents/doc-1', {
       case_id: null,
     });
   });

@@ -9,8 +9,8 @@ describe('MCP Server Integration', () => {
     process.env = {
       ...originalEnv,
       DOCROUTER_API_URL: 'https://api.test.com',
-      DOCROUTER_ORG_ID: 'test-org-id',
-      DOCROUTER_ORG_API_TOKEN: 'test-token'
+      DOCROUTER_TEAM_ID: 'test-team-id',
+      DOCROUTER_TEAM_API_TOKEN: 'test-token'
     };
   });
 
@@ -22,7 +22,7 @@ describe('MCP Server Integration', () => {
     it('should initialize MCP server with correct configuration', async () => {
       // Mock the DocRouter SDK
       jest.doMock('@docrouter/sdk', () => ({
-        DocRouterOrg: jest.fn().mockImplementation(() => ({
+        DocRouterTeam: jest.fn().mockImplementation(() => ({
           listDocuments: jest.fn(),
           getDocument: jest.fn(),
           getOCRText: jest.fn(),
@@ -59,29 +59,29 @@ describe('MCP Server Integration', () => {
     it('should handle missing environment variables gracefully', () => {
       // Test with missing environment variables
       delete process.env.DOCROUTER_API_URL;
-      delete process.env.DOCROUTER_ORG_ID;
-      delete process.env.DOCROUTER_ORG_API_TOKEN;
+      delete process.env.DOCROUTER_TEAM_ID;
+      delete process.env.DOCROUTER_TEAM_API_TOKEN;
 
       // The server should still be importable even with missing env vars
       // (actual validation happens at runtime)
       expect(process.env.DOCROUTER_API_URL).toBeUndefined();
-      expect(process.env.DOCROUTER_ORG_ID).toBeUndefined();
-      expect(process.env.DOCROUTER_ORG_API_TOKEN).toBeUndefined();
+      expect(process.env.DOCROUTER_TEAM_ID).toBeUndefined();
+      expect(process.env.DOCROUTER_TEAM_API_TOKEN).toBeUndefined();
     });
 
     it('should validate required environment variables format', () => {
       // Test environment variable formats
       const apiUrl = process.env.DOCROUTER_API_URL;
-      const orgId = process.env.DOCROUTER_ORG_ID;
-      const token = process.env.DOCROUTER_ORG_API_TOKEN;
+      const teamId = process.env.DOCROUTER_TEAM_ID;
+      const token = process.env.DOCROUTER_TEAM_API_TOKEN;
 
       if (apiUrl) {
         expect(apiUrl).toMatch(/^https?:\/\//);
       }
       
-      if (orgId) {
-        expect(orgId.length).toBeGreaterThan(0);
-        expect(orgId).not.toContain(' ');
+      if (teamId) {
+        expect(teamId.length).toBeGreaterThan(0);
+        expect(teamId).not.toContain(' ');
       }
       
       if (token) {

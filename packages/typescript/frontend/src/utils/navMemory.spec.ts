@@ -9,26 +9,26 @@ describe('navMemory', () => {
   })
 
   it('remembers the last work page and the last settings page', () => {
-    rememberPath('/orgs/org-1/docs', '?tab=1')
+    rememberPath('/teams/team-1/docs', '?tab=1')
     rememberPath('/settings/user/profile', '')
-    expect(lastAppPath()).toBe('/orgs/org-1/docs?tab=1')
+    expect(lastAppPath()).toBe('/teams/team-1/docs?tab=1')
     expect(lastSettingsPath()).toBe('/settings/user/profile')
   })
 
   it('does not remember addresses that only forward', () => {
-    rememberPath('/settings/organizations/org-1', '')
+    rememberPath('/settings/teams/team-1', '')
     rememberPath('/settings/user/developer', '')
     rememberPath('/settings/account/development', '?x=1')
     rememberPath('/settings/account/development/worker-settings', '')
-    rememberPath('/settings/organizations/org-1/webhooks', '')
-    expect(lastSettingsPath()).toBe('/settings/organizations/org-1')
+    rememberPath('/settings/teams/team-1/webhooks', '')
+    expect(lastSettingsPath()).toBe('/settings/teams/team-1')
   })
 
-  it('remembers queues and organization subpages as return targets', () => {
+  it('remembers queues and team subpages as return targets', () => {
     rememberPath('/settings/account/queues', '')
     expect(lastSettingsPath()).toBe('/settings/account/queues')
-    rememberPath('/settings/organizations/org-1/users', '')
-    expect(lastSettingsPath()).toBe('/settings/organizations/org-1/users')
+    rememberPath('/settings/teams/team-1/users', '')
+    expect(lastSettingsPath()).toBe('/settings/teams/team-1/users')
     rememberPath('/settings/account/limits', '?x=1')
     expect(lastSettingsPath()).toBe('/settings/account/limits?x=1')
   })
@@ -41,7 +41,7 @@ describe('navMemory', () => {
   })
 
   it('forgets both on sign-out', () => {
-    rememberPath('/orgs/org-1/dashboard', '')
+    rememberPath('/teams/team-1/dashboard', '')
     rememberPath('/settings/account/license', '')
     forgetNavigation()
     expect(lastAppPath()).toBeNull()

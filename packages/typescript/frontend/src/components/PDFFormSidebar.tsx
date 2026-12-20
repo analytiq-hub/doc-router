@@ -5,7 +5,7 @@ import {
   DocumentTextIcon,
   XMarkIcon
 } from '@heroicons/react/24/outline';
-import { DocRouterOrgApi } from '@/utils/api';
+import { DocRouterTeamApi } from '@/utils/api';
 import type { Form } from '@docrouter/sdk';
 import { useOCRBlocks } from '@/hooks/useOCRBlocks';
 import type { HighlightInfo } from '@/hooks/useOCRBlocks';
@@ -23,15 +23,15 @@ import type { GetLLMResultResponse } from '@docrouter/sdk';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 interface Props {
-  organizationId: string;
+  teamId: string;
   id: string;
   pdfDocument?: PDFDocumentProxy | null;
   onHighlight: (highlight: HighlightInfo) => void;
   onHasForms?: (hasForms: boolean) => void;
 }
 
-const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, onHasForms }: Props) => {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId]);
+const PDFFormSidebarContent = ({ teamId, id, pdfDocument, onHighlight, onHasForms }: Props) => {
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const { loadOCRBlocks, findBlocksWithContext } = useOCRBlocks();
   
   // Form-related state
@@ -53,7 +53,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     try {
       setLoadingForms(true);
       const { tagIds, forms, totalCount, documentName } = await loadDocumentMatchingForms(
-        docRouterOrgApi,
+        docRouterTeamApi,
         id,
       );
       setDocumentName(documentName);
@@ -69,7 +69,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     } finally {
       setLoadingForms(false);
     }
-  }, [id, docRouterOrgApi, onHasForms]);
+  }, [id, docRouterTeamApi, onHasForms]);
 
   useEffect(() => {
     fetchData();
@@ -78,9 +78,9 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
   useEffect(() => {
     // Load OCR blocks in the background (only if OCR is supported)
     if (documentName) {
-      loadOCRBlocks(organizationId, id, documentName);
+      loadOCRBlocks(teamId, id, documentName);
     }
-  }, [id, organizationId, documentName, loadOCRBlocks]);
+  }, [id, teamId, documentName, loadOCRBlocks]);
 
   // Add function to load existing submission for a form
   const loadExistingSubmission = useCallback(async (formRevId: string) => {
@@ -90,7 +90,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     setLoadingSubmissions(prev => new Set(prev).add(formRevId));
     
     try {
-      const submission = await docRouterOrgApi.getFormSubmission({
+      const submission = await docRouterTeamApi.getFormSubmission({
         documentId: id,
         formRevId
       });
@@ -122,7 +122,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
         return newSet;
       });
     }
-  }, [id, formInitialData, docRouterOrgApi]);
+  }, [id, formInitialData, docRouterTeamApi]);
 
   // Helper function to get value from nested object using path
   const getValueFromPath = (obj: Record<string, unknown>, path: string): unknown => {
@@ -306,7 +306,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     setLlmResultsLoading(prev => new Set(prev).add(promptRevId));
     
     try {
-      const result = await docRouterOrgApi.getLLMResult({
+      const result = await docRouterTeamApi.getLLMResult({
         documentId: id,
         promptRevId: promptRevId,
         promptRevIdFallback: true
@@ -330,7 +330,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
         return newSet;
       });
     }
-  }, [id, llmResults, llmResultsLoading, llmResultsFailed, docRouterOrgApi]);
+  }, [id, llmResults, llmResultsLoading, llmResultsFailed, docRouterTeamApi]);
 
   // Check if a form needs LLM data and if it's ready to render
   const isFormReadyToRender = useCallback((form: Form): boolean => {
@@ -411,7 +411,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     setSubmittingForms(prev => new Set(prev).add(form.form_revid));
 
     try {
-      const result = await docRouterOrgApi.submitForm({
+      const result = await docRouterTeamApi.submitForm({
         documentId: id,
         formRevId: form.form_revid,
         submission_data: submissionData as Record<string, unknown>
@@ -450,7 +450,7 @@ const PDFFormSidebarContent = ({ organizationId, id, pdfDocument, onHighlight, o
     setDeletingSubmissions(prev => new Set(prev).add(formRevId));
 
     try {
-      await docRouterOrgApi.deleteFormSubmission({
+      await docRouterTeamApi.deleteFormSubmission({
         documentId: id,
         formRevId
       });

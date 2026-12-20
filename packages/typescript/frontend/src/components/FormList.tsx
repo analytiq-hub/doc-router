@@ -26,11 +26,11 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/lib/useDebounced'
 import { shortName } from '@/lib/shortName'
-import { useInvalidateOrgLists, useOrgForms, useOrgTags } from '@/api/orgQueries'
-import { DocRouterAccountApi, DocRouterOrgApi } from '@/utils/api'
+import { useInvalidateTeamLists, useTeamForms, useTeamTags } from '@/api/teamQueries'
+import { DocRouterAccountApi, DocRouterTeamApi } from '@/utils/api'
 import { formatLocalDate } from '@/utils/date'
-import { useOrgCapability } from '@/hooks/useOrgPermissions'
-import { CAP_CONFIG_WRITE } from '@/utils/orgCapabilities'
+import { useTeamCapability } from '@/hooks/useTeamPermissions'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 
 const jsonStringifyForQuery = (value: unknown): string =>
   JSON.stringify(value, (_key, v) => (v instanceof Date ? v.toISOString() : v))
@@ -40,19 +40,19 @@ const NON_SORT_FIELDS = new Set(['form_version', 'tag_ids', 'actions'])
 type FormRow = Form & { created_by?: string }
 
 function FormNameDialog({
-  organizationId,
+  teamId,
   originalName,
   isCloning,
   onClose,
   onSubmit,
 }: {
-  organizationId: string
+  teamId: string
   originalName: string
   isCloning: boolean
   onClose: () => void
   onSubmit: (name: string) => Promise<void>
 }) {
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
   const [name, setName] = useState(originalName)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -63,10 +63,10 @@ function FormNameDialog({
   }, [originalName])
 
   useEffect(() => {
-    void docRouterOrgApi.listForms({ skip: 0, limit: 100 }).then((res) => {
+    void docRouterTeamApi.listForms({ skip: 0, limit: 100 }).then((res) => {
       setExistingNames(res.forms.map((f) => f.name.toLowerCase()))
     })
-  }, [docRouterOrgApi])
+  }, [docRouterTeamApi])
 
   const save = async () => {
     const trimmed = name.trim()
@@ -155,9 +155,9 @@ function FormPropertiesPanel({ form, tagsById, onClose }: { form: FormRow; tagsB
   )
 }
 
-const FormList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
-  const { hasCapability: canConfigWrite } = useOrgCapability(organizationId, CAP_CONFIG_WRITE)
-  const docRouterOrgApi = useMemo(() => new DocRouterOrgApi(organizationId), [organizationId])
+const FormList: React.FC<{ teamId: string }> = ({ teamId }) => {
+  const { hasCapability: canConfigWrite } = useTeamCapability(teamId, CAP_CONFIG_WRITE)
+  const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId])
 
   const [pagination, setPagination] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [sortModel, setSortModel] = useState<SortModel>([{ field: 'created_at', sort: 'desc' }])
@@ -167,15 +167,15 @@ const FormList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   const nameSearch = useDebounced(search.trim())
   const activeFilters = filters.filter(isActiveFilter)
   const sortForApi = sortModel.filter((s) => !NON_SORT_FIELDS.has(s.field))
-  const formsQuery = useOrgForms(organizationId, {
+  const formsQuery = useTeamForms(teamId, {
     skip: pagination.page * pagination.pageSize,
     limit: pagination.pageSize,
     name_search: nameSearch || undefined,
     sort: sortForApi.length ? jsonStringifyForQuery(sortForApi) : undefined,
     filters: activeFilters.length ? jsonStringifyForQuery({ items: activeFilters }) : undefined,
   })
-  const tagsQuery = useOrgTags(organizationId, { skip: 0, limit: 100 })
-  const invalidate = useInvalidateOrgLists(organizationId)
+  const tagsQuery = useTeamTags(teamId, { skip: 0, limit: 100 })
+  const invalidate = useInvalidateTeamLists(teamId)
   const availableTags = tagsQuery.data?.tags ?? []
   const tagsById = useMemo(() => new Map(availableTags.map((t) => [t.id, t])), [availableTags])
 
@@ -185,16 +185,16 @@ const FormList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>(null)
 
-  const editPath = (form: Form) => `/orgs/${organizationId}/forms/${form.form_revid}`
+  const editPath = (form: Form) => `/teams/${teamId}/forms/${form.form_revid}`
 
   const handleNameSubmit = async (newName: string) => {
     if (!nameEdit) return
     const { form, cloning } = nameEdit
     const formConfig = { name: newName, response_format: form.response_format }
     if (cloning) {
-      await docRouterOrgApi.createForm(formConfig)
+      await docRouterTeamApi.createForm(formConfig)
     } else {
-      await docRouterOrgApi.updateForm({ formId: form.form_id, form: formConfig })
+      await docRouterTeamApi.updateForm({ formId: form.form_id, form: formConfig })
     }
     await invalidate.forms()
   }
@@ -222,7 +222,7 @@ const FormList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await docRouterOrgApi.deleteForm({ formId: deleting.form_id })
+      await docRouterTeamApi.deleteForm({ formId: deleting.form_id })
       toast.success('Form deleted')
       setDeleting(null)
       void invalidate.forms()
@@ -379,7 +379,7 @@ const FormList: React.FC<{ organizationId: string }> = ({ organizationId }) => {
       ) : null}
       {nameEdit ? (
         <FormNameDialog
-          organizationId={organizationId}
+          teamId={teamId}
           originalName={nameEdit.cloning ? `${nameEdit.form.name} (Copy)` : nameEdit.form.name}
           isCloning={nameEdit.cloning}
           onClose={() => setNameEdit(null)}

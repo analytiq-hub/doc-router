@@ -11,7 +11,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 from analytiq_data.common.doc import list_all_matching_docs
-from analytiq_data.ocr.ocr_config import OrgOcrConfig, fetch_org_ocr_config, is_ocr_config_outdated
+from analytiq_data.ocr.ocr_config import TeamOcrConfig, fetch_team_ocr_config, is_ocr_config_outdated
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ def _needs_ocr_run(
     has_ocr: bool,
     ocr_failed: bool,
     stored_metadata: dict[str, Any] | None,
-    current_cfg: OrgOcrConfig,
+    current_cfg: TeamOcrConfig,
 ) -> tuple[bool, str | None]:
     if mode == "all":
         return True, "forced"
@@ -64,7 +64,7 @@ def _needs_ocr_run(
 
 async def bulk_analyze_ocr_executions(
     analytiq_client,
-    organization_id: str,
+    team_id: str,
     mode: ExecutionMode,
     *,
     tag_id: str | None = None,
@@ -92,7 +92,7 @@ async def bulk_analyze_ocr_executions(
 
     documents = await list_all_matching_docs(
         analytiq_client,
-        organization_id,
+        team_id,
         tag_ids=doc_tag_ids or None,
         name_search=name_search,
         metadata_search=metadata_search,
@@ -121,7 +121,7 @@ async def bulk_analyze_ocr_executions(
     doc_state_by_id = {str(row["_id"]): row.get("state") or "" for row in state_rows}
 
     metadata_by_id = await batch_get_ocr_text_metadata(analytiq_client, doc_ids)
-    current_cfg = await fetch_org_ocr_config(analytiq_client, organization_id)
+    current_cfg = await fetch_team_ocr_config(analytiq_client, team_id)
 
     executions: list[dict[str, Any]] = []
     for doc_id in doc_ids:
@@ -145,7 +145,7 @@ async def bulk_analyze_ocr_executions(
             executions.append(row)
 
     logger.info(
-        f"bulk_analyze_ocr_executions(): org={organization_id} mode={mode} "
+        f"bulk_analyze_ocr_executions(): team={team_id} mode={mode} "
         f"docs={len(ocr_docs)} executions={len(executions)}"
     )
     return {"total_executions": len(executions), "executions": executions}

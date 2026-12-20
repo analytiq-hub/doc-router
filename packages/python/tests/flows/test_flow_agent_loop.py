@@ -62,7 +62,7 @@ def _wired_tool_code() -> WiredTool:
 @pytest.fixture
 def ctx() -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",
@@ -79,7 +79,7 @@ async def test_no_tools_single_reply(ctx: ad.flows.ExecutionContext) -> None:
     item = ad.flows.FlowItem(json={}, binary={}, meta={})
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=registry,
         consumer_node_id="agent-1",
@@ -116,7 +116,7 @@ async def test_unknown_tool_continues_loop(ctx: ad.flows.ExecutionContext) -> No
     item = ad.flows.FlowItem(json={}, binary={}, meta={})
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=registry,
         consumer_node_id="agent-1",
@@ -164,7 +164,7 @@ async def test_dispatch_error_json_marks_tool_call_failed(ctx: ad.flows.Executio
     item = ad.flows.FlowItem(json={}, binary={}, meta={})
     loop = FlowAgentLoop(
         analytiq_client=ctx.analytiq_client,
-        organization_id="org1",
+        team_id="team1",
         execution_context=ctx,
         tool_registry=registry,
         consumer_node_id="agent-1",

@@ -21,7 +21,7 @@ def _register_nodes() -> None:
 @pytest.fixture
 def ctx() -> ad.flows.ExecutionContext:
     return ad.flows.ExecutionContext(
-        organization_id="org1",
+        team_id="team1",
         execution_id="exec1",
         flow_id="flow1",
         flow_revid="rev1",

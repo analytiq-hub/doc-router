@@ -1,4 +1,4 @@
-import { DocRouterAccount, DocRouterOrg } from '../../src';
+import { DocRouterAccount, DocRouterTeam } from '../../src';
 import type { GetLLMResultResponse } from '../../src';
 
 describe('SDK Client Unit Tests', () => {
@@ -53,16 +53,16 @@ describe('SDK Client Unit Tests', () => {
     });
   });
 
-  describe('DocRouterOrg', () => {
-    test('should create instance with org token', () => {
-      const client = new DocRouterOrg({
+  describe('DocRouterTeam', () => {
+    test('should create instance with team token', () => {
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
 
       expect(client).toBeDefined();
-      expect(client.organizationId).toBe('org-123');
+      expect(client.teamId).toBe('team-123');
       // flattened API surface
       expect(typeof client.uploadDocuments).toBe('function');
       expect(typeof client.uploadDocumentsMultipart).toBe('function');
@@ -133,27 +133,27 @@ describe('SDK Client Unit Tests', () => {
 
     test('uploadDocuments posts JSON to documents endpoint', async () => {
       const mockPost = jest.fn().mockResolvedValue({ documents: [] });
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123',
+        teamToken: 'team-token',
+        teamId: 'team-123',
       });
       (client as unknown as { http: { post: jest.Mock } }).http.post = mockPost;
 
       await client.uploadDocuments({
         documents: [{ name: 'x.pdf', content: 'Ym9keQ==' }],
       });
-      expect(mockPost).toHaveBeenCalledWith('/v0/orgs/org-123/documents', {
+      expect(mockPost).toHaveBeenCalledWith('/v0/teams/team-123/documents', {
         documents: [{ name: 'x.pdf', content: 'Ym9keQ==' }],
       });
     });
 
     test('uploadDocuments strips data URL prefix from content', async () => {
       const mockPost = jest.fn().mockResolvedValue({ documents: [] });
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123',
+        teamToken: 'team-token',
+        teamId: 'team-123',
       });
       (client as unknown as { http: { post: jest.Mock } }).http.post = mockPost;
 
@@ -165,17 +165,17 @@ describe('SDK Client Unit Tests', () => {
           },
         ],
       });
-      expect(mockPost).toHaveBeenCalledWith('/v0/orgs/org-123/documents', {
+      expect(mockPost).toHaveBeenCalledWith('/v0/teams/team-123/documents', {
         documents: [{ name: 'y.pdf', content: 'Ym9keTI=' }],
       });
     });
 
     test('uploadDocumentsMultipart rejects empty documents', async () => {
       const mockPostFormData = jest.fn();
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123',
+        teamToken: 'team-token',
+        teamId: 'team-123',
       });
       (client as unknown as { http: { postFormData: jest.Mock } }).http.postFormData =
         mockPostFormData;
@@ -188,10 +188,10 @@ describe('SDK Client Unit Tests', () => {
 
     test('uploadDocumentMultipart posts file, tag_ids and metadata as form fields', async () => {
       const mockPostFormData = jest.fn().mockResolvedValue({ document: { document_id: 'doc-1', document_name: 'one.pdf', upload_date: '', uploaded_by: '', state: '', tag_ids: [], metadata: {} } });
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123',
+        teamToken: 'team-token',
+        teamId: 'team-123',
       });
       (client as unknown as { http: { postFormData: jest.Mock } }).http.postFormData =
         mockPostFormData;
@@ -201,7 +201,7 @@ describe('SDK Client Unit Tests', () => {
 
       expect(mockPostFormData).toHaveBeenCalledTimes(1);
       const [url, form] = mockPostFormData.mock.calls[0] as [string, FormData];
-      expect(url).toBe('/v0/orgs/org-123/documents/multipart');
+      expect(url).toBe('/v0/teams/team-123/documents/multipart');
       expect(form.get('file')).toBeInstanceOf(Blob);
       expect(JSON.parse(form.get('tag_ids') as string)).toEqual(['tag_a']);
       expect(JSON.parse(form.get('metadata') as string)).toEqual({ source: 'unit' });
@@ -209,10 +209,10 @@ describe('SDK Client Unit Tests', () => {
 
     test('uploadDocumentsMultipart calls uploadDocumentMultipart once per file', async () => {
       const mockPostFormData = jest.fn().mockResolvedValue({ document: { document_id: 'doc-x', document_name: 'x.pdf', upload_date: '', uploaded_by: '', state: '', tag_ids: [], metadata: {} } });
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-99',
+        teamToken: 'team-token',
+        teamId: 'team-99',
       });
       (client as unknown as { http: { postFormData: jest.Mock } }).http.postFormData =
         mockPostFormData;
@@ -232,32 +232,32 @@ describe('SDK Client Unit Tests', () => {
 
     test('getOCRBlocks accepts format param and requests gzip by default', async () => {
       const mockGet = jest.fn().mockResolvedValue([]);
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
       (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
       await client.getOCRBlocks({ documentId: 'doc-456' });
       expect(mockGet).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/ocr/download/json/doc-456',
+        '/v0/teams/team-123/ocr/download/json/doc-456',
         { params: { format: 'gzip' } }
       );
     });
 
     test('getOCRBlocks can request plain format', async () => {
       const mockGet = jest.fn().mockResolvedValue([]);
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
       (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
       await client.getOCRBlocks({ documentId: 'doc-789', format: 'plain' });
       expect(mockGet).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/ocr/download/json/doc-789',
+        '/v0/teams/team-123/ocr/download/json/doc-789',
         { params: { format: 'plain' } }
       );
     });
@@ -277,10 +277,10 @@ describe('SDK Client Unit Tests', () => {
         },
       ];
       const mockGet = jest.fn().mockResolvedValue({ Blocks: inner });
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123',
+        teamToken: 'team-token',
+        teamId: 'team-123',
       });
       (client as unknown as { http: { get: jest.Mock } }).http.get = mockGet;
 
@@ -288,11 +288,11 @@ describe('SDK Client Unit Tests', () => {
       expect(out).toEqual(inner);
     });
 
-    test('should update org token', () => {
-      const client = new DocRouterOrg({
+    test('should update team token', () => {
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'initial-token',
-        organizationId: 'org-123'
+        teamToken: 'initial-token',
+        teamId: 'team-123'
       });
 
       client.updateToken('new-token');
@@ -305,10 +305,10 @@ describe('SDK Client Unit Tests', () => {
       const mockPut = jest.fn();
       const mockDelete = jest.fn();
 
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
 
       (client as any).http = {
@@ -319,29 +319,29 @@ describe('SDK Client Unit Tests', () => {
       };
 
       await client.listWebhooks();
-      expect(mockGet).toHaveBeenCalledWith('/v0/orgs/org-123/webhooks');
+      expect(mockGet).toHaveBeenCalledWith('/v0/teams/team-123/webhooks');
 
       await client.createWebhook({ url: 'https://example.com/hook' });
       expect(mockPost).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks',
+        '/v0/teams/team-123/webhooks',
         expect.objectContaining({ url: 'https://example.com/hook' }),
       );
 
       await client.getWebhook('wh_1');
-      expect(mockGet).toHaveBeenCalledWith('/v0/orgs/org-123/webhooks/wh_1');
+      expect(mockGet).toHaveBeenCalledWith('/v0/teams/team-123/webhooks/wh_1');
 
       await client.updateWebhook({ webhookId: 'wh_1', enabled: false });
       expect(mockPut).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks/wh_1',
+        '/v0/teams/team-123/webhooks/wh_1',
         expect.objectContaining({ enabled: false }),
       );
 
       await client.deleteWebhook('wh_1');
-      expect(mockDelete).toHaveBeenCalledWith('/v0/orgs/org-123/webhooks/wh_1');
+      expect(mockDelete).toHaveBeenCalledWith('/v0/teams/team-123/webhooks/wh_1');
 
       await client.testWebhook('wh_1');
       expect(mockPost).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks/wh_1/test',
+        '/v0/teams/team-123/webhooks/wh_1/test',
         {},
       );
     });
@@ -350,10 +350,10 @@ describe('SDK Client Unit Tests', () => {
       const mockGet = jest.fn();
       const mockPost = jest.fn();
 
-      const client = new DocRouterOrg({
+      const client = new DocRouterTeam({
         baseURL: 'https://api.example.com',
-        orgToken: 'org-token',
-        organizationId: 'org-123'
+        teamToken: 'team-token',
+        teamId: 'team-123'
       });
 
       (client as any).http = {
@@ -369,7 +369,7 @@ describe('SDK Client Unit Tests', () => {
         limit: 25,
       });
       expect(mockGet).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks/deliveries',
+        '/v0/teams/team-123/webhooks/deliveries',
         {
           params: {
             status: 'failed',
@@ -383,12 +383,12 @@ describe('SDK Client Unit Tests', () => {
 
       await client.getWebhookDelivery('deliv_1');
       expect(mockGet).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks/deliveries/deliv_1',
+        '/v0/teams/team-123/webhooks/deliveries/deliv_1',
       );
 
       await client.retryWebhookDelivery('deliv_1');
       expect(mockPost).toHaveBeenCalledWith(
-        '/v0/orgs/org-123/webhooks/deliveries/deliv_1/retry',
+        '/v0/teams/team-123/webhooks/deliveries/deliv_1/retry',
         {},
       );
     });

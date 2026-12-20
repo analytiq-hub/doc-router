@@ -82,6 +82,28 @@ the flows' `org_*` picker widgets.
   New team tokens are issued as `doc_team_...`.
 - **"Team" in the UI, the website and the Marketplace listings,** including the billing and subscription
   pages. Old frontend URLs (`/orgs/...`) are not redirected.
+- **The Team plan is the Business plan** (plans: Individual, Business, Enterprise), so a team is never "of
+  type team". Stripe prices still say `tier: team`; `_plan_from_stripe_tier` in `app/routes/payments.py`
+  reads it as `business` until the Stripe metadata is changed.
+- **Environment variables are renamed, no fallback:** `DOCROUTER_TEAM_ID`, `DOCROUTER_TEAM_API_TOKEN`,
+  `MAX_TEAMS_PER_USER`, `MAX_TOTAL_TEAMS`.
+
+**Built 2026-12-20:**
+
+- Code, SDKs, MCP server, docs and deployment files renamed (identifiers, routes, files, UI text). The
+  TypeScript SDK is 3.0.0, the MCP server 2.0.0, the Python SDK 0.2.0.
+- Migration 53 (`RenameOrganizationsToTeams`) renames in place and back (`down`): the collection; top-level
+  `organization_id` everywhere and in GridFS metadata, webhook payloads, queue messages and flow webhook
+  routes; `org_id` in the payments and flow results/triggers collections; the plan; `org.admin`; and the
+  knowledge bases' search index filter field. It drops indexes on the old fields first; index reconcile
+  creates the `team_id` ones. Tried on a copy of the dev database (86 teams).
+- Unchanged on purpose: historical migrations (they run before 53), Stripe metadata (`org_id`, `org_name`)
+  and the stored `stripe_events`, third-party meanings (Microsoft Graph's "organization" sharing scope,
+  OpenAI's organization header in the credential kinds, npm and AWS organizations).
+- **Still to do:** the website (`../docrouter.github.io`); the Marketplace listing text when the next
+  version is submitted (`deploy/ami/listing.md` is updated); the Stripe prices' `tier` metadata (then
+  remove `_plan_from_stripe_tier`); publishing the SDKs and the MCP server. The development notebooks
+  (`analytiq_data/notebooks/`) still use the old SDK names.
 
 ## 2. uv instead of make (S–M)
 
