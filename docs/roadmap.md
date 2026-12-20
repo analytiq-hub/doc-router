@@ -105,6 +105,9 @@ one locked file instead of `requirements.txt`, `setup.py` and `packages/python/p
 - **The virtual environment** stays `.venv` at the repository root (uv's default for a root
   `pyproject.toml`).
 - **Decide:** whether the makefile is kept for one release as thin wrappers over `uv run`, or removed at once.
+- **Started 2026-12-20:** a root `pyproject.toml` (no dependencies yet; the `.venv` from `make setup`
+  provides them) and `uv.lock`, with the first command, `uv run db backup dev` and `uv run db restore dev
+  backups/dev-<time>` (`packages/python/devtasks/db.py`, dumps in the git-ignored `backups/`).
 
 ## 3. Blob storage (M–L)
 

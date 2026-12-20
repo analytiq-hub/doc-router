@@ -1,0 +1,20 @@
+[project]
+name = "docrouter-devtasks"
+version = "0.1.0"
+description = "Developer commands for DocRouter, run with uv: `uv run db backup dev`"
+requires-python = ">=3.11"
+# No dependencies yet: the commands use the .venv that `make setup` fills from
+# packages/python/requirements.txt (pymongo, python-dotenv). Moving those here, with a lock that
+# replaces requirements.txt, is roadmap item 2 (docs/roadmap.md).
+dependencies = []
+
+[project.scripts]
+# `uv run db backup dev`, `uv run db restore dev backups/dev-<time>` (packages/python/devtasks/db.py).
+db = "devtasks.db:main"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages/python/devtasks"]

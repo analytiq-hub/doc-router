@@ -96,6 +96,7 @@ The Smart Document Router is a full-stack document processing platform with huma
 ### Database Setup
 - MongoDB database named `test` for development
 - Database migrations in `packages/python/analytiq_data/migrations/`
+- Backups of the local database (`MONGODB_URI` and `ENV` from `.env`): `uv run db backup dev` writes `backups/dev-<time>/` (git-ignored); `uv run db restore dev backups/dev-<time>` replaces the data (asks first), then runs the migrations. Code: `packages/python/devtasks/db.py`
 - MongoDB Compass recommended for database management
 
 ### Environment Configuration

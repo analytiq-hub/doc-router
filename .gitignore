@@ -200,3 +200,6 @@ log4.txt
 
 # macOS Finder metadata
 .DS_Store
+
+# Database dumps (`uv run db backup dev`): real data, never committed.
+backups/
