@@ -81,7 +81,7 @@
     "shadcn": "^4.23.0",
     "tailwindcss": "^4.3.0",
     "typescript": "^5",
-    "vite": "^6.3.5",
+    "vite": "^6.4.6",
     "vitest": "^4.1.8"
   },
   "overrides": {
