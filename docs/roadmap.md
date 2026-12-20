@@ -1,0 +1,246 @@
+# Roadmap
+
+Features to converge with doc-router-delta (`../doc-router-delta`), updated 2026-12-20.
+
+- doc-router keeps MongoDB. Delta's Postgres-only parts (row-level security, Aurora, `LISTEN/NOTIFY`)
+  are not ported; where a design depends on them, the MongoDB equivalent is named.
+- Delta's connectors and plugins are not ported.
+- Delta's design documents (`../doc-router-delta/docs/design/`) describe each feature as built there;
+  read the one named before starting an item. An item here gets its own plan in `docs/` when work starts.
+- **The website follows the product.** When an item materially changes how the DocRouter website
+  (`../docrouter.github.io`, docrouter.ai) describes a feature (its docs in `_docs/`, the `products/`
+  and `solutions/` pages, demos, screenshots), update the website in the same piece of work, and say so
+  in the item's plan. Examples: teams instead of organizations (item 1), storage options for on-prem
+  installs (item 3), how knowledge bases work (item 4).
+
+Sizes: **S** a few days, **M** a couple of weeks, **L** longer. Items are numbered in the order they
+are built.
+
+## At a glance
+
+| # | Item | Size | Delta reference |
+|---|---|---|---|
+| 1 | [Organizations renamed to teams](#1-organizations-renamed-to-teams-l) | L | `docs/api_deviations.md` ("Organizations") |
+| 2 | [uv instead of make](#2-uv-instead-of-make-sm) | S–M | `pyproject.toml` (`[project.scripts]`), `packages/python/devtasks/` |
+| 3 | [Blob storage](#3-blob-storage-ml) | M–L | `design/blob-stores.md`, `design/blob-storage.md` |
+| 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L | `design/knowledge-base.md` |
+| 5 | [Server-side bulk runs and the Jobs page](#5-server-side-bulk-runs-and-the-jobs-page-m) | M | `design/bulk-runs.md` |
+| 6 | [Stale results](#6-stale-results-sm) | S–M | `design/llm.md` |
+| 7 | [Page counts](#7-page-counts-s) | S | `design/bulk-runs.md` 3.1 |
+| 8 | [History retention](#8-history-retention-s) | S | `design/history-retention.md` |
+| 9 | [Filters panel and metadata columns](#9-filters-panel-and-metadata-columns-sm) | S–M | `design/tag-rules.md` 3.1 |
+| 10 | [Tag rules](#10-tag-rules-m) | M | `design/tag-rules.md` |
+| 11 | [More webhook events](#11-more-webhook-events-sm) | S–M | `design/webhooks.md` |
+| 12 | [Retention per team and tag](#12-retention-per-team-and-tag-m) | M | `design/retention.md` |
+| 13 | [OCR boxes and click-to-find](#13-ocr-boxes-and-click-to-find-m) | M | `design/ocr-boxes.md` |
+| 14 | [PDF viewer: range requests, linearized PDFs, annotations](#14-pdf-viewer-m) | M | `design/pdf-viewer.md` |
+| 15 | [A diagnostics file for support](#15-a-diagnostics-file-for-support-s) | S | roadmap item 22 |
+| 16 | [Live updates](#16-live-updates-m) | M | roadmap item 17 |
+| 17 | [API access with an identity provider's token](#17-api-access-with-an-identity-providers-token-m) | M | `design/oidc-m2m.md` |
+| 18 | [OpenTelemetry](#18-opentelemetry-sm) | S–M | `design/opentelemetry.md` |
+
+Items 1 to 4 come first, in that order. The rest are ordered by value and not yet committed to.
+
+Already in doc-router, nothing to port: LLM and Textract concurrency limits, worker counts per queue,
+the queues page, case prompts, the TanStack `DataTable`.
+
+## 1. Organizations renamed to teams (L)
+
+Delta calls an organization a **team** (renamed there 2026-11-05). Doing the same here makes the two
+products' APIs, SDKs and documents match, and makes later ports from delta mechanical. It is done
+first: every item below adds code that would otherwise have to be renamed again.
+
+**Delta's names** (`../doc-router-delta/docs/api_deviations.md`):
+
+| doc-router | delta |
+|---|---|
+| `/v0/orgs/{organization_id}/...` (146 routes) | `/v0/teams/{team_id}/...` |
+| `/v0/account/organizations` | `/v0/account/teams` |
+| `organization_id` in bodies and responses | `team_id` |
+| tokens `org_...` | tokens `doc_team_...` |
+| capability `org.admin` | `team.admin` |
+
+**Where it reaches** (files naming organizations, 2026-12-20): `app` 31, `analytiq_data` 123,
+the Python SDK 11, the frontend 183, the TypeScript SDK 4, the MCP server 1. Also the `organizations`
+collection and every `organization_id` field in MongoDB, the frontend routes (`/orgs/...`), the UI text,
+`docs/`, the Power Automate connector definition (`docs/docrouter_power_automate_connector.yaml`) and
+the flows' `org_*` picker widgets.
+
+**Decided 2026-12-20:**
+
+- **A clean break, no aliases.** `/v0/orgs/...`, `/v0/account/organizations`, `organization_id` in
+  requests, `org_...` tokens and `org.admin` stop working in the release that renames. External clients
+  (the SDKs, the MCP server, the Power Automate connector, customer scripts) move to the new names in
+  that same release: a major version of the SDKs, and the break stated in the release notes.
+- **Responses return only the new IDs:** `team_id`, never `organization_id`.
+- **The MongoDB fields are renamed in place:** one migration in `analytiq_data/migrations/` renames the
+  `organizations` collection and every `organization_id` field, and rebuilds the indexes
+  (`docs/indexes.md`). No dual-read period.
+- **Existing tokens keep working.** A token is found by the fingerprint of its whole string
+  (`app/routes/token.py`); nothing reads the `org_` prefix, and the migration cannot rewrite a string the
+  client holds. The migration renames `organization_id` on `access_tokens`, and issued tokens stay valid.
+  New team tokens are issued as `doc_team_...`.
+- **"Team" in the UI, the website and the Marketplace listings,** including the billing and subscription
+  pages. Old frontend URLs (`/orgs/...`) are not redirected.
+
+## 2. uv instead of make (S–M)
+
+Replace the `makefile` (425 lines, about 60 targets) with uv, as delta does: one `pyproject.toml` at the
+repository root with a `uv.lock`, and the tasks as Python commands under `[project.scripts]`, run with
+`uv run <command>`. Commands work the same on macOS, Linux and Windows, and Python dependencies come from
+one locked file instead of `requirements.txt`, `setup.py` and `packages/python/pyproject.toml`.
+
+- **Delta's commands** (`../doc-router-delta/pyproject.toml`, `packages/python/devtasks/`): `uv run dev
+  start`, `uv run init` (frontend dependencies), `uv run check` and `check-all` (what CI runs), `uv run
+  deploy docker|kind up|down|logs`, `uv run aws-marketplace release vX.Y.Z`, `uv run pytest` and `uv run
+  vitest` (a quick set by default, `pytest-all` and `vitest-all` for everything), `uv run db migrate`.
+- **Map every make target** to a command or drop it: setup, dev, the deploy and Compose targets, kind,
+  the test targets (`tests`, `tests-ci`, `tests-flow`, `tests-kb`, `tests-scale`, `tests-ui`, `tests-ts`,
+  `vitest`), `build-vite`, the AMI and Marketplace targets, the Docker Hub build and push targets, and the
+  flow node and credential dump and port tools. Existing scripts (`start-all.sh`, `deploy/scripts/*.sh`,
+  `deploy/ami/aws_marketplace.py`) are called from the commands, not rewritten.
+- **Update what calls make:** the GitHub workflows (`tests.yml` already sets up uv; `release.yml`), the
+  Packer template (`deploy/ami/docrouter.pkr.hcl`), `deploy/scripts/deploy-kind.sh`, `CLAUDE.md`, the
+  README, the `INSTALL.*` documents and `deploy/ami/README.md`.
+- **The virtual environment** stays `.venv` at the repository root (uv's default for a root
+  `pyproject.toml`).
+- **Decide:** whether the makefile is kept for one release as thin wrappers over `uv run`, or removed at once.
+
+## 3. Blob storage (M–L)
+
+Move document and OCR bytes out of GridFS to a pluggable store: S3 and S3-compatible stores (MinIO), or
+a local disk, behind one interface, so an on-prem install keeps its documents on its own disk or object
+store instead of the MongoDB volume.
+
+- **The plan is written:** [blob_storage_backend_plan.md](blob_storage_backend_plan.md), phases 0 to 5
+  (the abstraction with no behavior change; the filesystem and S3 backends; a backfill with dual-read
+  from GridFS; Compose and Helm wiring; the cutover; dropping the GridFS collections).
+- **Take from delta** (`analytiq_data/blobstore/`, `design/blob-stores.md`): one contract test suite every
+  backend runs; S3-compatible settings (`S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_PATH_STYLE`) and
+  optional SSE; signed URLs, with the app's own signed links (`BLOB_SIGNER=proxy`) for the local disk; a
+  deletion outbox and sweeper (`blob_outbox.py`, `blob_janitor.py`) so an object is never orphaned by a
+  restart between the database write and the store call; the store's identity (bucket and prefix, never a
+  path) recorded at setup. Azure and GCS only when a customer needs them (written but untested in delta).
+- Textract still reads from S3; on a non-S3 store, OCR uploads to the scratch bucket as today.
+- Update [flow_ocr_cache_plan.md](flow_ocr_cache_plan.md) to build on the blob store instead of a new
+  GridFS bucket.
+
+## 4. Knowledge bases as in delta (L)
+
+Move to delta's model ([design/knowledge-base.md](../../doc-router-delta/docs/design/knowledge-base.md)):
+**one index per team, searched by scope**, and a knowledge base is a **saved scope**.
+
+| | doc-router today | After this item (as delta) |
+|---|---|---|
+| Knowledge bases | Many, each its own collection of vectors, defined by tags | A saved scope: name, description, scope (tags, cases, documents, a filter), chat system prompt, preferred model. Nothing is copied |
+| What is indexed | Every document with a KB's tags; a document in three KBs three times | Documents with a **kept tag** (up to a page limit), and scopes **prepared** for a search; each document once |
+| Filter data | A snapshot of tags, upload date and metadata on every vector | None: the scope is resolved to document ids at query time |
+| Embedding model and chunking | Per KB | Per team; a change re-indexes in the background |
+| Index lifetime | Forever, plus a periodic reconcile | Kept-tag documents while they have the tag; prepared documents until unused for a period (**eviction**, default 30 days) |
+| Chat | Threads stored on the server | Stateless: the browser keeps the history and sends it; streamed, with numbered citations to a document's page |
+
+**What to build:**
+
+- **The index:** chunks and embeddings per document per team, chunked and embedded once; identical chunk
+  text reuses its embedding (doc-router's `embedding_cache` already does this).
+- **Kept tags** with page limits (delta: 5,000 pages per tag, 50,000 across the team; the earliest tagged
+  documents that fit are kept), and **eviction** of documents prepared for a search and unused.
+- **Scopes and preparing them:** coverage of a scope (what is indexed, what needs OCR and how many pages),
+  and Prepare, which OCRs and indexes the rest, asking first above a page threshold. A scope is capped in
+  pages (delta: 5,000). Needs page counts (item 7, pulled forward as far as this item needs).
+- **Knowledge bases as saved scopes,** keeping `/v0/teams/{team}/knowledge-bases/...` and `kb_id`, so
+  prompts, flows (`kb_tool`) and the agent keep naming one.
+- **Screens:** a Search page (build a scope, search it, save it as a knowledge base), an Ask tab on the
+  Search page, the case page and a knowledge base, and the Knowledge base settings card (model, chunking,
+  kept tags with their documents and pages).
+
+**MongoDB, not Postgres.** Delta searches with an exact vector scan and `tsvector` in SQL, fused by
+reciprocal rank. Here: keep Atlas Search's `$rankFusion` over `$vectorSearch` and `$search`, with
+`$vectorSearch` filtered to the scope's document ids (`document_id` as a filter field of the vector index,
+`exact: true` when the scope is small enough), so one vector index serves the team instead of one per KB.
+Check that the Community Edition installs (`mongodb_community_edition_install.md`) support this.
+
+**Decide when it starts:**
+
+- Migrating existing knowledge bases: each becomes a saved scope of its tags, and its tags become kept
+  tags or not; its vectors are re-indexed into the team index or dropped and rebuilt.
+- Whether the per-KB embedding and chunking fields are accepted and ignored (delta) or removed, given the
+  clean API break of item 1.
+- The default limits, checked against real case and tag sizes.
+
+## 5. Server-side bulk runs and the Jobs page (M)
+
+Bulk OCR and prompt runs as tracked server-side runs: an estimate first, then pause, resume, cancel,
+retry failed and delete; jobs at a lower queue priority than interactive work; "Run missing", "Run
+stale only" and "Run again"; several prompts at once, by prompt tag or by the documents' own tags.
+Today `DocumentBulkRunOCR` and `DocumentBulkRunLLM` loop in the browser: a closed tab stops the run
+and nothing records it.
+
+## 6. Stale results (S–M)
+
+Mark a result stale when its prompt or schema version changes, so bulk runs can redo only the stale
+ones (item 5). Check first what doc-router already records about the prompt version of a result.
+
+## 7. Page counts (S)
+
+`pages_counted` on a document, set at upload, conversion and OCR. Feeds the knowledge base limits
+(item 4), the bulk estimates (item 5) and usage.
+
+## 8. History retention (S)
+
+A sysadmin sets how long bulk runs, LLM output, flow executions, the webhook delivery log and failed
+jobs are kept; an hourly cleanup deletes the rest. Folds in `flow_execution_pruning_plan.md`.
+
+## 9. Filters panel and metadata columns (S–M)
+
+Any number of filters on Documents and Cases (path, extension, any metadata key, the case's fields,
+tags), kept in the URL; a metadata column picker from the keys in use. One filter shared by the list,
+the bulk actions (item 5), tag rules (item 10) and knowledge base scopes (item 4). Compare with today's
+document search before starting.
+
+## 10. Tag rules (M)
+
+Named rules give tags to new documents from their name, metadata and case; "Save as rule" from the
+filter (item 9); import and export as JSON. In delta rules apply only to what connectors create; here
+they must apply to uploads, email intake and flows instead.
+
+## 11. More webhook events (S–M)
+
+From 4 events to delta's set: add `ocr.completed`, `ocr.error`, `bulk_run.completed`,
+`document.deleted` and a test event; Standard Webhooks signatures, secret rotation, backoff for a dead
+endpoint, and a Deliveries tab.
+
+## 12. Retention per team and tag (M)
+
+A period per team and per tag after which results (and optionally the documents) are deleted, plus a
+bulk delete confirmed by typing the count.
+
+## 13. OCR boxes and click-to-find (M)
+
+OCR output stored as PAGE XML pages for every engine; the box overlay drawn from them; a result's
+value, clicked, is found and highlighted on the PDF. The viewer draws Textract boxes today.
+
+## 14. PDF viewer (M)
+
+Range requests on the file route (served from the blob store, item 3), PDFs linearized when stored (and
+a backfill), annotations saved as a copy.
+
+## 15. A diagnostics file for support (S)
+
+A sysadmin downloads a zip with recent logs, versions (image tag, AMI ID), queue state and settings with
+every secret removed, and sends it to us. Fits the Marketplace AMI. Not built in delta either.
+
+## 16. Live updates (M)
+
+One WebSocket per tab that says *what changed*; the page refetches through the existing routes, and
+polling stays the fallback. Delta's design uses Postgres `LISTEN/NOTIFY`; here, MongoDB change streams
+(they need a replica set). Not built in delta either.
+
+## 17. API access with an identity provider's token (M)
+
+API clients authenticate with Okta or Entra access tokens (client credentials), with admin pages for the
+providers and the clients. When a customer asks.
+
+## 18. OpenTelemetry (S–M)
+
+Traces and metrics, off by default. When a customer asks.
