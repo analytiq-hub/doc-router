@@ -27,9 +27,24 @@ curl -fsSL https://raw.githubusercontent.com/analytiq-hub/doc-router/main/tools/
 
 The script prints URLs and sign-in credentials after `up`. More detail: [Docker setup](./docs/INSTALL.docker.md), [docrouter_docker](./docs/docrouter_docker.md), and [`tools/run-doc-router-docker.sh`](./tools/run-doc-router-docker.sh).
 
+# Development
+
+Needs [uv](https://docs.astral.sh/uv/), Node.js 24, MongoDB and a `.env` at the repository root
+([.env.example.local](./.env.example.local)). `uv run` installs the Python dependencies (`uv.lock`)
+into `.venv` before every command.
+
+```bash
+uv run init     # first-time setup: TypeScript packages, the flows Code node runtime
+uv run dev      # migrations, FastAPI (:8000), the worker and the Vite frontend (:5173)
+uv run tests    # the Python tests (uv run tests -h lists the other sets)
+```
+
+Every command has `-h`; they are listed under `[project.scripts]` in [pyproject.toml](./pyproject.toml).
+Step by step: [Local Development Setup](./docs/INSTALL.local_devel.md).
+
 # Tech stack
-* NextJS, NextAuth, MaterialUI, TailwindCSS
-* FastAPI
+* React, Vite, TailwindCSS, shadcn/ui, React Flow
+* FastAPI, with session cookies and OAuth
 * MongoDB
 * Pydantic
 * LiteLLM
@@ -55,5 +70,5 @@ The script prints URLs and sign-in credentials after `up`. More detail: [Docker 
   * [AWS Setup](./docs/INSTALL.aws.md)
 * Development
   * [Environment Variables Guide](./docs/env.md)
-  * [Database Migrations Guide](./backend/analytiq_data/migrations/MIGRATIONS.md)
+  * [Database Migrations Guide](./packages/python/analytiq_data/migrations/MIGRATIONS.md)
 
