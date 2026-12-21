@@ -70,6 +70,15 @@ describe('DocRouterTeam knowledge bases and the knowledge index', () => {
     expect(http.post).toHaveBeenCalledWith(`${base}/knowledge/index/d1`, {}, { params: { force: true } });
   });
 
+  test("a scope's documents and a document's passages are listed", async () => {
+    await client.listKnowledgeDocuments({ tag_ids: ['t1'] }, { states: ['failed'], limit: 20 });
+    expect(http.post).toHaveBeenCalledWith(`${base}/knowledge/documents`, { scope: { tag_ids: ['t1'] }, states: ['failed'], limit: 20 });
+    await client.listKnowledgeBaseDocuments('kb1', { states: ['failed', 'indexing'], skip: 50 });
+    expect(http.get).toHaveBeenCalledWith(`${base}/knowledge-bases/kb1/documents`, { params: { states: 'failed,indexing', skip: 50, limit: undefined } });
+    await client.getDocumentPassages('d1', { skip: 10, limit: 5 });
+    expect(http.get).toHaveBeenCalledWith(`${base}/knowledge/index/d1/passages`, { params: { skip: 10, limit: 5 } });
+  });
+
   test('kept tags are read, previewed and set', async () => {
     await client.getKeptTags();
     expect(http.get).toHaveBeenCalledWith(`${base}/knowledge/kept-tags`);

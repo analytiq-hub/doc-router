@@ -71,6 +71,8 @@ MongoDB) it falls back to vector search, as doc-router does today.
 | Route | Who |
 |---|---|
 | `POST /v0/teams/{team}/knowledge/index/{document_id}` (`?force`), `GET` the same | runs.execute / documents.read |
+| `GET /v0/teams/{team}/knowledge/index/{document_id}/passages` (added after the port) | documents.read |
+| `POST /v0/teams/{team}/knowledge/documents`, `GET .../knowledge-bases/{kb_id}/documents` (added after the port) | documents.read |
 | `POST /v0/teams/{team}/knowledge/search`, `/coverage`, `/prepare` | documents.read (prepare: runs.execute) |
 | `GET /v0/teams/{team}/knowledge/kept-tags`, `POST .../kept-tags/preview`, `PUT .../kept-tags` | documents.read / team admin |
 | `POST /v0/teams/{team}/knowledge/chat` | documents.read |
@@ -90,6 +92,8 @@ MongoDB) it falls back to vector search, as doc-router does today.
 3. **Screens**, ported from delta's frontend: the Search page (scope builder, search, save as a knowledge
    base, Ask), the knowledge bases page and dialog, the Knowledge base and Kept indexed cards in the
    team settings, a document's index status, the prompt's knowledge field, the case page's Ask tab.
+   Added after the port, in both products: a document's passages (View passages) and a knowledge
+   base's Documents tab (its scope's documents with their index state).
 4. **Clients and docs**: the TypeScript and Python SDKs, the MCP server, `docs/knowledge_base/`,
    the website's knowledge base pages (with the release).
 

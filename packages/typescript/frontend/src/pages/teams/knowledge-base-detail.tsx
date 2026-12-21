@@ -7,6 +7,7 @@ import { useDeleteKnowledgeBase, useKnowledgeBase } from '@/api/kbQueries'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { KnowledgeBaseDialog } from '@/components/KnowledgeBaseDialog'
+import { KnowledgeDocuments } from '@/components/KnowledgeDocuments'
 import { PageHeader } from '@/components/PageHeader'
 import { TeamPageContainer } from '@/components/TeamPageContainer'
 import { ScopeTabs } from '@/components/ScopeTabs'
@@ -20,7 +21,8 @@ import { CAP_CONFIG_WRITE, CAP_RUNS_EXECUTE } from '@/utils/teamCapabilities'
 const notFound = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { status?: number }).status === 404
 
-/** One knowledge base: search its documents, or ask about them. A chat uses the knowledge base's
+/** One knowledge base: search its documents, ask about them, or list them with their index state
+ * and passages (Documents). A chat uses the knowledge base's
  * own instructions and model; the conversation stays in this browser. */
 export default function KnowledgeBaseDetailPage() {
   const { teamId = '', kbId: knowledgeBaseId = '' } = useParams()
@@ -85,7 +87,14 @@ export default function KnowledgeBaseDetailPage() {
         }
       />
       <div className="max-w-4xl">
-        <ScopeTabs teamId={teamId} scope={kb.scope} knowledgeBaseId={kb.id} storageKey={`kb:${kb.id}`} canPrepare={canRun} />
+        <ScopeTabs
+          teamId={teamId}
+          scope={kb.scope}
+          knowledgeBaseId={kb.id}
+          storageKey={`kb:${kb.id}`}
+          canPrepare={canRun}
+          after={[{ value: 'documents', label: 'Documents', content: <KnowledgeDocuments teamId={teamId} knowledgeBaseId={kb.id} /> }]}
+        />
       </div>
       {editing ? <KnowledgeBaseDialog teamId={teamId} existing={kb} onClose={() => setEditing(false)} /> : null}
       <ConfirmDialog

@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type {
   KbConfig,
+  KbDocumentState,
   KbKeptTag,
   KbScope,
   KnowledgeBase,
@@ -23,6 +24,9 @@ export const kbKeys = {
   keptTags: (teamId: string) => [...kbKeys.knowledge(teamId), 'kept-tags'] as const,
   documentIndex: (teamId: string, documentId: string) =>
     [...kbKeys.knowledge(teamId), 'index', documentId] as const,
+  passages: (teamId: string, documentId: string) => [...kbKeys.knowledge(teamId), 'passages', documentId] as const,
+  documents: (teamId: string, kbId: string, states: KbDocumentState[], skip: number) =>
+    [...kbKeys.knowledge(teamId), 'documents', kbId, states, skip] as const,
   team: (teamId: string) => ['team', teamId, 'kb-settings'] as const,
   cases: (teamId: string, search: string) => ['team', teamId, 'cases', 'picker', search] as const,
 }
@@ -150,14 +154,42 @@ export function useDocumentIndex(teamId: string, documentId: string, enabled = t
   })
 }
 
+const PASSAGES_PAGE = 50
+
+/** A document's passages as the index holds them, a page at a time (`fetchNextPage` for more). */
+export function useDocumentPassages(teamId: string, documentId: string, enabled = true) {
+  const api = useKbTeamApi(teamId)
+  return useInfiniteQuery({
+    queryKey: kbKeys.passages(teamId, documentId),
+    queryFn: ({ pageParam }) => api.getDocumentPassages(documentId, { skip: pageParam, limit: PASSAGES_PAGE }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.skip + last.passages.length < last.total_count ? last.skip + last.passages.length : undefined),
+    enabled,
+  })
+}
+
+/** The documents a knowledge base's scope matches, with their index states; it refreshes while
+ * some are being indexed. */
+export function useKnowledgeBaseDocuments(teamId: string, kbId: string, states: KbDocumentState[], skip: number, limit: number) {
+  const api = useKbTeamApi(teamId)
+  return useQuery({
+    queryKey: kbKeys.documents(teamId, kbId, states, skip),
+    queryFn: () => api.listKnowledgeBaseDocuments(kbId, { states, skip, limit }),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => ((query.state.data?.counts.indexing ?? 0) > 0 ? 3000 : false),
+  })
+}
+
 /** Queue a document's index (`force` makes its passages again). */
 export function useIndexDocument(teamId: string) {
   const api = useKbTeamApi(teamId)
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ documentId, force }: { documentId: string; force?: boolean }) => api.indexDocument(documentId, force ?? false),
-    onSuccess: (_data, { documentId }) =>
-      client.invalidateQueries({ queryKey: kbKeys.documentIndex(teamId, documentId) }),
+    onSuccess: (_data, { documentId }) => {
+      void client.invalidateQueries({ queryKey: kbKeys.documentIndex(teamId, documentId) })
+      void client.invalidateQueries({ queryKey: [...kbKeys.knowledge(teamId), 'documents'] })
+    },
   })
 }
 

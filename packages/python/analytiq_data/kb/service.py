@@ -6,6 +6,8 @@
   the team's ``auto_ocr_pages``;
 * ``search``: the hybrid query over the passages of a scope (``query.py``), with neighbouring
   passages, answering from what is indexed with the coverage beside the results;
+* ``document_states``: the scope's documents one by one, with their index state (a knowledge
+  base's Documents tab);
 * ``evict``: delete the passages of documents unused for ``eviction_days`` (OCR text stays).
 """
 
@@ -31,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 USED_EVERY = timedelta(hours=1)  # a search marks its documents used at most this often
 STATES = ("indexed", "indexing", "skipped", "failed", "not_indexed", "not_ready")
-DOC_FIELDS = {"_id": 1, "page_count": 1, "pages_counted": 1, "state": 1, "user_file_name": 1, "pdf_file_name": 1, "case_id": 1}
+DOC_FIELDS = {"_id": 1, "page_count": 1, "pages_counted": 1, "state": 1, "user_file_name": 1, "pdf_file_name": 1, "case_id": 1, "upload_date": 1}
 
 
 class ScopeTooLarge(Exception):
@@ -130,6 +132,51 @@ async def coverage(analytiq_client, team_id: str, scope: Scope | Sequence[Scope]
         "ocr": ocr,
         "page_limit": cfg.scope_page_limit,
         "auto_ocr_pages": cfg.auto_ocr_pages,
+    }
+
+
+async def document_states(
+    analytiq_client,
+    team_id: str,
+    scope: Scope | Sequence[Scope],
+    *,
+    states: Sequence[str] = (),
+    skip: int = 0,
+    limit: int = 50,
+) -> dict:
+    """The scope's documents, oldest upload first, each with its state (as ``coverage`` counts them),
+    its passages and its last error; ``states`` keeps only those. ``total_count`` is after that filter,
+    ``counts`` before it."""
+    docs = await scope_documents(analytiq_client, team_id, scope)
+    rows = await _rows(analytiq_client, [str(d["_id"]) for d in docs])
+    counts = {s: 0 for s in STATES}
+    listed = []
+    for doc in docs:
+        row = rows.get(str(doc["_id"]))
+        state = _state(doc, row)
+        counts[state] += 1
+        if not states or state in states:
+            listed.append((doc, row or {}, state))
+    return {
+        "documents": [
+            {
+                "document_id": str(doc["_id"]),
+                "document_name": doc.get("user_file_name") or "",
+                "case_id": doc.get("case_id"),
+                "upload_date": doc.get("upload_date"),
+                "page_count": _pages(doc),
+                "state": state,
+                "status_detail": row.get("status_detail"),
+                "error": row.get("error"),
+                "chunk_count": row.get("chunk_count"),
+                "completed_at": row.get("completed_at"),
+            }
+            for doc, row, state in listed[skip : skip + limit]
+        ],
+        "total_count": len(listed),
+        "counts": counts,
+        "skip": skip,
+        "limit": limit,
     }
 
 

@@ -79,6 +79,9 @@ import {
   KbSearchRequest,
   KbSearchResponse,
   KbDocumentIndex,
+  KbPassagesResponse,
+  KbScopeDocumentsParams,
+  KbScopeDocumentsResponse,
   KbKeptTag,
   KbKeptTags,
   KbKeptTagPreview,
@@ -837,6 +840,13 @@ export class DocRouterTeam {
     return this.http.get<KbCoverage>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/coverage`);
   }
 
+  /** The documents the knowledge base's scope matches now, each with its index state. */
+  async listKnowledgeBaseDocuments(kbId: string, params: KbScopeDocumentsParams = {}): Promise<KbScopeDocumentsResponse> {
+    return this.http.get<KbScopeDocumentsResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/documents`, {
+      params: { states: params.states?.join(','), skip: params.skip, limit: params.limit },
+    });
+  }
+
   async prepareKnowledgeBase(kbId: string, confirm = false): Promise<KbPrepareResponse> {
     return this.http.post<KbPrepareResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/prepare`, { confirm });
   }
@@ -854,6 +864,16 @@ export class DocRouterTeam {
   /** Index what a scope is missing; above the team's OCR allowance it asks for ``confirm`` first. */
   async prepareKnowledge(scope: KbScope, confirm = false): Promise<KbPrepareResponse> {
     return this.http.post<KbPrepareResponse>(`/v0/teams/${this.teamId}/knowledge/prepare`, { scope, confirm });
+  }
+
+  /** A scope's documents, oldest upload first, each with its index state. */
+  async listKnowledgeDocuments(scope: KbScope, params: KbScopeDocumentsParams = {}): Promise<KbScopeDocumentsResponse> {
+    return this.http.post<KbScopeDocumentsResponse>(`/v0/teams/${this.teamId}/knowledge/documents`, { scope, ...params });
+  }
+
+  /** A document's passages as the index holds them, in order. */
+  async getDocumentPassages(documentId: string, params: { skip?: number; limit?: number } = {}): Promise<KbPassagesResponse> {
+    return this.http.get<KbPassagesResponse>(`/v0/teams/${this.teamId}/knowledge/index/${documentId}/passages`, { params });
   }
 
   async getDocumentIndex(documentId: string): Promise<KbDocumentIndex> {

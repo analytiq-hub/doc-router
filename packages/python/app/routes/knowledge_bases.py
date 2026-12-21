@@ -25,9 +25,16 @@ from analytiq_data.kb import Scope, ScopeTooLarge
 from analytiq_data.kb.chat import ChatRefused, chat_events, plan_chat
 from analytiq_data.kb.index import team_kb_config
 from analytiq_data.kb.scope import scope_of
-from analytiq_data.kb.service import coverage, prepare, scope_dict, scope_documents
+from analytiq_data.kb.service import coverage, document_states, prepare, scope_dict, scope_documents
 from app.models import User
-from app.routes.knowledge import KbSearchRequest, KbSearchResponse, load_knowledge_base, run_search
+from app.routes.knowledge import (
+    KbScopeDocumentsResponse,
+    KbSearchRequest,
+    KbSearchResponse,
+    check_states,
+    load_knowledge_base,
+    run_search,
+)
 from app.team_auth import require_team_config_write, require_team_documents_read, require_team_runs_execute
 
 logger = logging.getLogger(__name__)
@@ -258,6 +265,24 @@ async def knowledge_base_coverage(team_id: str, kb_id: str, current_user: User =
     kb = await load_knowledge_base(team_id, kb_id)
     client = _client()
     return await coverage(client, team_id, scope_of(kb.get("scope")), await team_kb_config(client, team_id))
+
+
+@knowledge_bases_router.get(
+    "/v0/teams/{team_id}/knowledge-bases/{kb_id}/documents", response_model=KbScopeDocumentsResponse
+)
+async def knowledge_base_documents(
+    team_id: str,
+    kb_id: str,
+    states: str | None = Query(None, description="Only these states, comma-separated"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    current_user: User = Depends(require_team_documents_read),
+):
+    """The documents the knowledge base's scope matches now (as ``POST .../knowledge/documents``)."""
+    kb = await load_knowledge_base(team_id, kb_id)
+    return await document_states(
+        _client(), team_id, scope_of(kb.get("scope")), states=check_states([x for x in (states or "").split(",") if x]), skip=skip, limit=limit
+    )
 
 
 class PrepareRequest(BaseModel):

@@ -1662,6 +1662,56 @@ export interface KbDocumentIndex {
   current: boolean;
 }
 
+/** One passage of a document as the index holds it (GET .../knowledge/index/{id}/passages). */
+export interface KbPassage {
+  chunk_index: number;
+  content: string;
+  token_count: number;
+  page_start: number;
+  page_end: number;
+  heading_path: string | null;
+  chunk_type: string;
+}
+
+export interface KbPassagesResponse {
+  document_id: string;
+  passages: KbPassage[];
+  total_count: number;
+  skip: number;
+  limit: number;
+}
+
+export type KbDocumentState = 'indexed' | 'indexing' | 'skipped' | 'failed' | 'not_indexed' | 'not_ready';
+
+/** One document of a scope with its index state (a knowledge base's Documents tab). */
+export interface KbScopeDocument {
+  document_id: string;
+  document_name: string;
+  case_id: string | null;
+  upload_date: string | null;
+  page_count: number;
+  state: KbDocumentState;
+  status_detail: string | null;
+  error: string | null;
+  chunk_count: number | null;
+  completed_at: string | null;
+}
+
+export interface KbScopeDocumentsParams {
+  states?: KbDocumentState[];
+  skip?: number;
+  limit?: number;
+}
+
+export interface KbScopeDocumentsResponse {
+  documents: KbScopeDocument[];
+  total_count: number;
+  /** Every state's count, before the ``states`` filter. */
+  counts: Record<KbDocumentState, number>;
+  skip: number;
+  limit: number;
+}
+
 export interface KbKeptTag {
   tag_id: string;
   /** Pages; the team's ``kept_tag_page_limit`` when absent. */

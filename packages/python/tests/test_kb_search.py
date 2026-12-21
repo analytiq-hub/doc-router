@@ -162,6 +162,62 @@ async def test_coverage_and_preparation(test_db, embedded, no_search_indexes):
 
 
 @pytest.mark.asyncio
+async def test_a_scopes_documents_are_listed_with_their_states(test_db, embedded, no_search_indexes, mock_auth):
+    tag = str((await test_db.tags.insert_one({"team_id": TEST_TEAM_ID, "name": "water"})).inserted_id)
+    start = datetime.now(UTC) - timedelta(days=3)
+    indexed = await _doc(test_db, ["Water damage. " * 40], tags=[tag], name="a.pdf", upload_date=start)
+    await get_chunks(_client(), TEST_TEAM_ID, indexed)
+    waiting = await _doc(test_db, None, tags=[tag], page_count=4, name="b.pdf", upload_date=start + timedelta(days=1))
+    converting = await _doc(test_db, None, tags=[tag], pdf=False, name="c.docx", upload_date=start + timedelta(days=2))
+    await _doc(test_db, ["Elsewhere."], tags=[str(ObjectId())])  # not in the scope
+
+    base = f"/v0/teams/{TEST_TEAM_ID}"
+    r = client.post(f"{base}/knowledge/documents", json={"scope": {"tag_ids": [tag]}}, headers=get_auth_headers())
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [d["document_id"] for d in body["documents"]] == [indexed, waiting, converting]  # oldest first
+    assert [d["state"] for d in body["documents"]] == ["indexed", "not_indexed", "not_ready"]
+    first = body["documents"][0]
+    assert first["document_name"] == "a.pdf" and first["chunk_count"] > 0 and first["completed_at"]
+    assert body["documents"][1]["page_count"] == 4 and body["documents"][1]["chunk_count"] is None
+    assert body["total_count"] == 3 and body["counts"]["indexed"] == 1 and body["counts"]["not_ready"] == 1
+
+    # Only some states, and paging: total_count is after the filter, counts before it.
+    r = client.post(f"{base}/knowledge/documents", json={"scope": {"tag_ids": [tag]}, "states": ["not_indexed", "not_ready"], "limit": 1, "skip": 1}, headers=get_auth_headers())
+    body = r.json()
+    assert [d["document_id"] for d in body["documents"]] == [converting] and body["total_count"] == 2 and body["counts"]["indexed"] == 1
+    bad = client.post(f"{base}/knowledge/documents", json={"scope": {"tag_ids": [tag]}, "states": ["lost"]}, headers=get_auth_headers())
+    assert bad.status_code == 400
+
+    # A knowledge base lists what its scope matches now.
+    r = client.post(f"{base}/knowledge-bases", json={"name": "Water", "scope": {"tag_ids": [tag]}}, headers=get_auth_headers())
+    assert r.status_code == 200, r.text
+    kb = r.json()
+    r = client.get(f"{base}/knowledge-bases/{kb['id']}/documents", params={"states": "indexed,failed"}, headers=get_auth_headers())
+    assert r.status_code == 200, r.text
+    assert [d["document_id"] for d in r.json()["documents"]] == [indexed]
+
+
+@pytest.mark.asyncio
+async def test_a_documents_passages_are_listed_in_order(test_db, embedded, no_search_indexes, mock_auth):
+    doc = await _doc(test_db, ["# Policy\n\n" + "Water damage is covered. " * 300, "Fire is excluded. " * 200])
+    base = f"/v0/teams/{TEST_TEAM_ID}/knowledge/index/{doc}/passages"
+    empty = client.get(base, headers=get_auth_headers()).json()
+    assert empty["passages"] == [] and empty["total_count"] == 0  # not indexed yet
+    await get_chunks(_client(), TEST_TEAM_ID, doc)
+    whole = client.get(base, params={"limit": 500}, headers=get_auth_headers()).json()
+    passages = whole["passages"]
+    assert whole["total_count"] == len(passages) > 2
+    assert [p["chunk_index"] for p in passages] == list(range(len(passages)))
+    assert passages[0]["page_start"] == 1 and passages[-1]["page_end"] == 2
+    assert all(p["content"] and p["token_count"] > 0 and p["chunk_type"] for p in passages)
+    assert "embedding" not in passages[0]
+    page = client.get(base, params={"skip": 1, "limit": 1}, headers=get_auth_headers()).json()
+    assert [p["chunk_index"] for p in page["passages"]] == [1] and page["total_count"] == whole["total_count"]
+    assert client.get(f"/v0/teams/{TEST_TEAM_ID}/knowledge/index/{ObjectId()}/passages", headers=get_auth_headers()).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_a_preparation_over_the_ocr_allowance_asks_first(test_db):
     tag = str(ObjectId())
     await _doc(test_db, None, tags=[tag], page_count=300)

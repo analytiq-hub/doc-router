@@ -21,7 +21,11 @@ Searching a scope and preparing it:
 The index of one document:
 
 * ``POST /v0/teams/{team}/knowledge/index/{document_id}?force=``: queue the document's index;
-* ``GET /v0/teams/{team}/knowledge/index/{document_id}``: its status, and whether it is current.
+* ``GET /v0/teams/{team}/knowledge/index/{document_id}``: its status, and whether it is current;
+* ``GET /v0/teams/{team}/knowledge/index/{document_id}/passages``: its passages, in order (paged).
+
+A scope's documents, each with its index state (``POST /v0/teams/{team}/knowledge/documents``).
+Added in doc-router and delta together, after the port.
 """
 
 from __future__ import annotations
@@ -36,10 +40,10 @@ from pydantic import BaseModel, Field, ValidationError
 import analytiq_data as ad
 from analytiq_data.kb import KeptTag, Scope, ScopeTooLarge, apply_kb_config_update, merge_kb_config
 from analytiq_data.kb.embeddings import EmbeddingError
-from analytiq_data.kb.index import passages_current, queue_index, team_kb_config
+from analytiq_data.kb.index import chunks_of, passages_current, queue_index, read_chunks, team_kb_config
 from analytiq_data.kb.kept import kept_summary, preview, rebalance, validate_kept_tags
 from analytiq_data.kb.scope import ScopeFilter, scope_of
-from analytiq_data.kb.service import check_scope_size, coverage, mark_used, prepare, search
+from analytiq_data.kb.service import STATES, check_scope_size, coverage, document_states, mark_used, prepare, search
 from app.models import User
 from app.team_auth import (
     require_team_admin_capability,
@@ -120,6 +124,110 @@ async def get_document_index(team_id: str, document_id: str, current_user: User 
     )
 
 
+class KbScopeRequest(BaseModel):
+    scope: Scope
+
+
+class KbPassage(BaseModel):
+    chunk_index: int
+    content: str
+    token_count: int
+    page_start: int
+    page_end: int
+    heading_path: str | None = None
+    chunk_type: str
+
+
+class KbPassagesResponse(BaseModel):
+    document_id: str
+    passages: list[KbPassage]
+    total_count: int
+    skip: int
+    limit: int
+
+
+@knowledge_router.get(
+    "/v0/teams/{team_id}/knowledge/index/{document_id}/passages", response_model=KbPassagesResponse
+)
+async def get_document_passages(
+    team_id: str,
+    document_id: str,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    current_user: User = Depends(require_team_documents_read),
+):
+    """The document's passages as the index holds them (text, pages, heading, kind), in document
+    order: what a search can find. None when the document is not indexed."""
+    await _document(team_id, document_id)
+    client = _client()
+    total = await chunks_of(client, team_id).count_documents({"document_id": document_id})
+    chunks = await read_chunks(client, team_id, document_id, skip=skip, limit=limit) if total else []
+    return KbPassagesResponse(
+        document_id=document_id,
+        passages=[
+            KbPassage(
+                chunk_index=c.index,
+                content=c.text,
+                token_count=c.token_count,
+                page_start=c.page_start,
+                page_end=c.page_end,
+                heading_path=c.heading_path,
+                chunk_type=c.chunk_type,
+            )
+            for c in chunks
+        ],
+        total_count=total,
+        skip=skip,
+        limit=limit,
+    )
+
+
+class KbScopeDocument(BaseModel):
+    document_id: str
+    document_name: str
+    case_id: str | None = None
+    upload_date: datetime | None = None
+    page_count: int
+    # indexed, indexing, skipped (no text), failed, not_indexed, not_ready (still being converted)
+    state: str
+    status_detail: str | None = None
+    error: str | None = None
+    chunk_count: int | None = None
+    completed_at: datetime | None = None
+
+
+class KbScopeDocumentsResponse(BaseModel):
+    documents: list[KbScopeDocument]
+    total_count: int
+    counts: dict[str, int]
+    skip: int
+    limit: int
+
+
+def check_states(states: list[str]) -> list[str]:
+    unknown = [s for s in states if s not in STATES]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown state {unknown[0]!r}; one of {', '.join(STATES)}")
+    return states
+
+
+class KbScopeDocumentsRequest(KbScopeRequest):
+    states: list[str] = Field(default_factory=list)
+    skip: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=500)
+
+
+@knowledge_router.post("/v0/teams/{team_id}/knowledge/documents", response_model=KbScopeDocumentsResponse)
+async def scope_documents_list(
+    team_id: str, request: KbScopeDocumentsRequest, current_user: User = Depends(require_team_documents_read)
+):
+    """The scope's documents, oldest upload first, each with its index state, passages and last
+    error; ``states`` keeps only those states (``counts`` has them all)."""
+    return await document_states(
+        _client(), team_id, request.scope, states=check_states(request.states), skip=request.skip, limit=request.limit
+    )
+
+
 # -- search, coverage and preparation -------------------------------------------------------------
 
 
@@ -182,10 +290,6 @@ class KbSearchResponse(BaseModel):
     skip: int
     top_k: int
     coverage: dict
-
-
-class KbScopeRequest(BaseModel):
-    scope: Scope
 
 
 class KbPrepareRequest(KbScopeRequest):

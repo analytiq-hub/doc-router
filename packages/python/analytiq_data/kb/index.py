@@ -146,8 +146,15 @@ async def reindex_stale(analytiq_client, team_id: str, cfg: KbConfig) -> int:
 # -- reading --------------------------------------------------------------------------------------
 
 
-async def read_chunks(analytiq_client, team_id: str, doc_id: str) -> list[StoredChunk]:
-    rows = chunks_of(analytiq_client, team_id).find({"document_id": doc_id}, {"embedding": 0}).sort("chunk_index", 1)
+async def read_chunks(analytiq_client, team_id: str, doc_id: str, *, skip: int = 0, limit: int = 0) -> list[StoredChunk]:
+    """The document's passages in order (``skip`` and ``limit`` page them; 0 is no limit)."""
+    rows = (
+        chunks_of(analytiq_client, team_id)
+        .find({"document_id": doc_id}, {"embedding": 0})
+        .sort("chunk_index", 1)
+        .skip(skip)
+        .limit(limit)
+    )
     return [
         StoredChunk(
             index=r["chunk_index"],

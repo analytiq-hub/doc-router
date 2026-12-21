@@ -825,6 +825,9 @@ const coverage = await client.knowledgeBaseCoverage(kb.kb_id);
 const prepared = await client.prepareKnowledgeBase(kb.kb_id);
 if (prepared.status === 'confirmation_required') await client.prepareKnowledgeBase(kb.kb_id, true);
 
+// The documents its scope matches, with their index state (or any scope's: listKnowledgeDocuments)
+const docs = await client.listKnowledgeBaseDocuments(kb.kb_id, { states: ['failed'], limit: 50 });
+
 // Search a knowledge base, or any scope
 const hits = await client.searchKnowledgeBase(kb.kb_id, { query: 'water damage deductible', top_k: 5 });
 const inCase = await client.searchKnowledge({ query: 'deductible', scope: { case_ids: ['CASE-1'] } });
@@ -841,8 +844,9 @@ await client.chatKnowledgeStream(
   kb.kb_id,
 );
 
-// A document's index, and the kept tags (team admins)
+// A document's index and its passages, and the kept tags (team admins)
 const index = await client.getDocumentIndex('doc-123');
+const passages = await client.getDocumentPassages('doc-123', { skip: 0, limit: 50 });
 await client.setKeptTags([{ tag_id: 'tag-1', page_limit: 5000 }]);
 ```
 

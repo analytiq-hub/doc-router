@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { useDocumentIndex, useIndexDocument } from '@/api/kbQueries'
+import { DocumentPassagesDialog } from '@/components/DocumentPassagesDialog'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,9 +26,11 @@ export function DocumentIndex({
 }) {
   const index = useDocumentIndex(teamId, documentId)
   const queue = useIndexDocument(teamId)
+  const [viewing, setViewing] = useState(false)
   const found = index.data
   const busy = found?.status === 'queued' || found?.status === 'running'
   const stale = found?.status === 'completed' && !found.current
+  const hasPassages = (found?.chunk_count ?? 0) > 0 && found?.status !== 'evicted'
 
   let summary: string
   if (!found) summary = ''
@@ -52,26 +56,34 @@ export function DocumentIndex({
         </>
       )}
       <ErrorAlert error={index.error ?? queue.error} />
-      {canRun && readable ? (
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || queue.isPending}
-            onClick={() =>
-              queue.mutate(
-                { documentId, force: found?.status === 'completed' && !stale },
-                {
-                  onSuccess: () => toast.success('Queued: the document is being made searchable'),
-                  onError: (error) => toast.error(`Could not queue it: ${getApiErrorMsg(error)}`),
-                },
-              )
-            }
-          >
-            {label}
-          </Button>
+      {hasPassages || (canRun && readable) ? (
+        <div className="flex flex-wrap gap-2">
+          {hasPassages ? (
+            <Button variant="outline" size="sm" onClick={() => setViewing(true)}>
+              View passages
+            </Button>
+          ) : null}
+          {canRun && readable ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || queue.isPending}
+              onClick={() =>
+                queue.mutate(
+                  { documentId, force: found?.status === 'completed' && !stale },
+                  {
+                    onSuccess: () => toast.success('Queued: the document is being made searchable'),
+                    onError: (error) => toast.error(`Could not queue it: ${getApiErrorMsg(error)}`),
+                  },
+                )
+              }
+            >
+              {label}
+            </Button>
+          ) : null}
         </div>
       ) : null}
+      {viewing ? <DocumentPassagesDialog teamId={teamId} documentId={documentId} onClose={() => setViewing(false)} /> : null}
     </section>
   )
 }
