@@ -27,6 +27,7 @@ import io
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -88,11 +89,19 @@ async def team_kb_config(analytiq_client, team_id: str) -> KbConfig:
     return merge_kb_config((team or {}).get("kb_config"))
 
 
+# Bump when the Markdown made from an OCR result changes (``_ocr_markdown_pages``): passages made
+# from the earlier text are then no longer current, and the next index of each makes them again.
+# 2: Textract tables without the padding to column width.
+TEXT_VERSION = 2
+
+
 def chunk_config_hash(cfg: KbConfig) -> str:
     """What the passages depend on in the settings: the chunker, its size and overlap, and the
-    text preparation (not the embedding model, which has its own field)."""
+    text preparation (not the embedding model, which has its own field); and ``TEXT_VERSION``."""
     chunker, size, overlap = cfg.chunking.effective()
     document = {"chunker": chunker, "size": size, "overlap": overlap, "preprocess": cfg.chunking.preprocess.model_dump()}
+    if TEXT_VERSION > 1:
+        document["text_version"] = TEXT_VERSION
     return hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -348,18 +357,37 @@ async def _run_ocr(analytiq_client, doc: dict):
     return ocr_json
 
 
+_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+_SEPARATOR_CELL = re.compile(r"^:?-+:?$")
+
+
+def compact_markdown_tables(text: str) -> str:
+    """Markdown tables without the padding to column width that textractor writes (a row of a wide
+    table can be thousands of spaces long): each cell trimmed, a separator cell ``---`` (keeping its
+    alignment colons). Delta writes its tables this way; the rows then fit a passage under their header."""
+
+    def row(line: str) -> str:
+        cells = [c.strip() for c in _CELL_SPLIT.split(line.strip())[1:-1]]
+        if cells and all(_SEPARATOR_CELL.match(c) for c in cells):
+            cells = [(":" if c.startswith(":") else "") + "---" + (":" if c.endswith(":") and len(c) > 1 else "") for c in cells]
+        return "| " + " | ".join(cells) + " |"
+
+    return "\n".join(row(line) if _TABLE_ROW.match(line) else line for line in text.split("\n"))
+
+
 def _ocr_markdown_pages(ocr_json: Any, doc_id: str) -> list[str]:
     """The OCR result as Markdown pages: a Mistral or LLM result's own pages, Textract's through
-    textractor (tables as Markdown); the plain text pages when neither works."""
+    textractor (tables as Markdown, compacted); the plain text pages when neither works."""
     if ad.ocr.is_pages_markdown_ocr(ocr_json):
         pages = sorted(ocr_json.get("pages") or [], key=lambda p: p.get("index", 0))
-        return [p.get("markdown") or "" for p in pages]
+        return [compact_markdown_tables(p.get("markdown") or "") for p in pages]
     try:
         from textractor.data.markdown_linearization_config import MarkdownLinearizationConfig
 
         textract_doc = ad.aws.textract.open_textract_document_from_ocr_json(ocr_json, document_id=doc_id)
         config = MarkdownLinearizationConfig(table_linearization_format="markdown")
-        pages = [page.to_markdown(config=config) for page in (textract_doc.pages or [])]
+        pages = [compact_markdown_tables(page.to_markdown(config=config)) for page in (textract_doc.pages or [])]
         if pages:
             return pages
     except Exception as e:

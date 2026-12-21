@@ -15,7 +15,7 @@ from bson import ObjectId
 
 import analytiq_data as ad
 from analytiq_data.kb import EMBEDDING_MODELS
-from analytiq_data.kb.index import chunk_config_hash, get_chunks, team_kb_config
+from analytiq_data.kb.index import chunk_config_hash, compact_markdown_tables, get_chunks, team_kb_config
 from analytiq_data.kb.models import OPENAI_SMALL
 from tests.conftest_utils import TEST_TEAM_ID, client, get_auth_headers
 
@@ -101,6 +101,39 @@ async def test_a_document_is_indexed(test_db, embedded):
     # The page count comes from the OCR.
     doc = await test_db.docs.find_one({"_id": ObjectId(doc_id)})
     assert (doc["page_count"], doc["pages_counted"]) == (2, True)
+
+
+def test_markdown_tables_lose_their_padding():
+    padded = "\n".join([
+        "Intro text  with  spaces stays.",
+        "| Name" + " " * 300 + "| Amount   |",
+        "|" + "-" * 304 + "|:--------:|",
+        "| Water \\| flood" + " " * 290 + "|   1,200  |",
+    ])
+    assert compact_markdown_tables(padded).split("\n") == [
+        "Intro text  with  spaces stays.",
+        "| Name | Amount |",
+        "| --- | :---: |",
+        "| Water \\| flood | 1,200 |",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_wide_padded_table_makes_whole_table_passages(test_db, embedded):
+    """textractor pads a table's cells to the column width: a two-column page read as a table had
+    rows of 2,000 characters, cut by characters into passages of spaces with no header."""
+    width = 1000
+    rows = [f"| {'Clause ' + str(i) + ': ' + PARA[:200]:<{width}} | {'Note ' + str(i):<{width}} |" for i in range(60)]
+    table = "\n".join([f"| {'Policy':<{width}} | {'Remarks':<{width}} |", "|" + "-" * (width + 2) + "|" + "-" * (width + 2) + "|", *rows])
+    doc_id = await _document(test_db, ["## Schedule\n\n" + table])
+    chunks = await get_chunks(_client(), TEST_TEAM_ID, doc_id)
+    tables = [c for c in chunks if c.chunk_type == "table"]
+    assert len(tables) > 1
+    for c in tables:
+        lines = c.text.split("\n")
+        assert lines[:2] == ["| Policy | Remarks |", "| --- | --- |"]  # every passage is a table with its header
+        assert "  " not in c.text and len(lines) > 2
+    assert sum(c.text.count("| Clause ") for c in tables) >= 60
 
 
 @pytest.mark.asyncio

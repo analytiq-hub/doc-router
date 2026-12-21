@@ -121,6 +121,13 @@ def test_a_table_is_cut_by_rows_with_its_header():
     assert all(c.page_start == 1 for c in chunks)
 
 
+def test_a_table_at_the_end_of_the_text_keeps_its_last_row():
+    rows = "\n".join(f"| Row {i} | {i * 10} |" for i in range(5))
+    chunks = chunk_pages(["## Schedule\n\n| Item | Amount |\n| --- | --- |\n" + rows], _cfg())
+    assert [c.chunk_type for c in chunks] == ["prose", "table"]
+    assert chunks[1].text.rstrip().endswith("| Row 4 | 40 |")
+
+
 def test_the_heading_path_goes_in_front_of_the_embedded_text_only():
     pages = ["# Loss notice\n\nIntro.\n\n## Coverage\n\n" + PARA * 10]
     cfg = _cfg(

@@ -241,6 +241,11 @@ def _recursive_pieces(text: str, size: int, overlap: int, pre: ChunkingPreproces
         tokenizer="row", chunk_size=max(MIN_TABLE_ROWS, size // TOKENS_PER_TABLE_ROW)
     )
     pieces: list[Piece] = []
+    # Chonkie's Markdown parser leaves a table's last row out of the table when the text ends on it
+    # (it is then a prose passage with no header); a final line break keeps it in. Positions are
+    # unchanged: the break is after the end. Only then: it would move where prose is cut.
+    if text.rstrip(" ").endswith("|"):
+        text += "\n"
     for kind, body, start, end in _markdown_segments(MarkdownChef().parse(text), text):
         if not body.strip():
             continue
