@@ -44,7 +44,7 @@ client = DocRouterClient(
     api_token="your_team_api_token"       # Your team API token
 )
 
-# Your team ID (found in the URL: https://app.docrouter.ai/orgs/<team_id>)
+# Your team ID (found in the URL: https://app.docrouter.ai/teams/<team_id>)
 team_id = "your_team_id"
 ```
 

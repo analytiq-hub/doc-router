@@ -7,7 +7,7 @@ A Python client library for the Document Router API.
   ```bash
   pip install docrouter-sdk
   ```
-* Get your DocRouter team ID from the URL, e.g. `https://app.docrouter.ai/orgs/<docrouter_team_id>`
+* Get your DocRouter team ID from the URL, e.g. `https://app.docrouter.ai/teams/<docrouter_team_id>`
 * Create a team token. 
 * Run the `basic_docrouter_client.py` example:
   ```bash
