@@ -21,8 +21,8 @@ import { CAP_CONFIG_WRITE, CAP_RUNS_EXECUTE } from '@/utils/teamCapabilities'
 const notFound = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { status?: number }).status === 404
 
-/** One knowledge base: search its documents, ask about them, or list them with their index state
- * and passages (Documents). A chat uses the knowledge base's
+/** One knowledge base: its documents with their index state and passages (Documents, first), and
+ * search them or ask about them. A chat uses the knowledge base's
  * own instructions and model; the conversation stays in this browser. */
 export default function KnowledgeBaseDetailPage() {
   const { teamId = '', kbId: knowledgeBaseId = '' } = useParams()
@@ -93,7 +93,7 @@ export default function KnowledgeBaseDetailPage() {
           knowledgeBaseId={kb.id}
           storageKey={`kb:${kb.id}`}
           canPrepare={canRun}
-          after={[{ value: 'documents', label: 'Documents', content: <KnowledgeDocuments teamId={teamId} knowledgeBaseId={kb.id} /> }]}
+          before={[{ value: 'documents', label: 'Documents', content: <KnowledgeDocuments teamId={teamId} knowledgeBaseId={kb.id} /> }]}
         />
       </div>
       {editing ? <KnowledgeBaseDialog teamId={teamId} existing={kb} onClose={() => setEditing(false)} /> : null}
