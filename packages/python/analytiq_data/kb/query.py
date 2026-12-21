@@ -7,6 +7,9 @@ Two branches over the passages of a scope, fused by reciprocal rank (``$rankFusi
   is a few thousand passages, the page limit), filtered to the scope's documents;
 * **lexical**: ``$search`` on ``chunk_text`` and ``heading_path``, filtered the same way.
 
+Each passage says which branches found it (``matched_by``: ``lexical``, ``semantic``), from the
+fusion's score details: a search can then show whether its words were found or only its meaning.
+
 The weights follow the query's shape (doc-router's heuristic, as delta): short or code-like queries
 lean lexical, long questions semantic. A MongoDB without ``$rankFusion`` answers with the semantic
 branch alone.
@@ -83,12 +86,23 @@ def hybrid_pipeline(
                     }
                 },
                 "combination": {"weights": {"lexical": w_lex, "semantic": w_sem}},
+                "scoreDetails": True,
             }
         },
-        {"$addFields": {"score": {"$meta": "score"}}},
+        {"$addFields": {"score": {"$meta": "score"}, "details": {"$meta": "scoreDetails"}}},
         {"$skip": skip},
         {"$limit": top_k},
-        {"$project": {"document_id": 1, "chunk_index": 1, "score": 1}},
+        {"$project": {"document_id": 1, "chunk_index": 1, "score": 1, "details": 1}},
+    ]
+
+
+def matched_by(details: dict | None) -> list[str]:
+    """The branches that ranked the passage, from ``$rankFusion``'s score details (a branch that did
+    not return it has the rank ``"NA"``)."""
+    return [
+        d["inputPipelineName"]
+        for d in (details or {}).get("details") or []
+        if isinstance(d.get("rank"), int) and d.get("inputPipelineName") in ("lexical", "semantic")
     ]
 
 
@@ -115,13 +129,20 @@ def rank_fusion_unsupported(err: Exception) -> bool:
 async def best_passages(
     chunks, query: str, vector: list[float], doc_ids: list[str], *, top_k: int, skip: int
 ) -> list[dict[str, Any]]:
-    """``(document_id, chunk_index, score)`` of the best passages of the documents, best first."""
+    """``(document_id, chunk_index, score, matched_by)`` of the best passages of the documents, best
+    first."""
     if not doc_ids:
         return []
     try:
-        return await chunks.aggregate(hybrid_pipeline(query, vector, doc_ids, top_k=top_k, skip=skip)).to_list(None)
+        rows = await chunks.aggregate(hybrid_pipeline(query, vector, doc_ids, top_k=top_k, skip=skip)).to_list(None)
+        for row in rows:
+            row["matched_by"] = matched_by(row.pop("details", None))
+        return rows
     except Exception as e:
         if not rank_fusion_unsupported(e):
             raise
         logger.warning(f"$rankFusion unavailable, searching by vector only: {e}")
-    return await chunks.aggregate(vector_pipeline(vector, doc_ids, top_k=top_k, skip=skip)).to_list(None)
+    rows = await chunks.aggregate(vector_pipeline(vector, doc_ids, top_k=top_k, skip=skip)).to_list(None)
+    for row in rows:
+        row["matched_by"] = ["semantic"]
+    return rows

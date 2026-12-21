@@ -1639,6 +1639,12 @@ export interface KbSearchResult {
   heading_path: string | null;
   chunk_type: string;
   case_id: string | null;
+  /** A match's place in the results, 1 the best; null for a neighbouring passage. */
+  rank: number | null;
+  /** A neighbouring passage's match (its rank); null for a match. */
+  neighbor_of: number | null;
+  /** The branches that found a match: "lexical" (its words), "semantic" (its meaning). */
+  matched_by: Array<'lexical' | 'semantic'>;
 }
 
 export interface KbSearchResponse {

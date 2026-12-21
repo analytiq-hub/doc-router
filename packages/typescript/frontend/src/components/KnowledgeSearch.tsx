@@ -1,18 +1,17 @@
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 
-import type { KbCoverage, KbScope, KbSearchResult } from '@docrouter/sdk'
+import type { KbCoverage, KbScope } from '@docrouter/sdk'
 
 import { useKbCoverage, useKbPrepare, useKbSearch } from '@/api/kbQueries'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ErrorAlert } from '@/components/ErrorAlert'
+import { KnowledgeSearchResults } from '@/components/KnowledgeSearchResults'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 10
 
@@ -57,33 +56,6 @@ function CoverageLine({ coverage }: { coverage: KbCoverage }) {
         <p className="text-muted-foreground">{plural(rest, 'document')} not searchable yet.</p>
       ) : null}
     </div>
-  )
-}
-
-function Passage({ teamId, result }: { teamId: string; result: KbSearchResult }) {
-  const pages =
-    result.page_start === result.page_end ? `Page ${result.page_start}` : `Pages ${result.page_start} to ${result.page_end}`
-  return (
-    <li
-      className={cn(
-        'rounded-lg border bg-card p-3 text-sm',
-        !result.is_matched && 'ml-4 border-dashed bg-muted/40 text-muted-foreground',
-      )}
-      data-matched={result.is_matched}
-    >
-      <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <Link
-          to={`/teams/${teamId}/docs/${result.document_id}?page=${result.page_start}`}
-          className="font-medium text-primary underline-offset-4 hover:underline"
-        >
-          {result.source}
-        </Link>
-        <span className="text-xs text-muted-foreground">{pages}</span>
-        {result.heading_path ? <span className="text-xs text-muted-foreground">{result.heading_path}</span> : null}
-        {!result.is_matched ? <span className="text-xs">Next to a match</span> : null}
-      </div>
-      <p className="line-clamp-6 whitespace-pre-wrap">{result.content}</p>
-    </li>
   )
 }
 
@@ -215,14 +187,7 @@ export function KnowledgeSearch({
           </p>
         ) : (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">
-              {plural(matches, 'match', 'matches')} for “{search.data.query}”.
-            </p>
-            <ul className="flex max-w-3xl flex-col gap-2" aria-label="Search results">
-              {results.map((result) => (
-                <Passage key={`${result.document_id}:${result.chunk_index}`} teamId={teamId} result={result} />
-              ))}
-            </ul>
+            <KnowledgeSearchResults teamId={teamId} query={search.data.query} results={results} />
             {matches >= shown && shown < 20 ? (
               <div>
                 <Button variant="outline" size="sm" disabled={search.isPending} onClick={() => run(Math.min(shown + PAGE_SIZE, 20))}>

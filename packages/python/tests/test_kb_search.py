@@ -218,6 +218,32 @@ async def test_a_documents_passages_are_listed_in_order(test_db, embedded, no_se
 
 
 @pytest.mark.asyncio
+async def test_a_match_next_to_a_better_match_stays_a_match(test_db, embedded, no_search_indexes, monkeypatch):
+    """Two adjacent passages both match: the second is listed as a match with its own rank (it used to
+    be listed as the first one's neighbour, and then dropped as a match)."""
+    doc = await _doc(test_db, ["Water damage. " * 300, "Fire damage. " * 300, "Theft. " * 300])
+    await get_chunks(_client(), TEST_TEAM_ID, doc)
+    n = await test_db[f"kb_chunks_{TEST_TEAM_ID}"].count_documents({"document_id": doc})
+    assert n >= 4
+
+    async def best(chunks, query, vector, doc_ids, *, top_k, skip):
+        return [
+            {"document_id": doc, "chunk_index": 1, "score": 0.03, "matched_by": ["lexical", "semantic"]},
+            {"document_id": doc, "chunk_index": 2, "score": 0.02, "matched_by": ["semantic"]},
+        ]
+
+    monkeypatch.setattr(ad.kb.service, "best_passages", best)
+    cfg = await team_kb_config(_client(), TEST_TEAM_ID)
+    hits = await ad.kb.service.search(_client(), TEST_TEAM_ID, Scope(doc_ids=[doc]), "damage", cfg, top_k=2, skip=0, neighbors=1)
+    by_index = {h.chunk_index: h for h in hits}
+    assert [h.chunk_index for h in hits] == [0, 1, 2, 3]
+    assert (by_index[1].rank, by_index[1].matched_by) == (1, ("lexical", "semantic"))
+    assert (by_index[2].is_matched, by_index[2].rank, by_index[2].matched_by) == (True, 2, ("semantic",))
+    assert by_index[0].neighbor_of == 1 and by_index[3].neighbor_of == 2
+    assert not by_index[0].is_matched and by_index[0].rank is None
+
+
+@pytest.mark.asyncio
 async def test_a_preparation_over_the_ocr_allowance_asks_first(test_db):
     tag = str(ObjectId())
     await _doc(test_db, None, tags=[tag], page_count=300)
@@ -333,9 +359,12 @@ async def test_the_hybrid_finds_by_words_and_by_meaning_and_stays_in_scope(test_
     r = client.post(url, json={"query": "CLM-20931", "scope": scope}, headers=get_auth_headers())
     assert r.status_code == 200, r.text
     assert r.json()["results"][0]["source"] == "code.pdf"  # a code, by its words
+    first = r.json()["results"][0]
+    assert first["rank"] == 1 and "lexical" in first["matched_by"] and first["neighbor_of"] is None
 
     r = client.post(url, json={"query": "flood", "scope": scope, "top_k": 1}, headers=get_auth_headers())
     assert r.json()["results"][0]["source"] == "pipe.pdf"  # by meaning, no word in common
+    assert r.json()["results"][0]["matched_by"] == ["semantic"]
 
     r = client.post(url, json={"query": "pipe burst", "scope": scope, "top_k": 10}, headers=get_auth_headers())
     body = r.json()
@@ -370,5 +399,6 @@ async def test_neighbouring_passages_come_with_a_match_and_pages_skip(test_db, e
     assert len(matched) == 1 and "bumper" in matched[0].content and matched[0].page_start <= 4 <= matched[0].page_end
     assert len(hits) == 3 and {h.chunk_index for h in hits} == {matched[0].chunk_index - 1, matched[0].chunk_index, matched[0].chunk_index + 1}
     assert all(h.relevance is None for h in hits if not h.is_matched)
+    assert matched[0].rank == 1 and all(h.neighbor_of == 1 and h.rank is None for h in hits if not h.is_matched)
     page2 = await ad.kb.service.search(_client(), TEST_TEAM_ID, Scope(tag_ids=[tag]), "bumper collision", cfg, top_k=1, skip=1, neighbors=0)
-    assert page2 and page2[0].chunk_index != matched[0].chunk_index
+    assert page2 and page2[0].chunk_index != matched[0].chunk_index and page2[0].rank == 2

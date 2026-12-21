@@ -281,6 +281,9 @@ class KbSearchResult(BaseModel):
     heading_path: str | None = None
     chunk_type: str
     case_id: str | None = None
+    rank: int | None = None  # a match's place, 1 the best; null for a neighbouring passage
+    neighbor_of: int | None = None  # a neighbouring passage's match (its rank)
+    matched_by: list[str] = []  # a match's branches: "lexical" (its words), "semantic" (its meaning)
 
 
 class KbSearchResponse(BaseModel):
@@ -354,6 +357,9 @@ async def run_search(team_id: str, scope: Scope | list[Scope], request: KbSearch
                 heading_path=h.heading_path,
                 chunk_type=h.chunk_type,
                 case_id=h.case_id,
+                rank=h.rank,
+                neighbor_of=h.neighbor_of,
+                matched_by=list(h.matched_by),
             )
             for h in hits
         ],

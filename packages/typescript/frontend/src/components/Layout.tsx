@@ -99,25 +99,25 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: `/teams/${teamIdForLinks}/dashboard` },
         { text: 'Documents', icon: FileText, tooltip: 'Documents', href: `/teams/${teamIdForLinks}/docs` },
         { text: 'Cases', icon: FolderOpen, tooltip: 'Cases', href: `/teams/${teamIdForLinks}/cases` },
+        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: `/teams/${teamIdForLinks}/search` },
+        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: `/teams/${teamIdForLinks}/knowledge-bases` },
         { text: 'Tags', icon: Tag, tooltip: 'Tags', href: `/teams/${teamIdForLinks}/tags` },
         { text: 'Schemas', icon: Braces, tooltip: 'Schemas', href: `/teams/${teamIdForLinks}/schemas` },
         { text: 'Prompts', icon: MessageSquareText, tooltip: 'Prompts', href: `/teams/${teamIdForLinks}/prompts` },
         { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: `/teams/${teamIdForLinks}/forms` },
         { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: `/teams/${teamIdForLinks}/flows` },
-        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: `/teams/${teamIdForLinks}/knowledge-bases` },
-        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: `/teams/${teamIdForLinks}/search` },
       ]
     : [
         { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: '#' },
         { text: 'Documents', icon: FileText, tooltip: 'Documents', href: '#' },
         { text: 'Cases', icon: FolderOpen, tooltip: 'Cases', href: '#' },
+        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: '#' },
+        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: '#' },
         { text: 'Tags', icon: Tag, tooltip: 'Tags', href: '#' },
         { text: 'Schemas', icon: Braces, tooltip: 'Schemas', href: '#' },
         { text: 'Prompts', icon: MessageSquareText, tooltip: 'Prompts', href: '#' },
         { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: '#' },
         { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: '#' },
-        { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: '#' },
-        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: '#' },
       ];
 
   const systemMenuItems: NavItem[] = [

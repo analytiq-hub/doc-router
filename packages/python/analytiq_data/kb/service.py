@@ -209,6 +209,12 @@ class Hit:
     chunk_type: str
     is_matched: bool
     relevance: float | None
+    # A match's place in the results (1 is the best, counting ``skip``); None for a neighbour.
+    rank: int | None = None
+    # A neighbour's match (its ``rank``); None for a match.
+    neighbor_of: int | None = None
+    # The branches that found a match: "lexical" (its words), "semantic" (its meaning).
+    matched_by: tuple[str, ...] = ()
 
 
 async def search(
@@ -224,7 +230,9 @@ async def search(
     docs: list[dict] | None = None,
 ) -> list[Hit]:
     """The best passages of the scope for the query, with ``neighbors`` passages either side of
-    each, best match first (a match's neighbours follow it, in document order)."""
+    each, best match first (a match's neighbours follow it, in document order). A match is a match
+    wherever it shows: one next to a better match is listed there as a match (with its own rank),
+    not as that match's neighbour."""
     if docs is None:
         docs = await scope_documents(analytiq_client, team_id, scope)
     rows = await _rows(analytiq_client, [str(d["_id"]) for d in docs])
@@ -245,9 +253,11 @@ async def search(
         async for c in collection.find({"$or": wanted}, {"embedding": 0})
     }
     by_id = {str(d["_id"]): d for d in docs}
+    ranked = {(b["document_id"], b["chunk_index"]): (skip + i + 1, b) for i, b in enumerate(best)}
     hits: list[Hit] = []
     seen: set[tuple[str, int]] = set()
     for b in best:
+        own_rank = ranked[(b["document_id"], b["chunk_index"])][0]
         for index in range(max(0, b["chunk_index"] - neighbors), b["chunk_index"] + neighbors + 1):
             key = (b["document_id"], index)
             chunk = chunks.get(key)
@@ -255,7 +265,8 @@ async def search(
                 continue
             seen.add(key)
             doc = by_id.get(b["document_id"], {})
-            matched = index == b["chunk_index"]
+            match = ranked.get(key)
+            matched = match is not None
             hits.append(
                 Hit(
                     document_id=b["document_id"],
@@ -268,7 +279,10 @@ async def search(
                     heading_path=chunk.get("heading_path"),
                     chunk_type=chunk.get("chunk_type", "prose"),
                     is_matched=matched,
-                    relevance=float(b.get("score") or 0) if matched else None,
+                    relevance=float(match[1].get("score") or 0) if match else None,
+                    rank=match[0] if match else None,
+                    neighbor_of=None if matched else own_rank,
+                    matched_by=tuple(match[1].get("matched_by") or ()) if match else (),
                 )
             )
     return hits
