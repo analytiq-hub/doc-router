@@ -23,7 +23,7 @@ are built.
 | 1 | [Organizations renamed to teams](#1-organizations-renamed-to-teams-l) | L | Built 2026-12-20 | `docs/api_deviations.md` ("Organizations") |
 | 2 | [uv instead of make](#2-uv-instead-of-make-sm) | S–M | Built 2026-12-20 | `pyproject.toml` (`[project.scripts]`), `packages/python/devtasks/` |
 | 3 | [Blob storage](#3-blob-storage-ml) | M–L | Next | `design/blob-stores.md`, `design/blob-storage.md` |
-| 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L | Built 2026-12-20 (not the case page's Ask tab) | `design/knowledge-base.md` |
+| 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L | Built 2026-12-20 | `design/knowledge-base.md` |
 | 5 | [Server-side bulk runs and the Jobs page](#5-server-side-bulk-runs-and-the-jobs-page-m) | M |  | `design/bulk-runs.md` |
 | 6 | [Stale results](#6-stale-results-sm) | S–M |  | `design/llm.md` |
 | 7 | [Page counts](#7-page-counts-s) | S |  | `design/bulk-runs.md` 3.1 |
@@ -228,9 +228,9 @@ and the deviations from delta):
 - The per-KB embedding and chunking fields were removed from the API, not accepted and ignored.
 - Chat is stateless; chunking is delta's; Titan V2 is the default embedding model (OpenAI's models are
   offered too).
-- Screens: the Search page, the knowledge base list, page and dialog, the Knowledge base settings with kept
-  tags, a document's index status and the prompt's knowledge field.
-- Still to do: the case page's Ask tab; the default limits checked against real case and tag sizes.
+- Screens: the Search page, the knowledge base list, page and dialog, the case page's Search and Ask tabs,
+  the Knowledge base settings with kept tags, a document's index status and the prompt's knowledge field.
+- Still to do: the default limits checked against real case and tag sizes.
 
 ## 5. Server-side bulk runs and the Jobs page (M)
 

@@ -13,7 +13,8 @@ import { formatLocalDate } from '@/utils/date';
 import { caseDisplayName } from '@/utils/caseDisplayName';
 import { fetchAllTeamTags } from '@/utils/fetchAllTeamTags';
 import { useTeamCapability } from '@/hooks/useTeamPermissions';
-import { CAP_DOCUMENTS_WRITE } from '@/utils/teamCapabilities';
+import { CAP_DOCUMENTS_WRITE, CAP_RUNS_EXECUTE } from '@/utils/teamCapabilities';
+import { ScopeTabs } from '@/components/ScopeTabs';
 import CaseDeleteDialog from '@/components/CaseDeleteDialog';
 import { useRouter } from '@/utils/appRouter';
 
@@ -29,6 +30,7 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ teamId, caseId }) => {
     teamId,
     CAP_DOCUMENTS_WRITE,
   );
+  const { hasCapability: canRun } = useTeamCapability(teamId, CAP_RUNS_EXECUTE);
   const docRouterTeamApi = useMemo(() => new DocRouterTeamApi(teamId), [teamId]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
@@ -36,7 +38,6 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ teamId, caseId }) => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'documents' | 'results'>('documents');
 
   const loadCase = useCallback(async () => {
     setLoading(true);
@@ -65,6 +66,9 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ teamId, caseId }) => {
   }, [loadCase, docRouterTeamApi]);
 
   const tagById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  // Search and Ask read this case's documents through the knowledge index, as delta's case page.
+  const caseKey = caseRow?.case_id ?? decodedCaseId;
+  const searchScope = useMemo(() => ({ case_ids: [caseKey] }), [caseKey]);
 
   if (loading) {
     return <p className="p-4">Loading case…</p>;
@@ -153,54 +157,39 @@ const CaseDetailView: React.FC<CaseDetailViewProps> = ({ teamId, caseId }) => {
         </div>
       )}
 
-      <div className="border-b flex gap-4 text-sm">
-        <button
-          type="button"
-          className={`pb-2 border-b-2 ${
-            activeTab === 'documents'
-              ? 'border-primary-600 text-primary-700 font-medium'
-              : 'border-transparent text-gray-600'
-          }`}
-          onClick={() => setActiveTab('documents')}
-        >
-          Documents
-        </button>
-        <button
-          type="button"
-          className={`pb-2 border-b-2 ${
-            activeTab === 'results'
-              ? 'border-primary-600 text-primary-700 font-medium'
-              : 'border-transparent text-gray-600'
-          }`}
-          onClick={() => setActiveTab('results')}
-        >
-          Results
-        </button>
-      </div>
-
-      {activeTab === 'documents' ? (
-        <div className="border rounded p-4 bg-white">
-          <h2 className="text-lg font-semibold mb-3">Documents in this case</h2>
-          <TeamDocumentList
-            teamId={teamId}
-            fixedCaseId={decodedCaseId}
-            hideCaseFilter
-          />
-        </div>
-      ) : (
-        <div className="border rounded bg-white overflow-hidden min-h-[32rem] flex flex-col md:flex-row">
-          <div className="w-full md:w-[min(100%,28rem)] md:max-w-md flex-shrink-0 min-h-[32rem]">
-            <CaseResultsSidebar
-              teamId={teamId}
-              caseId={decodedCaseId}
-              caseTagIds={caseRow.tag_ids ?? []}
-            />
-          </div>
-          <div className="hidden md:flex flex-1 items-center justify-center bg-gray-50/80 text-sm text-gray-500 border-t md:border-t-0 md:border-l border-black/10 p-8 text-center">
-            Expand a prompt to view case-level extraction fields (same layout as document Extraction).
-          </div>
-        </div>
-      )}
+      <ScopeTabs
+        teamId={teamId}
+        scope={searchScope}
+        storageKey={`case:${caseKey}`}
+        canPrepare={canRun}
+        before={[
+          {
+            value: 'documents',
+            label: 'Documents',
+            content: (
+              <TeamDocumentList teamId={teamId} fixedCaseId={decodedCaseId} hideCaseFilter />
+            ),
+          },
+          {
+            value: 'results',
+            label: 'Results',
+            content: (
+              <div className="border rounded bg-white overflow-hidden min-h-[32rem] flex flex-col md:flex-row">
+                <div className="w-full md:w-[min(100%,28rem)] md:max-w-md flex-shrink-0 min-h-[32rem]">
+                  <CaseResultsSidebar
+                    teamId={teamId}
+                    caseId={decodedCaseId}
+                    caseTagIds={caseRow.tag_ids ?? []}
+                  />
+                </div>
+                <div className="hidden md:flex flex-1 items-center justify-center bg-gray-50/80 text-sm text-gray-500 border-t md:border-t-0 md:border-l border-black/10 p-8 text-center">
+                  Expand a prompt to view case-level extraction fields (same layout as document Extraction).
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
 
       {caseRow && (
         <CaseDeleteDialog

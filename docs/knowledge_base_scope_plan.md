@@ -1,7 +1,7 @@
 # Knowledge bases as in doc-router-delta: one index, searched by scope
 
 Roadmap item 4 ([roadmap.md](roadmap.md)). Plan written 2026-12-20; decisions taken the same day.
-Phases 1 to 4 built 2026-12-20, except the case page's Ask tab and the website pages (with the release).
+Phases 1 to 4 built 2026-12-20, except the website pages (with the release).
 
 **The rule: feature for feature with delta, on MongoDB.** The routes, their request and response
 shapes, the team settings, the behaviour and the screens are delta's
