@@ -4,14 +4,16 @@ One section per version submitted, newest first: `uv run aws-marketplace submit 
 under `## vX.Y.Z` as is (30,000 characters at most). Write the section before submitting. Versions before
 v55.0.7 were entered in the portal.
 
-## Next (rename this section to the version when submitting)
+## v56.0.1
 
 - Organizations are now called teams, everywhere: the UI, the API and the documentation.
 - API: `/v0/orgs/{organization_id}/...` is now `/v0/teams/{team_id}/...`, `/v0/account/organizations` is `/v0/account/teams`, and requests and responses use `team_id`. The old paths and names no longer work: update API clients, the SDKs (TypeScript SDK 3.0.0, Python SDK 0.2.0) and the MCP server (2.0.0). Existing API tokens keep working; new team tokens start with `doc_team_`.
 - Environment variables: `DOCROUTER_TEAM_ID` and `DOCROUTER_TEAM_API_TOKEN` (SDKs, MCP server) and `MAX_TEAMS_PER_USER` and `MAX_TOTAL_TEAMS` (server) replace the `ORG` / `ORGANIZATIONS` names, which are no longer read.
 - Knowledge bases work differently. A knowledge base is now a saved search scope (tags, cases, documents, metadata, dates) over one index per team; a document is indexed once, however many knowledge bases include it. Documents are indexed when a search first needs them (with a confirmation before a large OCR) and their passages are removed after 30 days unused; a kept tag keeps its documents indexed. Existing knowledge bases keep their name, prompt and tags, and are indexed again when first searched.
-- New Search page: search or ask any set of documents, and save it as a knowledge base. Chat history stays in the browser.
-- Knowledge base settings are per team (Settings > Knowledge base): embedding model (Amazon Titan Text Embeddings V2 on Bedrock by default, through the instance role; Cohere Embed v4 or OpenAI's models can be chosen), passage size, page limits, kept tags.
+- New Search page: search or chat over any set of documents (by case, tags, document fields or upload dates), and save it as a knowledge base. Chat history stays in the browser.
+- Search results show one card per match: whether it was found by its words, its meaning or both, the words searched highlighted, and the whole passage and the text around it on request.
+- A knowledge base's page has Documents, Search and Chat tabs; Documents shows whether each document is indexed, and its passages. A case's page has Search and Chat tabs too, and a document's Info tab shows its index status.
+- Knowledge base settings are per team (Settings > Team > Knowledge base): embedding model (Amazon Titan Text Embeddings V2 on Bedrock by default, through the instance role; Cohere Embed v4 or OpenAI's models can be chosen), passage size, page limits, kept tags.
 - Prompts choose a knowledge base, optionally limited to the document's case.
 - The database is updated in place at the first start: take a backup first (`sudo docrouter-backup`, which `docrouter-upgrade` does for you).
 
