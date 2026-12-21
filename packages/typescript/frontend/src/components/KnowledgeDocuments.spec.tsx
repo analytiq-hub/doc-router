@@ -99,6 +99,7 @@ describe('KnowledgeDocuments', () => {
     fireEvent.click(within(policy).getByRole('button', { name: '2' }))
     const list = await screen.findByRole('list', { name: 'Passages' })
     expect(within(list).getByText('Water damage is covered.')).toBeInTheDocument()
+    expect(within(list).getByText('Passage 2 of 2')).toBeInTheDocument() // each passage's header says which it is
     expect(within(list).getByText('Coverage')).toBeInTheDocument()
     expect(within(list).getByText('table')).toBeInTheDocument()
     expect(within(list).getByRole('link', { name: 'Pages 2 to 3' })).toHaveAttribute('href', '/teams/team-1/docs/d1?page=2')

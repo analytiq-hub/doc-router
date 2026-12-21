@@ -48,20 +48,39 @@ export function DocumentPassagesDialog({
           ) : (
             <ol className="flex flex-col gap-2" aria-label="Passages">
               {passages.map((p) => (
-                <li key={p.chunk_index} className="rounded-lg border bg-card p-3 text-sm">
-                  <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">#{p.chunk_index + 1}</span>
+                <li key={p.chunk_index} className="rounded-lg border bg-card text-sm">
+                  {/* Sticks to the top of the list while its passage is in view: a passage can be
+                      far taller than the dialog, and this says which one is being read. */}
+                  <div
+                    className="sticky -top-px z-10 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-t-lg border-b bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+                    aria-label={`Passage ${p.chunk_index + 1} of ${total}`}
+                  >
+                    <span className="font-medium text-foreground">
+                      Passage {(p.chunk_index + 1).toLocaleString()} of {total.toLocaleString()}
+                    </span>
+                    <span aria-hidden>·</span>
                     <Link
                       to={`/teams/${teamId}/docs/${documentId}?page=${p.page_start}`}
                       className="text-primary underline-offset-4 hover:underline"
                     >
                       {pagesOf(p.page_start, p.page_end)}
                     </Link>
-                    {p.heading_path ? <span>{p.heading_path}</span> : null}
-                    {p.chunk_type !== 'prose' ? <span>{p.chunk_type}</span> : null}
+                    {p.heading_path ? (
+                      <>
+                        <span aria-hidden>·</span>
+                        <span>{p.heading_path}</span>
+                      </>
+                    ) : null}
+                    {p.chunk_type !== 'prose' ? (
+                      <>
+                        <span aria-hidden>·</span>
+                        <span>{p.chunk_type}</span>
+                      </>
+                    ) : null}
+                    <span aria-hidden>·</span>
                     <span>{p.token_count.toLocaleString()} tokens</span>
                   </div>
-                  <p className="whitespace-pre-wrap break-words">{p.content}</p>
+                  <p className="whitespace-pre-wrap break-words p-3">{p.content}</p>
                 </li>
               ))}
             </ol>
