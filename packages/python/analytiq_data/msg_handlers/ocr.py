@@ -63,9 +63,6 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                 # Post a message to the llm job queue
                 msg_llm = {"document_id": document_id}
                 await ad.queue.send_msg(analytiq_client, "llm", msg=msg_llm)
-                # Post a message to the KB indexing queue (for .txt/.md files that can be indexed)
-                kb_msg = {"document_id": document_id}
-                await ad.queue.send_msg(analytiq_client, "kb_index", msg=kb_msg)
             await ad.queue.delete_msg(analytiq_client, "ocr", msg_id_str)
             return
 
@@ -222,10 +219,6 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
             # Post a message to the llm job queue
             msg_llm = {"document_id": document_id, "force": force}
             await ad.queue.send_msg(analytiq_client, "llm", msg=msg_llm)
-
-            # Post a message to the KB indexing queue (OCR-gated indexing)
-            kb_msg = {"document_id": document_id}
-            await ad.queue.send_msg(analytiq_client, "kb_index", msg=kb_msg)
 
         # Successful completion: remove message from queue
         await ad.queue.delete_msg(analytiq_client, "ocr", msg_id_str)

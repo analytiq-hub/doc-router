@@ -65,12 +65,6 @@ def _spec(
 
 _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
     _spec(
-        "embedding_cache",
-        "chunk_hash_embedding_model_unique",
-        [("chunk_hash", 1), ("embedding_model", 1)],
-        unique=True,
-    ),
-    _spec(
         "credentials",
         "credentials_team_kind_key",
         [("team_id", 1), ("kind_key", 1)],
@@ -209,18 +203,6 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
         "webhook_endpoints_team_created_at",
         [("team_id", 1), ("created_at", 1)],
     ),
-    # document_index (AddQueueAndCollectionIndexes)
-    _spec(
-        "document_index",
-        "kb_id_document_id_unique_idx",
-        [("kb_id", 1), ("document_id", 1)],
-        unique=True,
-    ),
-    _spec(
-        "document_index",
-        "document_id_idx",
-        [("document_id", 1)],
-    ),
     # docs: paginated team listing
     _spec(
         "docs",
@@ -280,11 +262,28 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
         "doc_prompt_revid_idx",
         [("document_id", 1), ("prompt_revid", 1)],
     ),
-    # knowledge_bases: reconciliation polling
+    # The knowledge base (docs/knowledge_base_scope_plan.md): saved scopes, each document's index,
+    # the kept tags' pins
     _spec(
         "knowledge_bases",
-        "reconcile_status_idx",
-        [("reconcile_enabled", 1), ("status", 1)],
+        "knowledge_bases_team_name",
+        [("team_id", 1), ("name", 1)],
+    ),
+    _spec(
+        "kb_docs",
+        "kb_docs_team_status",
+        [("team_id", 1), ("status", 1)],
+    ),
+    _spec(
+        "kb_pins",
+        "kb_pins_team_tag_document_unique",
+        [("team_id", 1), ("tag_id", 1), ("document_id", 1)],
+        unique=True,
+    ),
+    _spec(
+        "kb_pins",
+        "kb_pins_document",
+        [("document_id", 1)],
     ),
     # prompt_revisions: latest revision + list_prompts tag filter
     _spec(
@@ -337,16 +336,11 @@ _PHASE2_INDEXES: tuple[IndexSpec, ...] = (
         "flows_team_updated_at",
         [("team_id", 1), ("updated_at", -1)],
     ),
-    # chat_threads: document/KB thread listing (RenameAgentThreadsToChatThreads)
+    # chat_threads: document thread listing (RenameAgentThreadsToChatThreads)
     _spec(
         "chat_threads",
         "chat_threads_doc_list_idx",
         [("team_id", 1), ("document_id", 1), ("created_by", 1), ("updated_at", -1)],
-    ),
-    _spec(
-        "chat_threads",
-        "chat_threads_kb_list_idx",
-        [("team_id", 1), ("kb_id", 1), ("created_by", 1), ("updated_at", -1)],
     ),
     # GridFS (AddGridFSFilesBucketIndexes) — only when bucket namespaces exist
     _spec(
@@ -401,6 +395,12 @@ DEPRECATED_INDEXES: tuple[IndexSpec, ...] = (
         "access_tokens",
         "token_1",
         [("token", 1)],
+    ),
+    # Knowledge base threads: KB chat is stateless now (docs/knowledge_base_scope_plan.md).
+    _spec(
+        "chat_threads",
+        "chat_threads_kb_list_idx",
+        [("team_id", 1), ("kb_id", 1), ("created_by", 1), ("updated_at", -1)],
     ),
 )
 

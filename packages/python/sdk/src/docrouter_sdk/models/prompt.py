@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -26,7 +26,9 @@ class PromptConfig(BaseModel):
     schema_version: Optional[int] = None
     tag_ids: List[str] = []
     model: Optional[str] = None  # omitted: the server's default model
-    kb_id: Optional[str] = None  # Optional knowledge base ID for RAG
+    # What the model may search while it reads a document: {"knowledge_base_id": ..., "same_case": bool,
+    # "top_k": int, "max_rounds": int}
+    knowledge: Optional[Dict[str, Any]] = None
     include: IncludeConfig = IncludeConfig()
 
 

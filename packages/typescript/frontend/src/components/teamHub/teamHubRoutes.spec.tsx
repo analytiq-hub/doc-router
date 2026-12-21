@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listQueryResult, TEAM_HUB_ID, teamHubQueryData, renderTeamHub } from '@/test/teamHubHarness'
 import {
   hubForm,
-  hubKnowledgeBase,
-  hubKbDocument,
   hubPrompt,
   hubSchema,
   hubTag,
@@ -66,8 +64,6 @@ vi.mock('@/utils/api', () => ({
       fields: [],
       created_at: hubForm.created_at,
     })
-    getKnowledgeBase = vi.fn().mockResolvedValue(hubKnowledgeBase)
-    listKbChatThreads = vi.fn().mockResolvedValue([])
     listTags = vi.fn().mockResolvedValue({ tags: [hubTag], total_count: 1 })
     listLLMModels = vi.fn().mockResolvedValue({ models: [], providers: [], default_model: null })
     listSchemaVersions = vi.fn().mockResolvedValue({ schemas: [hubSchema] })
@@ -85,7 +81,6 @@ vi.mock('@/utils/api', () => ({
         },
       ],
     })
-    searchKnowledgeBase = vi.fn()
   },
   DocRouterAccountApi: class {
     getUser = vi.fn().mockResolvedValue({ name: 'Test User' })
@@ -101,11 +96,6 @@ vi.mock('@/api/teamQueries', () => ({
   useTeamTags: () => listQueryResult(teamHubQueryData.tags),
   useTeamAllTags: () => listQueryResult(teamHubQueryData.allTags),
   useTeamSchemas: () => listQueryResult(teamHubQueryData.schemas),
-  useTeamKBDocuments: () =>
-    listQueryResult({
-      documents: [hubKbDocument],
-      total_count: 1,
-    }),
   useInvalidateTeamLists: () => ({
     knowledgeBases: vi.fn(),
     tags: vi.fn(),
@@ -115,10 +105,6 @@ vi.mock('@/api/teamQueries', () => ({
   }),
 }))
 
-import KnowledgeBasesPage from '@/pages/teams/knowledge-bases'
-import KnowledgeBaseSearch from '@/components/KnowledgeBaseSearch'
-import KnowledgeBaseDocuments from '@/components/KnowledgeBaseDocuments'
-import KnowledgeBaseChat from '@/components/KnowledgeBaseChat'
 import TagEditPage from '@/pages/teams/tag-edit'
 import SchemaEditPage from '@/pages/teams/schema-edit'
 import PromptEditPage from '@/pages/teams/prompt-edit'
@@ -136,71 +122,6 @@ describe('team hub detail routes', () => {
       hasCapability: true,
       loading: false,
     }))
-  })
-
-  describe('Knowledge base workspace', () => {
-    it('shows search tab for a selected knowledge base', () => {
-      searchParamsMock.params = new URLSearchParams('tab=search&kbId=kb-1')
-      const { container } = renderTeamHub(
-        <KnowledgeBasesPage params={Promise.resolve({ teamId: TEAM_HUB_ID })} teamId={TEAM_HUB_ID} />,
-      )
-      expect(within(container).getByRole('button', { name: 'search' })).toBeInTheDocument()
-      expect(within(container).getByRole('heading', { name: 'Search Knowledge Base' })).toBeInTheDocument()
-    })
-
-    it('shows documents tab table for a selected knowledge base', async () => {
-      searchParamsMock.params = new URLSearchParams('tab=documents&kbId=kb-1')
-      const { container } = renderTeamHub(
-        <KnowledgeBasesPage params={Promise.resolve({ teamId: TEAM_HUB_ID })} teamId={TEAM_HUB_ID} />,
-      )
-      await waitFor(() => {
-        expect(within(container).getByText(hubKbDocument.document_name)).toBeInTheDocument()
-      })
-      expect(within(container).getByRole('heading', { name: 'Documents in knowledge base' })).toBeInTheDocument()
-    })
-
-    it('shows chat tab empty state for a selected knowledge base', async () => {
-      searchParamsMock.params = new URLSearchParams('tab=chat&kbId=kb-1')
-      const { container } = renderTeamHub(
-        <KnowledgeBasesPage params={Promise.resolve({ teamId: TEAM_HUB_ID })} teamId={TEAM_HUB_ID} />,
-      )
-      await waitFor(() => {
-        expect(within(container).getByText('Chat with Knowledge Base')).toBeInTheDocument()
-      })
-      expect(
-        within(container).getByText('Start a conversation with your knowledge base'),
-      ).toBeInTheDocument()
-    })
-
-    it('shows edit tab when config write is allowed', async () => {
-      searchParamsMock.params = new URLSearchParams('tab=edit&kbId=kb-1')
-      const { container } = renderTeamHub(
-        <KnowledgeBasesPage params={Promise.resolve({ teamId: TEAM_HUB_ID })} teamId={TEAM_HUB_ID} />,
-      )
-      await waitFor(() => {
-        expect(within(container).getByText('Edit Knowledge Base')).toBeInTheDocument()
-      })
-      expect(within(container).getByRole('button', { name: 'Update Knowledge Base' })).toBeInTheDocument()
-    })
-
-    it('mounts KB search component directly', () => {
-      const { container } = renderTeamHub(<KnowledgeBaseSearch teamId={TEAM_HUB_ID} kbId="kb-1" />)
-      expect(within(container).getByRole('heading', { name: 'Search Knowledge Base' })).toBeInTheDocument()
-    })
-
-    it('mounts KB documents component directly', async () => {
-      const { container } = renderTeamHub(<KnowledgeBaseDocuments teamId={TEAM_HUB_ID} kbId="kb-1" />)
-      await waitFor(() => {
-        expect(within(container).getByText(hubKbDocument.document_name)).toBeInTheDocument()
-      })
-    })
-
-    it('mounts KB chat component directly', async () => {
-      const { container } = renderTeamHub(<KnowledgeBaseChat teamId={TEAM_HUB_ID} kbId="kb-1" />)
-      await waitFor(() => {
-        expect(within(container).getByText('Chat with Knowledge Base')).toBeInTheDocument()
-      })
-    })
   })
 
   describe('Config edit routes', () => {

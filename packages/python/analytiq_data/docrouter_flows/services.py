@@ -308,10 +308,12 @@ async def set_tags(analytiq_client, team_id: str, doc_id: str, tags: list[str]) 
         if len(existing) != len(set(tags)):
             raise ValueError("One or more tag ids are invalid for team")
 
+    before = await db.docs.find_one({"_id": ObjectId(doc_id), "team_id": team_id}, {"tag_ids": 1})
     await db.docs.update_one(
         {"_id": ObjectId(doc_id), "team_id": team_id},
         {"$set": {"tag_ids": list(tags), "updated_at": datetime.now(UTC)}},
     )
+    await ad.kb.kept.tags_changed(analytiq_client, team_id, doc_id, (before or {}).get("tag_ids") or [], tags)
 
 
 async def get_runtime_state(analytiq_client, flow_id: str, node_id: str) -> dict:

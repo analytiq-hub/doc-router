@@ -19,19 +19,15 @@ _KB_TOOL_PARAMETERS_SCHEMA: dict[str, Any] = {
     "properties": {
         "query": {
             "type": "string",
-            "description": "Search query to find relevant information in the knowledge base",
+            "description": "What to look for in the knowledge base (by meaning and by exact words)",
         },
         "top_k": {
             "type": "integer",
             "description": "Number of results to return (default: 5)",
         },
-        "metadata_filter": {
-            "type": "object",
-            "description": "Optional metadata filters (document_name, tag_ids, etc.)",
-        },
         "coalesce_neighbors": {
             "type": "integer",
-            "description": "Number of neighboring chunks to include for context (default: from KB config)",
+            "description": "Neighbouring passages returned either side of a match (default: the team's setting)",
         },
     },
     "required": ["query"],

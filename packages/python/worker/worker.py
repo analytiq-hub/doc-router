@@ -252,113 +252,40 @@ async def worker_kb_index(worker_id: str, slot: WorkerSlot | None = None) -> Non
             logger.error(f"Worker {worker_id} encountered error: {str(e)}")
             await asyncio.sleep(1)
 
-async def worker_kb_reconcile(worker_id: str) -> None:
+async def worker_kb_maintenance(worker_id: str) -> None:
     """
-    Worker for periodic KB reconciliation.
-    
-    Checks KBs with reconcile_enabled=True and runs reconciliation
-    if reconcile_interval_seconds has passed since last_reconciled_at.
+    The knowledge base's hourly upkeep (delta's ``app/kb_eviction.py``): for each team with an index or
+    kept tags, delete the passages of documents unused for ``eviction_days`` (except pinned ones), and
+    put the kept tags' pins right (documents deleted, pages changed, room freed).
     """
     ENV = os.getenv("ENV", "dev")
     analytiq_client = ad.common.get_analytiq_client(env=ENV, name=worker_id)
-    logger.info(f"Starting KB reconciliation worker {worker_id}")
-    
-    last_heartbeat = datetime.now(UTC)
-    CHECK_INTERVAL_SECS = 10  # Check every 10 seconds for KBs that need reconciliation
-    
+    logger.info(f"Starting KB maintenance worker {worker_id}")
+    INTERVAL_SECS = 3600
+    await asyncio.sleep(60)  # let the app start first
     while True:
         try:
-            now = datetime.now(UTC)
-            
-            # Log heartbeat every 10 minutes
-            if (now - last_heartbeat).total_seconds() >= HEARTBEAT_INTERVAL_SECS:
-                logger.info(f"KB reconciliation worker {worker_id} heartbeat")
-                last_heartbeat = now
-            
-            logger.debug(f"KB reconciliation worker {worker_id} checking for KBs that need reconciliation")
-            
-            # Find KBs with periodic reconciliation enabled
             db = analytiq_client.mongodb_async[ENV]
-            kbs = await db.knowledge_bases.find({
-                "reconcile_enabled": True,
-                "status": {"$in": ["indexing", "active"]}
-            }).to_list(length=None)
-            
-            logger.debug(f"Found {len(kbs)} KB(s) with reconcile_enabled=True and active status")
-            
-            if not kbs:
-                logger.debug(f"No KBs found with reconcile_enabled=True and active status")
-            
-            for kb in kbs:
-                kb_id = str(kb["_id"])
-                team_id = kb["team_id"]
-                reconcile_interval = kb.get("reconcile_interval_seconds")
-                last_reconciled = kb.get("last_reconciled_at")
-                
-                if not reconcile_interval:
-                    logger.warning(f"KB {kb_id} has reconcile_enabled=True but reconcile_interval_seconds is None or missing. Skipping.")
-                    continue
-                
-                # Check if reconciliation is due
-                should_reconcile = False
-                if last_reconciled is None:
-                    # Never reconciled, do it now
-                    should_reconcile = True
-                else:
-                    # Check if interval has passed
-                    # last_reconciled might be a datetime or None
-                    if isinstance(last_reconciled, datetime):
-                        # Ensure last_reconciled is timezone-aware (assume UTC if naive)
-                        if last_reconciled.tzinfo is None:
-                            last_reconciled = last_reconciled.replace(tzinfo=UTC)
-                        time_since_reconcile = (now - last_reconciled).total_seconds()
-                        if time_since_reconcile >= reconcile_interval:
-                            should_reconcile = True
-                    else:
-                        # Invalid timestamp, reconcile now
-                        should_reconcile = True
-                
-                if should_reconcile:
-                    logger.info(f"KB {kb_id} needs reconciliation (last_reconciled: {last_reconciled}, interval: {reconcile_interval}s)")
-                    # Try to acquire distributed lock to ensure only one pod reconciles
-                    lock_acquired = await ad.kb.reconciliation.acquire_reconciliation_lock(
-                        analytiq_client,
-                        kb_id,
-                        worker_id
-                    )
-                    
-                    if not lock_acquired:
-                        # Another pod is already reconciling this KB, skip
-                        logger.debug(f"KB {kb_id} is already being reconciled by another pod, skipping")
-                        continue
-                    
-                    try:
-                        logger.info(f"Running periodic reconciliation for KB {kb_id} (interval: {reconcile_interval}s)")
-                        await ad.kb.reconciliation.reconcile_knowledge_base(
-                            analytiq_client,
-                            team_id,
-                            kb_id=kb_id,
-                            dry_run=False
-                        )
-                    except asyncio.CancelledError:
-                        logger.warning(f"Worker {worker_id} cancelled mid-flight during KB {kb_id} reconciliation")
-                        raise
-                    except Exception as e:
-                        logger.error(f"Error reconciling KB {kb_id}: {e}")
-                    finally:
-                        # Always release lock (runs even on CancelledError before re-raise)
-                        await ad.kb.reconciliation.release_reconciliation_lock(
-                            analytiq_client,
-                            kb_id,
-                            worker_id
-                        )
-            
-            # Sleep before next check
-            await asyncio.sleep(CHECK_INTERVAL_SECS)
-            
+            teams = set(await db.kb_docs.distinct("team_id"))
+            async for team in db.teams.find({"kb_config.kept_tags.0": {"$exists": True}}, {"_id": 1}):
+                teams.add(str(team["_id"]))
+            for team_id in sorted(teams):
+                try:
+                    cfg = await ad.kb.team_kb_config(analytiq_client, team_id)
+                    if cfg.kept_tags:
+                        await ad.kb.kept.rebalance(analytiq_client, team_id, cfg)
+                    evicted = await ad.kb.service.evict(analytiq_client, team_id, cfg)
+                    if evicted:
+                        logger.info(f"{team_id}: evicted the passages of {evicted} unused document(s)")
+                except Exception as e:
+                    logger.error(f"{team_id}: KB maintenance failed: {e}")
+        except asyncio.CancelledError:
+            logger.info(f"KB maintenance worker {worker_id} cancelled")
+            return
         except Exception as e:
-            logger.error(f"KB reconciliation worker {worker_id} encountered error: {str(e)}")
-            await asyncio.sleep(30)  # Sleep longer on errors
+            logger.error(f"KB maintenance worker {worker_id} encountered error: {e}")
+        await asyncio.sleep(INTERVAL_SECS)
+
 
 async def worker_webhook(worker_id: str, slot: WorkerSlot | None = None) -> None:
     """
@@ -609,7 +536,7 @@ def start_workers(n_docrouter_workers: int) -> list[asyncio.Task]:
         tasks.append(asyncio.create_task(worker_kb_index(f"kb_index_{i}"), name=f"kb_index_{i}"))
         tasks.append(asyncio.create_task(worker_webhook(f"webhook_{i}"), name=f"webhook_{i}"))
         tasks.append(asyncio.create_task(worker_flow_run(f"flow_run_{i}"), name=f"flow_run_{i}"))
-    tasks.append(asyncio.create_task(worker_kb_reconcile("kb_reconcile_0"), name="kb_reconcile_0"))
+    tasks.append(asyncio.create_task(worker_kb_maintenance("kb_maintenance_0"), name="kb_maintenance_0"))
     tasks.append(asyncio.create_task(worker_flow_cleanup("flow_cleanup_0"), name="flow_cleanup_0"))
     logger.info(f"Started {len(tasks)} worker tasks (n_docrouter_workers={n_docrouter_workers})")
     return tasks

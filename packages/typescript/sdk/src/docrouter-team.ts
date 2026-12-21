@@ -65,7 +65,7 @@ import {
   CreditUpdateResponse,
   UsageRangeRequest,
   UsageRangeResponse,
-  // Knowledge Bases
+  // Knowledge bases and the knowledge index
   KnowledgeBase,
   ListKnowledgeBasesParams,
   ListKnowledgeBasesResponse,
@@ -73,28 +73,24 @@ import {
   CreateKnowledgeBaseParams,
   UpdateKnowledgeBaseParams,
   DeleteKnowledgeBaseParams,
-  ListKBDocumentsParams,
-  ListKBDocumentsResponse,
-  ListKBDocumentChunksParams,
-  ListKBChunksResponse,
-  KBSearchResponse,
-  SearchKnowledgeBaseParams,
-  ReconcileKnowledgeBaseParams,
-  ReconcileKnowledgeBaseResponse,
-  ReconcileAllKnowledgeBasesParams,
-  ReconcileAllKnowledgeBasesResponse,
+  KbScope,
+  KbCoverage,
+  KbPrepareResponse,
+  KbSearchRequest,
+  KbSearchResponse,
+  KbDocumentIndex,
+  KbKeptTag,
+  KbKeptTags,
+  KbKeptTagPreview,
+  KbKeptTagsSaved,
+  KbChatRequest,
+  KbChatEvent,
+  KbChatResponse,
   // LLM Chat
   LLMChatRequest,
   LLMChatResponse,
   LLMChatStreamChunk,
   LLMChatStreamError,
-  // KB Chat
-  KBChatRequest,
-  KBChatStreamChunk,
-  KBChatStreamError,
-  ChatThreadSummary,
-  ChatThreadDetail,
-  CreateChatThreadResponse,
   // LLM Models
   ListTeamLLMModelsResponse,
   ListTeamLLMModelsParams,
@@ -808,78 +804,80 @@ export class DocRouterTeam {
     return this.http.get<ListSchemasResponse>(`/v0/teams/${this.teamId}/schemas/${schemaId}/versions`);
   }
 
-  // ---------------- Knowledge Bases ----------------
+  // ---------------- Knowledge bases (saved scopes) and the knowledge index ----------------
 
   async createKnowledgeBase(params: Omit<CreateKnowledgeBaseParams, 'teamId'>): Promise<KnowledgeBase> {
-    const { kb } = params;
-    return this.http.post<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases`, kb);
+    return this.http.post<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases`, params.kb);
   }
 
   async listKnowledgeBases(params?: Omit<ListKnowledgeBasesParams, 'teamId'>): Promise<ListKnowledgeBasesResponse> {
-    const queryParams: Record<string, string | number | undefined> = {
-      skip: params?.skip || 0,
-      limit: params?.limit || 10,
-    };
-    if (params?.name_search) queryParams.name_search = params.name_search;
-    if (params?.sort) queryParams.sort = params.sort;
-    if (params?.filters) queryParams.filters = params.filters;
     return this.http.get<ListKnowledgeBasesResponse>(`/v0/teams/${this.teamId}/knowledge-bases`, {
-      params: queryParams,
+      params: { skip: params?.skip || 0, limit: params?.limit || 10, name_search: params?.name_search },
     });
   }
 
   async getKnowledgeBase(params: Omit<GetKnowledgeBaseParams, 'teamId'>): Promise<KnowledgeBase> {
-    const { kbId } = params;
-    return this.http.get<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}`);
+    return this.http.get<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases/${params.kbId}`);
   }
 
   async updateKnowledgeBase(params: Omit<UpdateKnowledgeBaseParams, 'teamId'>): Promise<KnowledgeBase> {
-    const { kbId, update } = params;
-    return this.http.put<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}`, update);
+    return this.http.put<KnowledgeBase>(`/v0/teams/${this.teamId}/knowledge-bases/${params.kbId}`, params.update);
   }
 
   async deleteKnowledgeBase(params: Omit<DeleteKnowledgeBaseParams, 'teamId'>): Promise<{ message: string }> {
-    const { kbId } = params;
-    return this.http.delete<{ message: string }>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}`);
+    return this.http.delete<{ message: string }>(`/v0/teams/${this.teamId}/knowledge-bases/${params.kbId}`);
   }
 
-  async listKBDocuments(params: Omit<ListKBDocumentsParams, 'teamId'>): Promise<ListKBDocumentsResponse> {
-    const { kbId, skip, limit } = params;
-    return this.http.get<ListKBDocumentsResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/documents`, {
-      params: {
-        skip: skip || 0,
-        limit: limit || 10
-      }
+  /** Search a knowledge base's scope (ANDed with the request's own scope). */
+  async searchKnowledgeBase(kbId: string, request: KbSearchRequest): Promise<KbSearchResponse> {
+    return this.http.post<KbSearchResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/search`, request);
+  }
+
+  async knowledgeBaseCoverage(kbId: string): Promise<KbCoverage> {
+    return this.http.get<KbCoverage>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/coverage`);
+  }
+
+  async prepareKnowledgeBase(kbId: string, confirm = false): Promise<KbPrepareResponse> {
+    return this.http.post<KbPrepareResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/prepare`, { confirm });
+  }
+
+  /** Search a scope (or a knowledge base, with ``knowledge_base_id``): from what is indexed. */
+  async searchKnowledge(request: KbSearchRequest): Promise<KbSearchResponse> {
+    return this.http.post<KbSearchResponse>(`/v0/teams/${this.teamId}/knowledge/search`, request);
+  }
+
+  /** How much of a scope is indexed, and the OCR a preparation would run. */
+  async knowledgeCoverage(scope: KbScope): Promise<KbCoverage> {
+    return this.http.post<KbCoverage>(`/v0/teams/${this.teamId}/knowledge/coverage`, { scope });
+  }
+
+  /** Index what a scope is missing; above the team's OCR allowance it asks for ``confirm`` first. */
+  async prepareKnowledge(scope: KbScope, confirm = false): Promise<KbPrepareResponse> {
+    return this.http.post<KbPrepareResponse>(`/v0/teams/${this.teamId}/knowledge/prepare`, { scope, confirm });
+  }
+
+  async getDocumentIndex(documentId: string): Promise<KbDocumentIndex> {
+    return this.http.get<KbDocumentIndex>(`/v0/teams/${this.teamId}/knowledge/index/${documentId}`);
+  }
+
+  async indexDocument(documentId: string, force = false): Promise<{ status: string; document_id: string }> {
+    return this.http.post(`/v0/teams/${this.teamId}/knowledge/index/${documentId}`, {}, { params: { force } });
+  }
+
+  async getKeptTags(): Promise<KbKeptTags> {
+    return this.http.get<KbKeptTags>(`/v0/teams/${this.teamId}/knowledge/kept-tags`);
+  }
+
+  async previewKeptTag(tagId: string, pageLimit?: number | null): Promise<KbKeptTagPreview> {
+    return this.http.post<KbKeptTagPreview>(`/v0/teams/${this.teamId}/knowledge/kept-tags/preview`, {
+      tag_id: tagId,
+      page_limit: pageLimit ?? null,
     });
   }
 
-  async getKBDocumentChunks(params: Omit<ListKBDocumentChunksParams, 'teamId'>): Promise<ListKBChunksResponse> {
-    const { kbId, documentId, skip, limit } = params;
-    return this.http.get<ListKBChunksResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/documents/${documentId}/chunks`, {
-      params: {
-        skip: skip || 0,
-        limit: limit || 100
-      }
-    });
-  }
-
-  async searchKnowledgeBase(params: Omit<SearchKnowledgeBaseParams, 'teamId'>): Promise<KBSearchResponse> {
-    const { kbId, search } = params;
-    return this.http.post<KBSearchResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/search`, search);
-  }
-
-  async reconcileKnowledgeBase(params: Omit<ReconcileKnowledgeBaseParams, 'teamId'>): Promise<ReconcileKnowledgeBaseResponse> {
-    const { kbId, dry_run } = params;
-    return this.http.post<ReconcileKnowledgeBaseResponse>(`/v0/teams/${this.teamId}/knowledge-bases/${kbId}/reconcile`, {}, {
-      params: { dry_run: dry_run || false }
-    });
-  }
-
-  async reconcileAllKnowledgeBases(params?: Omit<ReconcileAllKnowledgeBasesParams, 'teamId'>): Promise<ReconcileAllKnowledgeBasesResponse> {
-    const { dry_run } = params || {};
-    return this.http.post<ReconcileAllKnowledgeBasesResponse>(`/v0/teams/${this.teamId}/knowledge-bases/reconcile-all`, {}, {
-      params: { dry_run: dry_run || false }
-    });
+  /** Set the kept tags (the whole list); asks for ``confirm`` when the OCR it starts is large. */
+  async setKeptTags(keptTags: KbKeptTag[], confirm = false): Promise<KbKeptTagsSaved> {
+    return this.http.put<KbKeptTagsSaved>(`/v0/teams/${this.teamId}/knowledge/kept-tags`, { kept_tags: keptTags, confirm });
   }
 
   // ---------------- Payments ----------------
@@ -959,53 +957,28 @@ export class DocRouterTeam {
   }
 
   /**
-   * Run KB chat with streaming (team level)
+   * Chat over a scope (``request.scope`` and/or ``request.knowledge_base_id``), or a knowledge base
+   * (``kbId``), streamed: the caller sends the conversation so far, the server keeps nothing.
    */
-  async runKBChatStream(
-    kbId: string,
-    request: KBChatRequest,
-    onChunk: (chunk: KBChatStreamChunk | KBChatStreamError) => void,
+  async chatKnowledgeStream(
+    request: KbChatRequest,
+    onEvent: (event: KbChatEvent) => void,
     onError?: (error: Error) => void,
-    abortSignal?: AbortSignal
+    abortSignal?: AbortSignal,
+    kbId?: string
   ): Promise<void> {
-    const streamingRequest = { ...request, stream: true };
-    return this.http.stream<KBChatStreamChunk | KBChatStreamError>(
-      `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat`,
-      streamingRequest,
-      onChunk,
-      onError,
-      abortSignal
-    );
+    const path = kbId
+      ? `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat`
+      : `/v0/teams/${this.teamId}/knowledge/chat`;
+    return this.http.stream<KbChatEvent>(path, { ...request, stream: true }, onEvent, onError, abortSignal);
   }
 
-  /** List KB chat threads (most recent first). */
-  async listKbChatThreads(kbId: string, params?: { limit?: number }): Promise<ChatThreadSummary[]> {
-    return this.http.get<ChatThreadSummary[]>(
-      `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat/threads`,
-      { params: params as Record<string, string | number | undefined> }
-    );
-  }
-
-  /** Create a KB chat thread. */
-  async createKbChatThread(kbId: string, body?: { title?: string | null }): Promise<CreateChatThreadResponse> {
-    return this.http.post<CreateChatThreadResponse>(
-      `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat/threads`,
-      body ?? {}
-    );
-  }
-
-  /** Load a KB chat thread with messages. */
-  async getKbChatThread(kbId: string, threadId: string): Promise<ChatThreadDetail> {
-    return this.http.get<ChatThreadDetail>(
-      `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat/threads/${threadId}`
-    );
-  }
-
-  /** Delete a KB chat thread. */
-  async deleteKbChatThread(kbId: string, threadId: string): Promise<{ ok: boolean }> {
-    return this.http.delete<{ ok: boolean }>(
-      `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat/threads/${threadId}`
-    );
+  /** The same, answered at once. */
+  async chatKnowledge(request: KbChatRequest, kbId?: string): Promise<KbChatResponse> {
+    const path = kbId
+      ? `/v0/teams/${this.teamId}/knowledge-bases/${kbId}/chat`
+      : `/v0/teams/${this.teamId}/knowledge/chat`;
+    return this.http.post<KbChatResponse>(path, { ...request, stream: false });
   }
 
   // ---------------- Webhooks ----------------

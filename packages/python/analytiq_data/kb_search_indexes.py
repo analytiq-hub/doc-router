@@ -1,18 +1,24 @@
-"""
-Atlas Search / MongoDB Search index definitions for knowledge-base vector collections.
+"""MongoDB Search index definitions for the knowledge base's passages (the knowledge base plan, 3).
 
-Each KB uses collection ``kb_vectors_<kb_id>`` with:
-- ``kb_vector_index`` — vector search on ``embedding`` (and filter fields)
-- ``kb_lexical_index`` — full-text search on ``chunk_text`` (and filter fields for ``$search`` compound filters)
+A team's passages are in ``kb_chunks_<team_id>``, with:
+- ``kb_vector_index``: vector search on ``embedding`` (the team model's width), ``document_id`` a filter;
+- ``kb_lexical_index``: full text on ``chunk_text`` and ``heading_path``, ``document_id`` a token.
 
-Index names used in $vectorSearch / $search and createSearchIndexes: ``kb_vector_index``, ``kb_lexical_index``.
+A search filters both to the scope's document ids, so nothing about tags, cases or metadata is
+copied onto the passages.
 
-This module lives at ``analytiq_data.kb_search_indexes`` (not under ``kb/``) so migrations can import it
-without loading the heavy ``analytiq_data.kb`` package.
+This module lives at ``analytiq_data.kb_search_indexes`` (not under ``kb/``) so migrations can import
+it without loading the ``analytiq_data.kb`` package.
 """
 
 KB_VECTOR_INDEX_NAME = "kb_vector_index"
 KB_LEXICAL_INDEX_NAME = "kb_lexical_index"
+KB_CHUNKS_PREFIX = "kb_chunks_"
+
+
+def kb_chunks_collection(team_id: str) -> str:
+    """The collection of a team's passages."""
+    return f"{KB_CHUNKS_PREFIX}{team_id}"
 
 
 def kb_vector_search_index_definition(embedding_dimensions: int) -> dict:
@@ -28,21 +34,14 @@ def kb_vector_search_index_definition(embedding_dimensions: int) -> dict:
                     "numDimensions": embedding_dimensions,
                     "similarity": "cosine",
                 },
-                {"type": "filter", "path": "team_id"},
-                {"type": "filter", "path": "metadata_snapshot.tag_ids"},
-                {"type": "filter", "path": "metadata_snapshot.upload_date"},
+                {"type": "filter", "path": "document_id"},
             ]
         },
     }
 
 
 def kb_lexical_search_index_definition() -> dict:
-    """
-    Atlas Search (Lucene) index for lexical retrieval on ``chunk_text``.
-
-    Includes ``heading_path`` for future structured chunking; documents without the field are fine.
-    Filter paths align with ``build_vector_search_filter`` / ``$search`` compound filters.
-    """
+    """Search (Lucene) index for the lexical branch: ``chunk_text`` and its heading path."""
     return {
         "name": KB_LEXICAL_INDEX_NAME,
         "type": "search",
@@ -52,16 +51,9 @@ def kb_lexical_search_index_definition() -> dict:
                 "fields": {
                     "chunk_text": {"type": "string"},
                     "heading_path": {"type": "string"},
-                    # token (not string) so Atlas Search ``equals`` / ``in`` match exactly
-                    "team_id": {"type": "token"},
-                    "metadata_snapshot": {
-                        "type": "document",
-                        "fields": {
-                            "tag_ids": {"type": "token"},
-                            "upload_date": {"type": "date"},
-                        },
-                    },
-                }
+                    # token (not string) so ``in`` matches ids exactly
+                    "document_id": {"type": "token"},
+                },
             }
         },
     }

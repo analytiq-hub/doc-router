@@ -212,24 +212,9 @@ async def update_document(context: dict, params: dict) -> dict[str, Any]:
     if not updated:
         return {"error": "Document not found"}
 
-    # If tags changed, queue KB re-index and reconcile (same as documents route)
+    # Tags changed: the kept tags' pins (same as the documents route)
     if tag_ids is not None:
-        new_set = set(tag_ids)
-        old_set = set(old_tag_ids)
-        if new_set != old_set:
-            await ad.queue.send_msg(context["analytiq_client"], "kb_index", msg={"document_id": document_id})
-            logger.info(f"Queued KB indexing for document {document_id} due to tag changes")
-            if old_set - new_set:
-                try:
-                    await ad.kb.reconciliation.reconcile_knowledge_base(
-                        analytiq_client=context["analytiq_client"],
-                        team_id=team_id,
-                        doc_id=document_id,
-                        dry_run=False,
-                    )
-                    logger.info(f"Auto-reconciled document {document_id} after tag removal")
-                except Exception as e:
-                    logger.error(f"Error auto-reconciling document {document_id}: {e}")
+        await ad.kb.kept.tags_changed(context["analytiq_client"], team_id, document_id, old_tag_ids, tag_ids)
 
     return {
         "message": "Document updated successfully",

@@ -50,6 +50,7 @@ from app.routes.users import users_router
 from app.routes.emails import emails_router
 from app.routes.redirect import redirect_router
 from app.routes.webhooks import webhooks_router
+from app.routes.knowledge import knowledge_router
 from app.routes.knowledge_bases import knowledge_bases_router
 from app.routes.agent import agent_router
 from app.routes.flows import flows_router
@@ -245,6 +246,7 @@ app.include_router(team_permissions_router)
 app.include_router(users_router)
 app.include_router(emails_router)
 app.include_router(webhooks_router)
+app.include_router(knowledge_router)
 app.include_router(knowledge_bases_router)
 app.include_router(agent_router)
 app.include_router(flows_router)

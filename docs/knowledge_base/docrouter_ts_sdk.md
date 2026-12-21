@@ -609,7 +609,7 @@ const prompt = await client.createPrompt({
     schema_version: 1,
     tag_ids: ['tag-1'],
     model: 'gpt-4o-mini',
-    kb_id: 'kb-123' // Optional: knowledge base ID for RAG
+    knowledge: { knowledge_base_id: 'kb-123', same_case: false } // Optional: what the model may search
   }
 });
 
@@ -798,93 +798,52 @@ await client.deleteFormSubmission({
 });
 ```
 
-#### Knowledge Base Management
+#### Knowledge Bases
+
+A knowledge base is a saved scope over the team's one index: its documents are found by tags,
+cases, documents and metadata, and indexed when a search prepares them (or kept indexed by a kept
+tag). Chat is stateless: send the whole conversation each time.
 
 ```typescript
-// Create knowledge base
+// Create a knowledge base: a saved scope (tag_ids is a shorthand for scope.tag_ids)
 const kb = await client.createKnowledgeBase({
   kb: {
-    name: 'Invoice Knowledge Base',
-    description: 'KB for invoice processing'
-  }
-});
-
-// List knowledge bases
-const kbs = await client.listKnowledgeBases({
-  skip: 0,
-  limit: 10,
-  name_search: 'invoice'
-});
-
-// Get knowledge base details
-const kbDetails = await client.getKnowledgeBase({
-  kbId: 'kb-123'
-});
-
-// Update knowledge base
-await client.updateKnowledgeBase({
-  kbId: 'kb-123',
-  update: {
-    name: 'Updated KB',
-    description: 'Updated description'
-  }
-});
-
-// Delete knowledge base
-await client.deleteKnowledgeBase({
-  kbId: 'kb-123'
-});
-
-// List KB documents
-const kbDocuments = await client.listKBDocuments({
-  kbId: 'kb-123',
-  skip: 0,
-  limit: 10
-});
-
-// Get KB document chunks
-const chunks = await client.getKBDocumentChunks({
-  kbId: 'kb-123',
-  documentId: 'doc-123',
-  skip: 0,
-  limit: 100
-});
-
-// Search knowledge base
-const searchResults = await client.searchKnowledgeBase({
-  kbId: 'kb-123',
-  search: {
-    query: 'invoice date',
-    top_k: 5
-  }
-});
-
-// Reconcile knowledge base
-const reconcileResult = await client.reconcileKnowledgeBase({
-  kbId: 'kb-123',
-  dry_run: false
-});
-
-// Reconcile all knowledge bases
-const reconcileAllResult = await client.reconcileAllKnowledgeBases({
-  dry_run: false
-});
-
-// Run KB chat with streaming
-await client.runKBChatStream(
-  'kb-123',
-  {
-    messages: [{ role: 'user', content: 'What is the invoice date?' }],
-    model: 'gpt-4'
+    name: 'Policies',
+    description: 'Policy documents',
+    scope: { tag_ids: ['tag-1'], filter: { metadata: { state: 'MA' } } },
+    system_prompt: 'Answer from the policies only.',
   },
-  (chunk) => {
-    console.log('Chunk:', chunk);
+});
+
+// List, read, update (tag_ids replaces the scope's tags), delete
+const kbs = await client.listKnowledgeBases({ skip: 0, limit: 10, name_search: 'polic' });
+await client.updateKnowledgeBase({ kbId: kb.kb_id, update: { tag_ids: ['tag-2'] } });
+await client.deleteKnowledgeBase({ kbId: kb.kb_id });
+
+// How much of it is indexed, and index the rest (asks for confirm above the team's OCR allowance)
+const coverage = await client.knowledgeBaseCoverage(kb.kb_id);
+const prepared = await client.prepareKnowledgeBase(kb.kb_id);
+if (prepared.status === 'confirmation_required') await client.prepareKnowledgeBase(kb.kb_id, true);
+
+// Search a knowledge base, or any scope
+const hits = await client.searchKnowledgeBase(kb.kb_id, { query: 'water damage deductible', top_k: 5 });
+const inCase = await client.searchKnowledge({ query: 'deductible', scope: { case_ids: ['CASE-1'] } });
+
+// Chat (streamed), over a knowledge base or a scope
+await client.chatKnowledgeStream(
+  { messages: [{ role: 'user', content: 'What is the deductible?' }] },
+  (event) => {
+    if (event.chunk) process.stdout.write(event.chunk);
+    if (event.done && event.sources) console.log(event.sources);
   },
-  (error) => {
-    console.error('Error:', error);
-  },
-  abortSignal
+  undefined,
+  undefined,
+  kb.kb_id,
 );
+
+// A document's index, and the kept tags (team admins)
+const index = await client.getDocumentIndex('doc-123');
+await client.setKeptTags([{ tag_id: 'tag-1', page_limit: 5000 }]);
 ```
 
 #### Payment and Subscription Management (Team Level)

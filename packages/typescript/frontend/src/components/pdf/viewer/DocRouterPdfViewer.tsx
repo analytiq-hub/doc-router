@@ -20,6 +20,8 @@ export type DocRouterPdfViewerProps = {
   id: string;
   highlightInfo?: HighlightInfo;
   initialShowBoundingBoxes?: boolean;
+  /** The page to open on (a search result's page); 1 by default. */
+  initialPage?: number;
   onPdfDocumentReady?: (pdf: PDFDocumentProxy) => void;
   onViewerPageChange?: (page: number) => void;
   onViewerFileNameChange?: (fileName: string | null) => void;
@@ -30,6 +32,7 @@ export default function DocRouterPdfViewer({
   id,
   highlightInfo,
   initialShowBoundingBoxes = false,
+  initialPage,
   onPdfDocumentReady,
   onViewerPageChange,
   onViewerFileNameChange,
@@ -127,6 +130,7 @@ export default function DocRouterPdfViewer({
       <PdfViewerCore
         url={fileUrl}
         fileName={fileName}
+        initialPage={initialPage}
         onPageChange={onPageChange}
         onDocumentReady={onPdfDocumentReady}
         boxes={boxes}

@@ -335,7 +335,9 @@ prompt_config = {
     "schema_version": 1,                 # Optional: schema version
     "tag_ids": ["tag_id_1", "tag_id_2"], # Optional: list of tag IDs
     "model": "gpt-4o-mini",              # LLM model to use
-    "kb_id": "kb_id_here"                # Optional: knowledge base ID for RAG
+    # Optional: what the model may search while it reads a document (a knowledge base,
+    # optionally only the document's case)
+    "knowledge": {"knowledge_base_id": "kb_id_here", "same_case": False},
 }
 new_prompt = client.prompts.create(team_id, prompt_config)
 print(f"Created prompt: {new_prompt.prompt_revid}")

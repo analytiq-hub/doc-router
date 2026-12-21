@@ -24,6 +24,7 @@ from pydantic import BaseModel, field_validator
 
 # Local imports
 import analytiq_data as ad
+from analytiq_data.kb import KbConfig, apply_kb_config_update, kb_catalog, merge_kb_config
 from analytiq_data.ocr.ocr_config import (
     TeamOcrConfig,
     apply_ocr_config_update,
@@ -83,6 +84,9 @@ class TeamUpdate(BaseModel):
     experimental_features: Optional[bool] = None
     flow_log_level: Optional[FlowLogLevel] = None
     ocr_config: Optional[dict[str, Any]] = None
+    #: The knowledge base's settings, partial (merged over what is stored); not ``kept_tags``, which
+    #: ``PUT /v0/teams/{team_id}/knowledge/kept-tags`` sets.
+    kb_config: Optional[dict[str, Any]] = None
 
 class TeamOcrCatalog(BaseModel):
     """OCR UI catalog (Textract features + available modes)."""
@@ -102,6 +106,9 @@ class Team(BaseModel):
     flow_log_level: FlowLogLevel = "ERROR"
     ocr_config: TeamOcrConfig
     ocr_catalog: TeamOcrCatalog
+    kb_config: KbConfig
+    #: What the knowledge base settings offer: the embedding models, the chunking presets, the bounds.
+    kb_catalog: dict[str, Any]
     created_at: datetime
     updated_at: datetime
 
@@ -132,6 +139,8 @@ def _team_api_payload(team: dict[str, Any], ocr_catalog: TeamOcrCatalog) -> dict
         "flow_log_level": ad.flows.normalize_flow_log_level(team.get("flow_log_level")),
         "ocr_config": merge_team_ocr_config(team.get("ocr_config")),
         "ocr_catalog": ocr_catalog,
+        "kb_config": merge_kb_config(team.get("kb_config")),
+        "kb_catalog": kb_catalog(),
         "created_at": team["created_at"],
         "updated_at": team["updated_at"],
     }
@@ -415,6 +424,17 @@ async def update_team(
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid ocr_config: {e}")
 
+    if team_update.kb_config is not None:
+        if "kept_tags" in team_update.kb_config:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid kb_config: kept_tags are set with PUT /v0/teams/{team_id}/knowledge/kept-tags",
+            )
+        try:
+            update_data["kb_config"] = apply_kb_config_update(team.get("kb_config"), team_update.kb_config)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Invalid kb_config: {e}")
+
     if update_data:
         update_data["updated_at"] = datetime.now(UTC)
         # Use find_one_and_update instead of update_one to get the updated document atomically
@@ -430,6 +450,10 @@ async def update_team(
     else:
         # If no updates were needed, just return the current team
         updated_team = team
+
+    # Another embedding model or chunking: the documents indexed with the old ones are made again
+    if team_update.kb_config is not None:
+        await ad.kb.reindex_stale(ad.common.get_analytiq_client(), team_id, merge_kb_config(update_data["kb_config"]))
 
     # Update the payments customer (and Stripe if configured)
     await sync_customer(db=db, team_id=team_id)

@@ -140,32 +140,22 @@ async def _dispatch_kb_tool(
     if coalesce is None:
         coalesce = params.get("default_coalesce_neighbors")
 
-    metadata_filter = arguments.get("metadata_filter")
-    if metadata_filter is not None and not isinstance(metadata_filter, dict):
-        metadata_filter = None
-
     try:
-        search_results = await ad.kb.search.search_knowledge_base(
-            analytiq_client=ctx.analytiq_client,
-            kb_id=kb_id,
-            query=query,
-            team_id=ctx.team_id,
+        hits = await ad.kb.service.search_knowledge_base(
+            ctx.analytiq_client,
+            ctx.team_id,
+            kb_id,
+            query,
             top_k=top_k,
-            metadata_filter=metadata_filter,
-            coalesce_neighbors=int(coalesce) if coalesce is not None else None,
+            neighbors=int(coalesce) if coalesce is not None else None,
         )
     except Exception as e:
         msg = str(e)
         if "not found" in msg.lower():
             return json.dumps({"error": "Knowledge base not found"})
-        if "not active" in msg.lower() or "inactive" in msg.lower():
-            return json.dumps({"error": "Knowledge base is not active"})
         return json.dumps({"error": msg})
 
-    results = search_results.get("results") if isinstance(search_results, dict) else []
-    if not isinstance(results, list):
-        results = []
-    formatted = ad.kb.format_kb_search_results_for_llm(results)
+    formatted, _ = ad.kb.tool.format_passages(hits, ad.kb.tool.SourceBook())
     return formatted
 
 

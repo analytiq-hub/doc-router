@@ -14,6 +14,7 @@ import {
   Loader2,
   MessageSquare,
   Plus,
+  Search as SearchIcon,
   Tags,
 } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -249,7 +250,7 @@ const Dashboard: React.FC<DashboardProps> = ({ teamId }) => {
     { label: 'Create prompt', href: `/teams/${teamId}/prompts?tab=prompt-create`, icon: Plus },
     { label: 'Manage tags', href: `/teams/${teamId}/tags`, icon: Tags },
     { label: 'Create form', href: `/teams/${teamId}/forms?tab=form-create`, icon: Plus },
-    { label: 'Create knowledge base', href: `/teams/${teamId}/knowledge-bases?tab=kb-create`, icon: Plus },
+    { label: 'Search documents', href: `/teams/${teamId}/search`, icon: SearchIcon },
   ]
 
   return (

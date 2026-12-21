@@ -14,6 +14,7 @@ from bson import ObjectId
 # Local imports
 import analytiq_data as ad
 from analytiq_data.common.prompt_list import list_prompts_for_team
+from analytiq_data.kb.prompt import KnowledgeConfig
 from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute
 from app.models import User
 
@@ -45,7 +46,11 @@ class PromptConfig(BaseModel):
     tag_ids: List[str] = []
     #: Omitted: the deployment's default model (System > LLM).
     model: Optional[str] = None
-    kb_id: Optional[str] = None  # Optional knowledge base ID for RAG
+    # Refused: ``knowledge`` replaces it (as delta: docs/knowledge_base_scope_plan.md).
+    kb_id: Optional[str] = None
+    # What the model may search while it reads a document: a knowledge base, optionally only the
+    # document's case (``analytiq_data/kb/prompt.py``).
+    knowledge: Optional[KnowledgeConfig] = None
     include: IncludeConfig = IncludeConfig()
 
 
@@ -83,8 +88,21 @@ def _prompt_revision_body_matches(prompt: PromptConfig, revision: dict) -> bool:
         and prompt.model == revision["model"]
         and set(prompt.tag_ids or []) == set(revision.get("tag_ids") or [])
         and include_dump == rev_include
-        and (prompt.kb_id or None) == (revision.get("kb_id") or None)
+        and _knowledge_dump(prompt) == (revision.get("knowledge") or None)
     )
+
+
+def _knowledge_dump(prompt: "PromptConfig") -> Optional[dict]:
+    return prompt.knowledge.model_dump() if prompt.knowledge and prompt.knowledge.knowledge_base_id else None
+
+
+async def _check_knowledge(db, team_id: str, prompt: "PromptConfig") -> None:
+    """``kb_id`` is refused (``knowledge`` replaces it); a ``knowledge`` must name a knowledge base of the team."""
+    if prompt.kb_id:
+        raise HTTPException(status_code=400, detail="kb_id is replaced by knowledge: {\"knowledge_base_id\": ...}")
+    kb_id = prompt.knowledge.knowledge_base_id if prompt.knowledge else None
+    if kb_id and (not ObjectId.is_valid(kb_id) or not await db.knowledge_bases.find_one({"_id": ObjectId(kb_id), "team_id": team_id}, {"_id": 1})):
+        raise HTTPException(status_code=400, detail=f"Knowledge base {kb_id} not found")
 
 
 def _revision_to_prompt(revision: dict, name: str) -> Prompt:
@@ -254,24 +272,8 @@ async def create_prompt(
         upsert=True
     )
     
-    # Validate kb_id if provided
-    if prompt.kb_id:
-        # Verify KB exists and belongs to team
-        kb = await db.knowledge_bases.find_one({
-            "_id": ObjectId(prompt.kb_id),
-            "team_id": team_id
-        })
-        if not kb:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Knowledge base {prompt.kb_id} not found or not accessible"
-            )
-        if kb.get("status") != "active":
-            raise HTTPException(
-                status_code=400,
-                detail=f"Knowledge base {prompt.kb_id} is not active (status: {kb.get('status')})"
-            )
-    
+    await _check_knowledge(db, team_id, prompt)
+
     # Create prompt document for prompt_revisions
     prompt_dict = {
         "prompt_id": prompt_id,  # Add stable identifier
@@ -284,7 +286,7 @@ async def create_prompt(
         "tag_ids": prompt.tag_ids,
         "model": prompt.model,
         "team_id": team_id,
-        "kb_id": prompt.kb_id,  # Store KB ID for RAG
+        "knowledge": _knowledge_dump(prompt),
         "include": prompt.include.model_dump() if prompt.include else DEFAULT_INCLUDE_DUMP,
     }
     
@@ -485,6 +487,7 @@ async def update_prompt(
             else:
                 raise HTTPException(status_code=500, detail="Failed to update prompt name")
 
+    await _check_knowledge(db, team_id, prompt)
     if _prompt_revision_body_matches(prompt, latest_prompt_revision):
         return _revision_to_prompt(latest_prompt_revision, prompt.name)
 
@@ -504,7 +507,7 @@ async def update_prompt(
         "tag_ids": prompt.tag_ids,
         "model": prompt.model,
         "team_id": team_id,
-        "kb_id": prompt.kb_id,  # Store KB ID for RAG
+        "knowledge": _knowledge_dump(prompt),
         "include": prompt.include.model_dump() if prompt.include else DEFAULT_INCLUDE_DUMP,
     }
     

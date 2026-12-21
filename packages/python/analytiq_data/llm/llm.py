@@ -833,9 +833,6 @@ async def _build_prompt_context(
         ordered_peer_docs = [doc]
 
     instruction = await ad.common.get_prompt_content(analytiq_client, prompt_revid)
-    kb_system_prompt = await ad.common.get_prompt_kb_system_prompt(analytiq_client, prompt_revid)
-    if kb_system_prompt:
-        instruction = kb_system_prompt + "\n\n" + instruction
 
     ocr_cache: Dict[str, str] = {}
     pdf_base64_cache: Dict[str, str] = {}
@@ -1071,9 +1068,9 @@ async def _run_llm_once(
     from analytiq_data.payments.spu import spu_llm_min_for_page_count
 
     if ordered_documents:
-        num_pages = sum(int(d.get("num_pages") or 1) for d in ordered_documents)
+        num_pages = sum(int(d.get("page_count") or 1) for d in ordered_documents)
     else:
-        num_pages = doc.get("num_pages", 1)
+        num_pages = int(doc.get("page_count") or 1)
     page_floor_spus = spu_llm_min_for_page_count(num_pages)
 
     # 4. Pre-check: ensure team has at least the page-floor SPUs available
@@ -1096,25 +1093,15 @@ async def _run_llm_once(
         
     api_key = await ad.llm.get_llm_key(analytiq_client, llm_provider)        
 
-    # Check if prompt has KB ID for RAG (do this early to modify system prompt if needed)
-    kb_id = await ad.common.get_prompt_kb_id(analytiq_client, prompt_revid)
-    
-    # Define system_prompt before using it
-    if kb_id:
-        system_prompt = (
-            "You are a helpful assistant that extracts document information into JSON format. "
-            "You have access to a knowledge base that contains additional context from related documents. "
-            "Use the search_knowledge_base tool when you need additional information beyond what's in the current document. "
-            "Always respond with valid JSON only, no other text. "
-            "Format your entire response as a JSON object."
-        )
-    else:
-        system_prompt = (
-            "You are a helpful assistant that extracts document information into JSON format. "
-            "Always respond with valid JSON only, no other text. "
-            "Format your entire response as a JSON object."
-        )
-    
+    # What the model may search while it reads (the prompt's ``knowledge``: a knowledge base)
+    knowledge = await ad.common.get_prompt_knowledge(analytiq_client, prompt_revid)
+
+    system_prompt = (
+        "You are a helpful assistant that extracts document information into JSON format. "
+        "Always respond with valid JSON only, no other text. "
+        "Format your entire response as a JSON object."
+    )
+
     messages, peer_run, prompt_used_text = await _build_prompt_context(
         analytiq_client,
         doc,
@@ -1143,203 +1130,46 @@ async def _run_llm_once(
     if response_format is None:
         logger.info(f"{document_id}/{prompt_revid}: No response format found for prompt")
 
-    # Set up tools if KB is enabled (kb_id already retrieved above)
-    tools = None
-    max_iterations = 5  # Maximum number of tool call iterations
-    
-    if kb_id:
-        # Check if model supports function calling
-        if litellm.supports_function_calling(model=llm_model):
-            logger.info(f"{document_id}/{prompt_revid}: KB {kb_id} specified, enabling RAG with function calling")
-            
-            # Define the search_knowledge_base tool
-            tools = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "search_knowledge_base",
-                        "description": "Search the knowledge base for relevant information to answer questions about documents. Use this when you need additional context beyond what's in the current document.",
-                        "parameters": {
-                            "type": "object",
-                            "properties": {
-                                "query": {
-                                    "type": "string",
-                                    "description": "Search query to find relevant information in the knowledge base"
-                                },
-                                "top_k": {
-                                    "type": "integer",
-                                    "description": "Number of results to return (default: 5)",
-                                    "default": 5
-                                },
-                                "metadata_filter": {
-                                    "type": "object",
-                                    "description": "Optional metadata filters (document_name, tag_ids, etc.)"
-                                },
-                                "coalesce_neighbors": {
-                                    "type": "integer",
-                                    "description": "Number of neighboring chunks to include for context (default: 1)"
-                                }
-                            },
-                            "required": ["query"]
-                        }
-                    }
-                }
-            ]
-        else:
-            logger.warning(f"{document_id}/{prompt_revid}: KB {kb_id} specified but model {llm_model} doesn't support function calling. RAG disabled.")
-            kb_id = None  # Disable KB if model doesn't support it
-
-    # 6. Call the LLM with agentic loop if KB is enabled, otherwise single call
+    # 6. Search the knowledge first (``ad.kb.prompt.gather``), then one structured call that is given
+    # the passages found
     total_prompt_tokens = 0
     total_completion_tokens = 0
     total_cost = 0.0
-    
-    if kb_id and tools:
-        # Agentic loop: handle tool calls iteratively
-        iteration = 0
-        response = None
-        
-        while iteration < max_iterations:
-            iteration += 1
-            logger.info(f"{document_id}/{prompt_revid}: LLM call iteration {iteration}/{max_iterations}")
-            
-            response = await _litellm_acompletion_with_retry(
-                analytiq_client,
-                model=llm_model,
-                messages=messages,
-                api_key=api_key,
-                response_format=response_format,
-                tools=tools,
-                tool_choice="auto"  # Always allow tool calls in agentic mode
+    gathered = None
+    if knowledge and knowledge.get("knowledge_base_id"):
+        if is_case_run:
+            scopes = await ad.kb.prompt.resolve_scopes(
+                analytiq_client, team_id, knowledge, doc_id=document_id, case_id=str(case_persist["case_id"])
             )
-            
-            # Accumulate token usage
-            if hasattr(response, 'usage') and response.usage:
-                total_prompt_tokens += response.usage.prompt_tokens if hasattr(response.usage, 'prompt_tokens') else 0
-                total_completion_tokens += response.usage.completion_tokens if hasattr(response.usage, 'completion_tokens') else 0
-                total_cost += litellm.completion_cost(completion_response=response) if hasattr(response, 'usage') else 0.0
-            
-            # Check if LLM wants to call a tool
-            message = response.choices[0].message
-            tool_calls = message.tool_calls if hasattr(message, 'tool_calls') and message.tool_calls else []
-            
-            if not tool_calls:
-                # No tool calls - LLM is done, break the loop
-                logger.info(f"{document_id}/{prompt_revid}: LLM completed after {iteration} iteration(s)")
-                break
-            
-            # Handle tool calls
-            for tool_call in tool_calls:
-                if tool_call.function.name == "search_knowledge_base":
-                    # Parse function arguments
-                    try:
-                        args = json.loads(tool_call.function.arguments)
-                        search_query = args.get("query", "")
-                        top_k = args.get("top_k", 5)
-                        metadata_filter = args.get("metadata_filter")
-                        coalesce_neighbors = args.get("coalesce_neighbors")
-                        
-                        logger.info(f"{document_id}/{prompt_revid}: LLM requested KB search: query='{search_query}', top_k={top_k}")
-                        
-                        # Perform KB search
-                        search_results = await ad.kb.search.search_knowledge_base(
-                            analytiq_client=analytiq_client,
-                            kb_id=kb_id,
-                            query=search_query,
-                            team_id=team_id,
-                            top_k=top_k,
-                            metadata_filter=metadata_filter,
-                            coalesce_neighbors=coalesce_neighbors
-                        )
-                        
-                        # Format search results for LLM (merge overlapping spans per document)
-                        formatted_context = ad.kb.format_kb_search_results_for_llm(
-                            search_results.get("results", [])
-                        )
-                        
-                        # Add tool response to messages
-                        messages.append({
-                            "role": "assistant",
-                            "content": None,
-                            "tool_calls": [
-                                {
-                                    "id": tool_call.id,
-                                    "type": "function",
-                                    "function": {
-                                        "name": tool_call.function.name,
-                                        "arguments": tool_call.function.arguments
-                                    }
-                                }
-                            ]
-                        })
-                        messages.append({
-                            "role": "tool",
-                            "tool_call_id": tool_call.id,
-                            "content": formatted_context
-                        })
-                        
-                        logger.info(f"{document_id}/{prompt_revid}: Added {len(search_results.get('results', []))} KB search results to conversation")
-                    except Exception as e:
-                        error_msg = str(e)
-                        # Check if this is a vector index timing issue
-                        if "INITIAL_SYNC" in error_msg or "NOT_STARTED" in error_msg or "cannot query vector index" in error_msg.lower():
-                            logger.warning(
-                                f"{document_id}/{prompt_revid}: KB search index not ready yet (timing issue). "
-                                f"Error: {error_msg[:200]}"
-                            )
-                            error_content = (
-                                "The knowledge base search index is still building. "
-                                "This is a temporary issue - please try again in a few moments."
-                            )
-                        else:
-                            logger.error(f"{document_id}/{prompt_revid}: Error handling KB search tool call: {e}")
-                            error_content = f"Error searching knowledge base: {error_msg[:200]}"
-                        
-                        # Add error message to conversation
-                        messages.append({
-                            "role": "assistant",
-                            "content": None,
-                            "tool_calls": [
-                                {
-                                    "id": tool_call.id,
-                                    "type": "function",
-                                    "function": {
-                                        "name": tool_call.function.name,
-                                        "arguments": tool_call.function.arguments
-                                    }
-                                }
-                            ]
-                        })
-                        messages.append({
-                            "role": "tool",
-                            "tool_call_id": tool_call.id,
-                            "content": error_content
-                        })
-                else:
-                    logger.warning(f"{document_id}/{prompt_revid}: Unknown tool call: {tool_call.function.name}")
-            
-            # Continue loop to get LLM response with tool results
-            if iteration >= max_iterations:
-                logger.warning(f"{document_id}/{prompt_revid}: Reached max iterations ({max_iterations}), using last response")
-                break
-        
-        if response is None:
-            raise Exception(f"{document_id}/{prompt_revid}: No response received from LLM")
-    else:
-        # No KB or tools - single LLM call
-        response = await _litellm_acompletion_with_retry(
-            analytiq_client,
-            model=llm_model,
-            messages=messages,  # Use the vision-aware messages
-            api_key=api_key,
-            response_format=response_format,
+        else:
+            scopes = await ad.kb.prompt.resolve_scopes(
+                analytiq_client, team_id, knowledge, doc_id=document_id, case_id=doc.get("case_id")
+            )
+        gathered = await ad.kb.prompt.gather(
+            analytiq_client, team_id, knowledge, model=llm_model, api_key=api_key, messages=messages, scopes=scopes
         )
-        
-        # Get token usage for single call
-        if hasattr(response, 'usage') and response.usage:
-            total_prompt_tokens = response.usage.prompt_tokens if hasattr(response.usage, 'prompt_tokens') else 0
-            total_completion_tokens = response.usage.completion_tokens if hasattr(response.usage, 'completion_tokens') else 0
-            total_cost = litellm.completion_cost(completion_response=response) if hasattr(response, 'usage') else 0.0
+        total_prompt_tokens += gathered.prompt_tokens
+        total_completion_tokens += gathered.completion_tokens
+        total_cost += gathered.cost
+        passages = gathered.passages_message()
+        if passages is not None:
+            messages = [*messages, passages]
+        logger.info(
+            f"{document_id}/{prompt_revid}: knowledge searched {len(gathered.queries)} time(s), "
+            f"{len(gathered.sources)} source(s)"
+        )
+
+    response = await _litellm_acompletion_with_retry(
+        analytiq_client,
+        model=llm_model,
+        messages=messages,
+        api_key=api_key,
+        response_format=response_format,
+    )
+    if hasattr(response, 'usage') and response.usage:
+        total_prompt_tokens += getattr(response.usage, 'prompt_tokens', 0) or 0
+        total_completion_tokens += getattr(response.usage, 'completion_tokens', 0) or 0
+        total_cost += litellm.completion_cost(completion_response=response)
 
     # 7. Get actual usage and cost from LLM response
     # For agentic loops, tokens are already accumulated above
@@ -1362,15 +1192,8 @@ async def _run_llm_once(
     # Skip any <think> ... </think> blocks
     resp_content = response.choices[0].message.content
     if resp_content is None:
-        # If content is None after agentic loop, the LLM made tool calls but didn't provide final content
-        # This shouldn't happen if we break the loop correctly, but handle it gracefully
-        if kb_id and tools:
-            logger.warning(f"{document_id}/{prompt_revid}: LLM response has no content after agentic loop, may have incomplete tool calls")
-            raise Exception(f"LLM response incomplete: model made tool calls but didn't provide final response after {max_iterations} iterations")
-        else:
-            # For non-agentic calls, content should always be present
-            logger.error(f"{document_id}/{prompt_revid}: LLM response has no content")
-            raise Exception(f"LLM response has no content")
+        logger.error(f"{document_id}/{prompt_revid}: LLM response has no content")
+        raise Exception("LLM response has no content")
 
     # Process response based on LLM provider
     resp_content1 = process_llm_resp_content(resp_content, llm_provider)
@@ -1420,6 +1243,8 @@ async def _run_llm_once(
 
     # 10. Save the new result
     run_payload: dict[str, object] = {"prompt": prompt_used_text}
+    if gathered is not None:
+        run_payload["knowledge"] = gathered.as_json()
     if peer_run is not None:
         if "match_values" in peer_run:
             run_payload["match_values"] = peer_run["match_values"]

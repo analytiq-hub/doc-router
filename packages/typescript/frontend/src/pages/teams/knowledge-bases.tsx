@@ -1,133 +1,124 @@
-'use client'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { toast } from 'sonner'
 
-import { ArrowLeft, Plus } from 'lucide-react'
-import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import type { KnowledgeBase } from '@docrouter/sdk'
 
-import KnowledgeBaseList from '@/components/KnowledgeBaseList'
-import KnowledgeBaseCreate from '@/components/KnowledgeBaseCreate'
-import KnowledgeBaseSearch from '@/components/KnowledgeBaseSearch'
-import KnowledgeBaseDocuments from '@/components/KnowledgeBaseDocuments'
-import KnowledgeBaseChat from '@/components/KnowledgeBaseChat'
+import { useDeleteKnowledgeBase, useKnowledgeBases } from '@/api/kbQueries'
+import { TextLink } from '@/components/TextLink'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ErrorAlert } from '@/components/ErrorAlert'
+import { KnowledgeBaseDialog } from '@/components/KnowledgeBaseDialog'
 import { PageHeader } from '@/components/PageHeader'
+import { TeamPageContainer } from '@/components/TeamPageContainer'
+import { RowActionsMenu } from '@/components/RowActionsMenu'
 import { Button } from '@/components/ui/button'
-import { useRouteParams } from '@/utils/useRouteParams'
-import { useSearchParams, useRouter } from '@/utils/appRouter'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useTeamCapability } from '@/hooks/useTeamPermissions'
-import { CAP_CONFIG_WRITE, CONFIG_WRITE_VIEW_ONLY_HINT } from '@/utils/teamCapabilities'
+import { shortName } from '@/lib/shortName'
+import { CAP_CONFIG_WRITE } from '@/utils/teamCapabilities'
 
-export default function KnowledgeBasesPage(props: { params: Promise<{ teamId: string }> }) {
-  const { teamId } = useRouteParams(props)
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const tab = searchParams.get('tab') || 'knowledge-bases'
-  const kbId = searchParams.get('kbId')
-  const listPath = `/teams/${teamId}/knowledge-bases`
-  const { hasCapability: canConfigWrite, loading: capabilitiesLoading } = useTeamCapability(
-    teamId,
-    CAP_CONFIG_WRITE,
-  )
-
-  useEffect(() => {
-    if (capabilitiesLoading) return
-    if (!canConfigWrite && tab === 'kb-create') {
-      router.replace(`${listPath}?tab=knowledge-bases`)
-      return
-    }
-    if (!canConfigWrite && tab === 'edit' && kbId) {
-      router.replace(`${listPath}?tab=search&kbId=${encodeURIComponent(kbId)}`)
-    }
-  }, [capabilitiesLoading, canConfigWrite, tab, kbId, teamId, router, listPath])
-
-  const setTab = (newTab: string, kbIdParam?: string) => {
-    if (!canConfigWrite && (newTab === 'kb-create' || newTab === 'edit')) return
-    const params = new URLSearchParams()
-    params.set('tab', newTab)
-    if (kbIdParam) params.set('kbId', kbIdParam)
-    router.push(`${listPath}?${params.toString()}`)
-  }
-
-  if (tab === 'kb-create' && canConfigWrite) {
-    return (
-      <div className="mx-auto max-w-6xl p-4">
-        <div className="mb-6">
-          <Button variant="ghost" render={<Link to={`${listPath}?tab=knowledge-bases`} />}>
-            <ArrowLeft data-icon="inline-start" />
-            Back to knowledge bases
-          </Button>
-        </div>
-        <PageHeader
-          title="Create knowledge base"
-          subtitle="Semantic search scopes documents by tags into vector indexes."
-        />
-        <KnowledgeBaseCreate teamId={teamId} />
-      </div>
-    )
-  }
-
-  if (kbId) {
-    return (
-      <div className="mx-auto max-w-6xl p-4">
-        <div className="mb-6">
-          <Button variant="ghost" onClick={() => router.push(`${listPath}?tab=knowledge-bases`)}>
-            <ArrowLeft data-icon="inline-start" />
-            Back to knowledge bases
-          </Button>
-        </div>
-        <div className="mb-6 flex flex-wrap gap-4 border-b border-border">
-          {!capabilitiesLoading && canConfigWrite ? (
-            <button
-              type="button"
-              onClick={() => setTab('edit', kbId)}
-              className={`border-b-2 pb-3 text-sm font-medium ${
-                tab === 'edit' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground'
-              }`}
-            >
-              Edit
-            </button>
-          ) : null}
-          {(['search', 'documents', 'chat'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t, kbId)}
-              className={`border-b-2 pb-3 text-sm font-medium capitalize ${
-                tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        {tab === 'edit' && canConfigWrite ? (
-          <KnowledgeBaseCreate teamId={teamId} kbId={kbId} />
-        ) : null}
-        {tab === 'search' ? <KnowledgeBaseSearch teamId={teamId} kbId={kbId} /> : null}
-        {tab === 'documents' ? <KnowledgeBaseDocuments teamId={teamId} kbId={kbId} /> : null}
-        {tab === 'chat' ? <KnowledgeBaseChat teamId={teamId} kbId={kbId} /> : null}
-      </div>
-    )
-  }
+/** The team's knowledge bases: named, saved scopes to search or ask
+ * (doc-router-delta's docs/design/knowledge-base.md 12). Anyone who reads documents can use one; builders and admins
+ * make and change them. */
+export default function KnowledgeBasesPage() {
+  const { teamId = '' } = useParams()
+  const canWrite = useTeamCapability(teamId, CAP_CONFIG_WRITE).hasCapability
+  const list = useKnowledgeBases(teamId)
+  const remove = useDeleteKnowledgeBase(teamId)
+  const [editing, setEditing] = useState<KnowledgeBase | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<KnowledgeBase | null>(null)
+  const rows = list.data?.knowledge_bases ?? []
 
   return (
-    <div className="mx-auto max-w-6xl p-4">
+    <TeamPageContainer>
       <PageHeader
         title="Knowledge bases"
-        subtitle={
-          canConfigWrite
-            ? 'Semantic search across documents; scopes are defined by tags.'
-            : `Semantic search across documents. ${CONFIG_WRITE_VIEW_ONLY_HINT}`
-        }
+        subtitle="Named sets of documents to search or ask about. A knowledge base copies nothing: it says which documents."
         actions={
-          !capabilitiesLoading && canConfigWrite ? (
-            <Button onClick={() => router.push(`${listPath}?tab=kb-create`)} data-tour="kb-create">
+          canWrite ? (
+            <Button onClick={() => setEditing('new')}>
               <Plus data-icon="inline-start" />
               New knowledge base
             </Button>
           ) : null
         }
       />
-      <KnowledgeBaseList teamId={teamId} />
-    </div>
+      <ErrorAlert error={list.error} />
+      {list.isPending ? (
+        <Skeleton className="h-32 w-full max-w-4xl" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No knowledge bases yet.{canWrite ? ' Create one, or save a search as one.' : ''}
+        </p>
+      ) : (
+        <div className="max-w-4xl rounded-lg border bg-card">
+          <Table aria-label="Knowledge bases">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="text-right">Documents</TableHead>
+                <TableHead className="text-right">Pages</TableHead>
+                <TableHead className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((kb) => (
+                <TableRow key={kb.id}>
+                  <TableCell>
+                    <TextLink
+                      to={`/teams/${teamId}/knowledge-bases/${kb.id}`}
+                    >
+                      {kb.name}
+                    </TextLink>
+                  </TableCell>
+                  <TableCell className="max-w-sm truncate text-muted-foreground">{kb.description}</TableCell>
+                  <TableCell className="text-right">{kb.document_count.toLocaleString()}</TableCell>
+                  <TableCell className="text-right">{kb.page_count.toLocaleString()}</TableCell>
+                  <TableCell>
+                    <RowActionsMenu
+                      label={kb.name}
+                      actions={[
+                        { label: 'Search or ask', to: `/teams/${teamId}/knowledge-bases/${kb.id}` },
+                        canWrite && { label: 'Update', icon: Pencil, onSelect: () => setEditing(kb) },
+                        canWrite && { label: 'Delete', icon: Trash2, destructive: true, onSelect: () => setDeleting(kb) },
+                      ]}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {editing ? (
+        <KnowledgeBaseDialog teamId={teamId} existing={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />
+      ) : null}
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete knowledge base"
+        message={`Delete "${shortName(deleting?.name)}"? The documents and their search index stay as they are.`}
+        busy={remove.isPending}
+        error={remove.error}
+        onConfirm={() =>
+          deleting &&
+          remove.mutate(deleting.id, {
+            onSuccess: () => {
+              toast.success('Knowledge base deleted')
+              setDeleting(null)
+            },
+          })
+        }
+        onClose={() => {
+          setDeleting(null)
+          remove.reset()
+        }}
+      />
+    </TeamPageContainer>
   )
 }

@@ -163,20 +163,6 @@ export function useTeamDocuments(teamId: string, params: TeamDocumentListParams)
   })
 }
 
-export type TeamKBDocumentsParams = {
-  skip: number
-  limit: number
-}
-
-export function useTeamKBDocuments(teamId: string, kbId: string, params: TeamKBDocumentsParams) {
-  return useQuery({
-    queryKey: [...teamKeys.knowledgeBases(teamId), kbId, 'documents', params] as const,
-    queryFn: () => teamApi(teamId).listKBDocuments({ kbId, skip: params.skip, limit: params.limit }),
-    placeholderData: (previous) => previous,
-    enabled: Boolean(kbId),
-  })
-}
-
 export function useInvalidateTeamLists(teamId: string) {
   const client = useQueryClient()
   return {

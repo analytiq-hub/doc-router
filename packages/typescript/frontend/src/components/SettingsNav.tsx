@@ -12,6 +12,7 @@ import {
   Hexagon,
   ListOrdered,
   KeyRound,
+  Library,
   ScanText,
   SlidersHorizontal,
   Sparkles,
@@ -59,6 +60,7 @@ const APP_PAGES: Record<string, string> = {
   forms: 'Forms',
   flows: 'Flows',
   'knowledge-bases': 'Knowledge Bases',
+  search: 'Search',
 }
 
 export function backTarget(lastAppPath: string | null, fallbackTo: string): { to: string; label: string } {
@@ -124,6 +126,7 @@ export function settingsNavGroups({
         { text: 'General', icon: SlidersHorizontal, to: `/settings/teams/${teamId}`, exact: true },
         { text: 'Users', icon: Users, to: `/settings/teams/${teamId}/users` },
         { text: 'OCR', icon: ScanText, to: `/settings/teams/${teamId}/ocr` },
+        { text: 'Knowledge base', icon: Library, to: `/settings/teams/${teamId}/knowledge-base` },
         { text: 'Subscription', icon: CreditCard, to: `/settings/teams/${teamId}/subscription` },
         { text: 'API tokens', icon: KeyRound, to: '/settings/user/developer/team-access-tokens' },
         { text: 'Webhooks', icon: Webhook, to: '/settings/user/developer/team-webhooks' },

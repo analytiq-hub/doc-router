@@ -204,6 +204,7 @@ async def _save_single_uploaded_document(
     if mime_type == "application/pdf":
         pdf_id = document_id
         pdf_file_name = mongo_file_name
+        pdf_blob = content
     else:
         pdf_blob = ad.common.file.convert_to_pdf(content, ext)
         pdf_id = ad.common.create_id()
@@ -226,6 +227,10 @@ async def _save_single_uploaded_document(
         "case_id": None,
         "updated_at": datetime.now(UTC),
     }
+    # Pages (the knowledge base's limits count them; 1 when the PDF cannot be read, until OCR)
+    pages = ad.common.doc.count_pdf_pages(pdf_blob)
+    document_metadata["page_count"] = pages or 1
+    document_metadata["pages_counted"] = pages is not None
 
     await ad.common.save_doc(analytiq_client, document_metadata)
 
@@ -272,11 +277,10 @@ async def _save_single_uploaded_document(
     )
     if pipeline.needs_ocr:
         await ad.queue.send_msg(analytiq_client, "ocr", msg={"document_id": document_id})
-    else:
-        if pipeline.needs_llm:
-            await ad.queue.send_msg(analytiq_client, "llm", msg={"document_id": document_id})
-        if pipeline.needs_kb:
-            await ad.queue.send_msg(analytiq_client, "kb_index", msg={"document_id": document_id})
+    elif pipeline.needs_llm:
+        await ad.queue.send_msg(analytiq_client, "llm", msg={"document_id": document_id})
+    # A kept tag keeps the document indexed for the knowledge base (when it fits the tag's pages)
+    await ad.kb.kept.tags_changed(analytiq_client, team_id, document_id, [], tag_ids)
 
     return {
         "document_name": name,
@@ -491,35 +495,9 @@ async def update_document(
     except (ValueError, LookupError) as e:
         raise case_error_to_http(e)
 
-    # If tags changed, trigger KB membership re-evaluation
+    # Tags changed: the kept tags' pins (and when each tag was given)
     if update.tag_ids is not None:
-        new_tag_ids = set(update.tag_ids)
-        old_tag_ids_set = set(old_tag_ids)
-        
-        if new_tag_ids != old_tag_ids_set:
-            # Tags changed - queue KB indexing job to re-evaluate membership
-            # The worker will handle both adding to new KBs and removing from old KBs
-            kb_msg = {"document_id": document_id}
-            await ad.queue.send_msg(analytiq_client, "kb_index", msg=kb_msg)
-            logger.info(f"Queued KB indexing for document {document_id} due to tag changes")
-
-            # If tags were removed, reconcile only this document across KBs
-            removed_tag_ids = old_tag_ids_set - new_tag_ids
-            
-            if removed_tag_ids:
-                # Reconcile only this document (not full KB reconciliation)
-                # This will check if the document needs to be removed from any KBs
-                try:
-                    await ad.kb.reconciliation.reconcile_knowledge_base(
-                        analytiq_client=analytiq_client,
-                        team_id=team_id,
-                        doc_id=document_id,
-                        dry_run=False
-                    )
-                    logger.info(f"Auto-reconciled document {document_id} after tag removal")
-                except Exception as e:
-                    # Log error but don't fail the document update
-                    logger.error(f"Error auto-reconciling document {document_id} after tag removal: {e}")
+        await ad.kb.kept.tags_changed(analytiq_client, team_id, document_id, old_tag_ids, update.tag_ids)
 
     return {"message": "Document updated successfully"}
 

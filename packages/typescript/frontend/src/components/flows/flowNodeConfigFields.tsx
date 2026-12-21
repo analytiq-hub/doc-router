@@ -283,15 +283,14 @@ function FlowKnowledgeBasePickerField({
   flowTeamApi: DocRouterTeamApi | null | undefined;
   onChange: (kbId: string) => void;
 }) {
-  const [items, setItems] = useState<Array<{ kb_id: string; name: string }>>([]);
+  const [items, setItems] = useState<Array<{ id: string; name: string }>>([]);
   useEffect(() => {
     if (!flowTeamApi) return;
     let cancelled = false;
     void (async () => {
       try {
         const res = await flowTeamApi.listKnowledgeBases({ limit: 200 });
-        const rows = (res.knowledge_bases ?? []).filter((kb) => kb.status === 'active');
-        if (!cancelled) setItems(rows.map((kb) => ({ kb_id: kb.kb_id, name: kb.name })));
+        if (!cancelled) setItems((res.knowledge_bases ?? []).map((kb) => ({ id: kb.id, name: kb.name })));
       } catch {
         /* ignore */
       }
@@ -312,7 +311,7 @@ function FlowKnowledgeBasePickerField({
       >
         <option value="">Select knowledge base…</option>
         {items.map((kb) => (
-          <option key={kb.kb_id} value={kb.kb_id}>
+          <option key={kb.id} value={kb.id}>
             {kb.name}
           </option>
         ))}

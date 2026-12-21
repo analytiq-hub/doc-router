@@ -176,22 +176,11 @@ async def delete_doc(analytiq_client, document_id: str, team_id: str):
     # Delete all OCR results for the document
     await ad.ocr.delete_ocr_all(analytiq_client, document_id=document_id)
 
-    # Delete KB vectors and document_index entries for this document
-    # Find all KBs this document is indexed in
-    index_entries = await db.document_index.find({"document_id": document_id}).to_list(length=None)
-    for entry in index_entries:
-        kb_id = str(entry["kb_id"])  # Ensure string type for consistency
-        try:
-            # Remove document from KB (this handles vectors and document_index cleanup)
-            await ad.kb.indexing.remove_document_from_kb(
-                analytiq_client,
-                kb_id,
-                document_id,
-                team_id
-            )
-        except Exception as e:
-            logger.warning(f"Error removing document {document_id} from KB {kb_id} during deletion: {e}")
-            # Continue with other KBs even if one fails
+    # Delete the document's knowledge base index (passages, kb_docs row, pins)
+    try:
+        await ad.kb.remove_document(analytiq_client, team_id, document_id)
+    except Exception as e:
+        logger.warning(f"Error removing document {document_id} from the knowledge base index during deletion: {e}")
 
     await collection.delete_one({
         "_id": ObjectId(document_id),
@@ -447,6 +436,18 @@ def is_pdf_or_image(mime_type):
         "image/bmp",
         "image/tiff"
     ]
+
+def count_pdf_pages(blob: bytes) -> int | None:
+    """The pages of a PDF, or None when it cannot be read."""
+    try:
+        import fitz
+
+        with fitz.open(stream=blob, filetype="pdf") as pdf:
+            return pdf.page_count
+    except Exception as e:
+        logger.warning(f"Could not count the pages of a PDF: {e}")
+        return None
+
 
 def ocr_supported(file_name: str) -> bool:
     """Check if OCR is supported for a file based on its extension"""

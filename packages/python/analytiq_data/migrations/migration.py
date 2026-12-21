@@ -168,7 +168,7 @@ async def _ensure_kb_search_indexes_every_run(db) -> None:
     """Recreate missing KB search indexes (after a restore or lost mongot storage).
 
     Never fails the migration: with mongot down the app must still start; search then reports the
-    missing index and Reconcile (or the next migrate) restores it.
+    missing index and the next migrate (or the next index of a document) restores it.
     """
     try:
         summary = await ensure_all_kb_search_indexes(db)
@@ -3998,6 +3998,96 @@ class RenameOrganizationsToTeams(Migration):
             return False
 
 
+class KnowledgeBasesAsSavedScopes(Migration):
+    """Knowledge bases are saved scopes over one index per team (docs/knowledge_base_scope_plan.md).
+
+    - each knowledge base keeps its name, description, system prompt and team; its ``tag_ids`` become
+      its ``scope`` (``{"tag_ids": [...]}``); its per-KB settings (chunker, sizes, embedding model,
+      coalesce, reconcile, status, counts) are removed;
+    - a prompt version's ``kb_id`` becomes ``knowledge: {"knowledge_base_id": ...}``;
+    - nothing is kept indexed (decided: the documents are indexed when a search prepares their
+      scope): the ``kb_vectors_*`` collections, ``document_index``, ``embedding_cache``, the reconcile
+      locks and the per-KB queues are dropped;
+    - knowledge base chat threads are deleted (chat is stateless; the document agent's stay).
+
+    ``down`` restores the knowledge bases' shape (tags, the old defaults, status ``active``) and the
+    prompts' ``kb_id``; the dropped vectors are not restored (the old reconcile rebuilt them).
+    """
+
+    KB_FIELDS = (
+        "tag_ids", "chunker_type", "chunk_size", "chunk_overlap", "embedding_model", "embedding_dimensions",
+        "coalesce_neighbors", "reconcile_enabled", "reconcile_interval_seconds", "min_vector_score",
+        "chunking_preset", "chunking_preprocess", "last_reconciled_at", "status", "document_count",
+        "chunk_count", "error_message",
+    )
+
+    def __init__(self):
+        super().__init__(description="Knowledge bases become saved scopes over one index per team")
+
+    async def up(self, db) -> bool:
+        try:
+            async for kb in db.knowledge_bases.find({"scope": {"$exists": False}}):
+                tags = [str(t) for t in (kb.get("tag_ids") or [])]
+                await db.knowledge_bases.update_one(
+                    {"_id": kb["_id"]},
+                    {
+                        "$set": {"scope": {"tag_ids": tags} if tags else {"tag_ids": []}, "model": kb.get("model")},
+                        "$unset": {f: "" for f in self.KB_FIELDS},
+                    },
+                )
+            async for rev in db.prompt_revisions.find({"kb_id": {"$nin": [None, ""]}}, {"kb_id": 1}):
+                await db.prompt_revisions.update_one(
+                    {"_id": rev["_id"]},
+                    {"$set": {"knowledge": {"knowledge_base_id": str(rev["kb_id"]), "same_case": False, "top_k": 5, "max_rounds": None}},
+                     "$unset": {"kb_id": ""}},
+                )
+            await db.prompt_revisions.update_many({"kb_id": {"$exists": True}}, {"$unset": {"kb_id": ""}})
+            names = await db.list_collection_names()
+            for name in names:
+                if name.startswith("kb_vectors_") or name.startswith("queues.kb_index_") or name in (
+                    "document_index", "embedding_cache", "kb_reconciliation_locks"
+                ):
+                    await db.drop_collection(name)
+            if "chat_threads" in names:
+                await db.chat_threads.delete_many({"kb_id": {"$nin": [None, ""]}})
+            return True
+        except Exception as e:
+            logger.error(f"KnowledgeBasesAsSavedScopes failed: {e}")
+            return False
+
+    async def down(self, db) -> bool:
+        try:
+            async for kb in db.knowledge_bases.find({"scope": {"$exists": True}}):
+                await db.knowledge_bases.update_one(
+                    {"_id": kb["_id"]},
+                    {
+                        "$set": {
+                            "tag_ids": list((kb.get("scope") or {}).get("tag_ids") or []),
+                            "chunker_type": "recursive",
+                            "chunk_size": 512,
+                            "chunk_overlap": 128,
+                            "embedding_model": "text-embedding-3-small",
+                            "embedding_dimensions": 1536,
+                            "coalesce_neighbors": 1,
+                            "reconcile_enabled": False,
+                            "status": "active",
+                            "document_count": 0,
+                            "chunk_count": 0,
+                        },
+                        "$unset": {"scope": "", "model": ""},
+                    },
+                )
+            async for rev in db.prompt_revisions.find({"knowledge.knowledge_base_id": {"$exists": True}}, {"knowledge": 1}):
+                await db.prompt_revisions.update_one(
+                    {"_id": rev["_id"]},
+                    {"$set": {"kb_id": rev["knowledge"]["knowledge_base_id"]}, "$unset": {"knowledge": ""}},
+                )
+            return True
+        except Exception as e:
+            logger.error(f"KnowledgeBasesAsSavedScopes down failed: {e}")
+            return False
+
+
 MIGRATIONS = [
     OcrKeyMigration(),
     LlmResultFieldsMigration(),
@@ -4052,6 +4142,7 @@ MIGRATIONS = [
     RestrictAccountTokensToSysadminsMigration(),
     RemoveDefaultPrompt(),
     RenameOrganizationsToTeams(),
+    KnowledgeBasesAsSavedScopes(),
     # Add more migrations here
 ]
 

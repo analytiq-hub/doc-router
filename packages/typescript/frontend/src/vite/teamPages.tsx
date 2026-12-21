@@ -16,6 +16,8 @@ import FormsPage from '@/pages/teams/forms';
 import FormEditPage from '@/pages/teams/form-edit';
 import FormByIdRedirectPage from '@/pages/teams/form-by-id-redirect';
 import KnowledgeBasesPage from '@/pages/teams/knowledge-bases';
+import KnowledgeBaseDetailPage from '@/pages/teams/knowledge-base-detail';
+import SearchPage from '@/pages/teams/search';
 import ModelsPage from '@/pages/teams/models';
 import UploadPageClient from '@/pages/teams/upload-client';
 import FlowsPageClient, { type FlowsTab } from '@/pages/teams/flows-client';
@@ -53,7 +55,9 @@ export const TeamFormByIdRedirect = withRouteParams(
   ['teamId', 'formId'],
   FormByIdRedirectPage,
 );
-export const TeamKnowledgeBases = withTeamParams(KnowledgeBasesPage);
+export const TeamKnowledgeBases = KnowledgeBasesPage;
+export const TeamKnowledgeBaseDetail = KnowledgeBaseDetailPage;
+export const TeamSearch = SearchPage;
 export const TeamModels = withTeamParams(ModelsPage);
 
 export function TeamUpload() {

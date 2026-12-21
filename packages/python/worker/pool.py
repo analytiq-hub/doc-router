@@ -17,7 +17,7 @@ from worker.worker import (
     worker_flow_run,
     worker_kb_index,
     worker_llm,
-    worker_kb_reconcile,
+    worker_kb_maintenance,
     worker_flow_cleanup,
     worker_ocr,
     worker_webhook,
@@ -40,7 +40,7 @@ QUEUE_WORKER_FNS: dict[str, QueueWorkerFn] = {
 }
 
 SINGLETON_WORKERS: dict[str, Callable[[str], Coroutine[Any, Any, None]]] = {
-    "kb_reconcile": worker_kb_reconcile,
+    "kb_maintenance": worker_kb_maintenance,
     "flow_cleanup": worker_flow_cleanup,
 }
 

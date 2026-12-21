@@ -69,14 +69,17 @@ export const hubForm = {
 
 export const hubKnowledgeBase = {
   kb_id: 'kb-1',
+  id: 'kb-1',
   name: 'FNOL library',
   description: 'First notice of loss documents',
-  status: 'ready' as const,
+  system_prompt: null,
+  scope: { tag_ids: ['tag-1'], tag_match: 'any' as const },
+  tag_ids: ['tag-1'],
+  model: null,
   document_count: 3,
-  chunk_count: 12,
-  embedding_model: 'text-embedding-3-small',
-  tag_ids: [] as string[],
+  page_count: 12,
   created_at: '2026-01-08T00:00:00.000Z',
+  updated_at: '2026-01-08T00:00:00.000Z',
 }
 
 export const hubFlowListItem = {
@@ -109,13 +112,6 @@ export const hubFlowExecution = {
   status: 'success',
   started_at: '2026-01-10T08:00:00.000Z',
   stopped_at: '2026-01-10T08:00:10.000Z',
-}
-
-export const hubKbDocument = {
-  document_id: 'kb-doc-1',
-  document_name: 'indexed-policy.pdf',
-  chunk_count: 4,
-  indexed_at: '2026-01-11T12:00:00.000Z',
 }
 
 export const hubFlowNodeManualTrigger = {

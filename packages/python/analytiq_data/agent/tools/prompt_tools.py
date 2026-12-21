@@ -55,7 +55,8 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
         except ad.llm.NoLLMModelError as e:
             return {"error": str(e)}
     tag_ids = params.get("tag_ids") or []
-    kb_id = params.get("kb_id")
+    # What the prompt may search while it reads a document (a knowledge base, as the prompts route)
+    kb_id = params.get("knowledge_base_id") or params.get("kb_id")
     db = _db(context)
     if schema_id:
         if schema_version is not None:
@@ -82,9 +83,9 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
     if kb_id:
         kb = await db.knowledge_bases.find_one(
             {"_id": ObjectId(kb_id), "team_id": team_id}
-        )
-        if not kb or kb.get("status") != "active":
-            return {"error": f"Knowledge base {kb_id} not found or not active"}
+        ) if ObjectId.is_valid(str(kb_id)) else None
+        if not kb:
+            return {"error": f"Knowledge base {kb_id} not found"}
     existing_prompt = await db.prompts.find_one(
         {"name": name, "team_id": team_id}
     )
@@ -105,7 +106,7 @@ async def create_prompt(context: dict, params: dict) -> dict[str, Any]:
         "tag_ids": tag_ids,
         "model": model,
         "team_id": team_id,
-        "kb_id": kb_id,
+        "knowledge": {"knowledge_base_id": str(kb_id), "same_case": False, "top_k": 5, "max_rounds": None} if kb_id else None,
     }
     if schema_id is not None:
         doc["schema_id"] = schema_id
@@ -251,7 +252,7 @@ async def update_prompt(context: dict, params: dict) -> dict[str, Any]:
         "tag_ids": new_tag_ids,
         "model": new_model,
         "team_id": team_id,
-        "kb_id": latest.get("kb_id"),
+        "knowledge": latest.get("knowledge"),
     }
     result = await db.prompt_revisions.insert_one(doc)
     revid = str(result.inserted_id)

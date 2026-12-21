@@ -74,7 +74,7 @@ function resolveResourceUri(scheme: string, id: string, teamId: string): string 
     case 'form':
       return `/teams/${teamId}/forms/by-id/${id}`;
     case 'kb':
-      return `/teams/${teamId}/knowledge-bases?tab=edit&kbId=${id}`;
+      return `/teams/${teamId}/knowledge-bases/${id}`;
     default:
       return '#';
   }

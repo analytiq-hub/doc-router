@@ -159,6 +159,21 @@ async def delete_tag(
             detail=f"Cannot delete tag '{tag['name']}' because it is assigned to one or more prompts"
         )
     
+    # A kept tag keeps documents indexed for the knowledge base (as an OCR rule's tag)
+    team = await db.teams.find_one({"_id": ObjectId(team_id)}, {"kb_config.kept_tags": 1})
+    kept = [k.get("tag_id") for k in ((team or {}).get("kb_config") or {}).get("kept_tags") or []]
+    if tag_id in kept:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete tag '{tag['name']}' because it is a kept tag of the knowledge base",
+        )
+    # A knowledge base's scope names it
+    if await db.knowledge_bases.find_one({"team_id": team_id, "scope.tag_ids": tag_id}, {"_id": 1}):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete tag '{tag['name']}' because a knowledge base uses it",
+        )
+
     result = await db.tags.delete_one({
         "_id": ObjectId(tag_id),
         "team_id": team_id

@@ -154,32 +154,19 @@ async def test_upload_policy_skips_ocr_for_flow_only(test_db, mock_auth, setup_t
     )
     assert policy.needs_ocr is False
     assert policy.needs_llm is False
-    assert policy.needs_kb is False
 
 
 @pytest.mark.asyncio
-async def test_upload_policy_needs_ocr_for_kb_tags(test_db, mock_auth, setup_test_models):
+async def test_upload_policy_does_not_ocr_for_a_knowledge_base(test_db, mock_auth, setup_test_models):
+    """A knowledge base no longer forces OCR at upload: a kept tag queues the document's index, which
+    runs OCR itself (docs/knowledge_base_scope_plan.md)."""
     analytiq_client = ad.common.get_analytiq_client()
     tag_id = str(ObjectId())
-    await test_db.knowledge_bases.insert_one({
-        "_id": ObjectId(),
-        "team_id": TEST_TEAM_ID,
-        "name": "KB",
-        "status": "active",
-        "tag_ids": [tag_id],
-        "chunker_type": "recursive",
-        "chunk_size": 100,
-        "chunk_overlap": 10,
-    })
-    policy = await resolve_upload_pipeline_policy(
-        analytiq_client,
-        TEST_TEAM_ID,
-        [tag_id],
-        "doc.pdf",
-        cache={},
+    await test_db.knowledge_bases.insert_one(
+        {"_id": ObjectId(), "team_id": TEST_TEAM_ID, "name": "KB", "scope": {"tag_ids": [tag_id]}}
     )
-    assert policy.needs_ocr is True
-    assert policy.needs_kb is True
+    policy = await resolve_upload_pipeline_policy(analytiq_client, TEST_TEAM_ID, [tag_id], "doc.pdf", cache={})
+    assert policy.needs_ocr is False
 
 
 def test_needs_ocr_run_modes():

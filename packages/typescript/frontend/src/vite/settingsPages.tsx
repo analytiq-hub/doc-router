@@ -3,6 +3,7 @@ import TeamsSettingsPage from '@/pages/settings/teams';
 import TeamEditSettingsPage from '@/pages/settings/team-edit';
 import TeamUsersSettingsPage from '@/pages/settings/team-users';
 import TeamOcrSettingsPage from '@/pages/settings/team-ocr';
+import TeamKnowledgeBaseSettingsPage from '@/pages/settings/team-knowledge-base';
 import TeamWebhooksPage from '@/pages/settings/team-webhooks';
 import TeamSubscriptionPage from '@/pages/settings/team-subscription';
 import UserProfilePage from '@/pages/settings/user-profile';
@@ -37,6 +38,7 @@ export const SettingsTeamEdit = withRouteParams(
 );
 export const SettingsTeamUsers = withRouteParams(['teamId'], TeamUsersSettingsPage);
 export const SettingsTeamOcr = withRouteParams(['teamId'], TeamOcrSettingsPage);
+export const SettingsTeamKnowledgeBase = withRouteParams(['teamId'], TeamKnowledgeBaseSettingsPage);
 export const SettingsTeamWebhooks = TeamWebhooksPage;
 export const SettingsTeamSubscription = TeamSubscriptionPage;
 export const SettingsUserProfile = UserProfilePage;

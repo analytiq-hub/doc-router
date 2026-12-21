@@ -20,7 +20,7 @@ import analytiq_data as ad
 logger = logging.getLogger(__name__)
 
 
-async def aembedding(analytiq_client, model: str, texts: list) -> litellm.EmbeddingResponse:
+async def aembedding(analytiq_client, model: str, texts: list, **extra) -> litellm.EmbeddingResponse:
     """
     Call litellm.aembedding with provider-specific credential injection.
 
@@ -29,6 +29,7 @@ async def aembedding(analytiq_client, model: str, texts: list) -> litellm.Embedd
         model:           LiteLLM model string (e.g. "text-embedding-3-small",
                          "cohere.embed-v4:0", "vertex_ai/gemini-embedding-001")
         texts:           List of strings to embed
+        extra:           Further litellm.aembedding arguments (``input_type`` for an asymmetric model)
 
     Returns:
         litellm EmbeddingResponse
@@ -48,6 +49,7 @@ async def aembedding(analytiq_client, model: str, texts: list) -> litellm.Embedd
     params: dict = {
         "model": model,
         "input": texts,
+        **extra,
     }
     if api_key:
         params["api_key"] = api_key

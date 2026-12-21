@@ -20,6 +20,7 @@ import {
   ClipboardList,
   GitBranch,
   Library,
+  Search as SearchIcon,
   Settings,
 } from 'lucide-react';
 import TourGuide from '@/components/TourGuide';
@@ -104,6 +105,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: `/teams/${teamIdForLinks}/forms` },
         { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: `/teams/${teamIdForLinks}/flows` },
         { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: `/teams/${teamIdForLinks}/knowledge-bases` },
+        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: `/teams/${teamIdForLinks}/search` },
       ]
     : [
         { text: 'Dashboard', icon: LayoutDashboard, tooltip: 'Dashboard', href: '#' },
@@ -115,6 +117,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { text: 'Forms', icon: ClipboardList, tooltip: 'Forms', href: '#' },
         { text: 'Flows', icon: GitBranch, tooltip: 'Flows', href: '#' },
         { text: 'Knowledge Bases', icon: Library, tooltip: 'Knowledge Bases', href: '#' },
+        { text: 'Search', icon: SearchIcon, tooltip: 'Search', href: '#' },
       ];
 
   const systemMenuItems: NavItem[] = [

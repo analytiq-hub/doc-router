@@ -1,5 +1,6 @@
 """
-Upload-time policy: whether to enqueue OCR, LLM, and/or KB indexing on document upload.
+Upload-time policy: whether to enqueue OCR and/or LLM on document upload. (A document uploaded with a
+kept tag is indexed for the knowledge base through ``ad.kb.kept.tags_changed``, which runs OCR itself.)
 """
 
 from __future__ import annotations
@@ -17,20 +18,6 @@ OCR_REQUIRED_MESSAGE = "OCR required but not run for this document"
 class UploadPipelinePolicy:
     needs_ocr: bool
     needs_llm: bool
-    needs_kb: bool
-
-
-async def _any_matching_kb(db, team_id: str, tag_ids: list[str]) -> bool:
-    if not tag_ids:
-        return False
-    row = await db.knowledge_bases.find_one(
-        {
-            "team_id": team_id,
-            "status": {"$in": ["indexing", "active"]},
-            "tag_ids": {"$in": tag_ids},
-        }
-    )
-    return row is not None
 
 
 async def _any_tagged_prompt_exists(db, tag_ids: list[str]) -> bool:
@@ -93,28 +80,21 @@ async def resolve_upload_pipeline_policy(
         return store[key]
 
     db = ad.common.get_async_db(analytiq_client)
-    kb_match = await _any_matching_kb(db, team_id, tag_ids)
     tagged_prompts = await _any_tagged_prompt_exists(db, tag_ids)
 
     if not ocr_sup:
         policy = UploadPipelinePolicy(
             needs_ocr=False,
             needs_llm=tagged_prompts,
-            needs_kb=kb_match,
         )
         store[key] = policy
         return policy
 
-    needs_ocr = False
-    if kb_match:
-        needs_ocr = True
-    elif await _any_tagged_prompt_needs_ocr_text(db, tag_ids):
-        needs_ocr = True
+    needs_ocr = await _any_tagged_prompt_needs_ocr_text(db, tag_ids)
 
     policy = UploadPipelinePolicy(
         needs_ocr=needs_ocr,
         needs_llm=tagged_prompts,
-        needs_kb=kb_match,
     )
     store[key] = policy
     return policy

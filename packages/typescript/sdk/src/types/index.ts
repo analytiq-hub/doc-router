@@ -126,6 +126,9 @@ export interface Team {
   flow_log_level?: FlowLogLevel;
   ocr_config: TeamOcrConfig;
   ocr_catalog: TeamOcrCatalog;
+  /** The knowledge base's settings, and what they offer. */
+  kb_config: KbConfig;
+  kb_catalog: KbCatalog;
   created_at: string;
   updated_at: string;
 }
@@ -146,6 +149,8 @@ export interface UpdateTeamRequest {
   experimental_features?: boolean;
   flow_log_level?: FlowLogLevel;
   ocr_config?: Record<string, unknown>;
+  /** Partial knowledge base settings, merged over what is stored (not ``kept_tags``: see setKeptTags). */
+  kb_config?: Partial<Omit<KbConfig, 'kept_tags'>> & Record<string, unknown>;
 }
 
 export interface ListTeamsResponse {
@@ -450,19 +455,61 @@ export interface LLMChatStreamError {
   error: string;
 }
 
-export interface KBChatRequest {
+/** A chat turn: the whole conversation so far, ending with the user's question (chat is stateless). */
+export interface KbChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface KbChatRequest {
+  messages: KbChatMessage[];
+  /** This model, else the knowledge base's, the team's chat model, or the first enabled chat model. */
+  model?: string | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  stream?: boolean;
+  scope?: KbScope | null;
+  /** The chat route of a scope only: a knowledge base whose scope is ANDed with ``scope``. */
+  knowledge_base_id?: string | null;
+}
+
+/** A passage a model was given, numbered for citation. */
+export interface KbChatSource {
+  n: number;
+  document_id: string;
+  source: string;
+  page_start: number;
+  page_end: number;
+  heading_path: string | null;
+  content: string;
+  case_id: string | null;
+}
+
+/** One event of a streamed answer. */
+export interface KbChatEvent {
+  chunk?: string;
+  type?: 'tool_call' | 'tool_result';
+  tool_name?: string;
+  arguments?: { query: string; top_k: number };
+  iteration?: number;
+  passages?: number;
+  sources?: number[] | KbChatSource[];
+  model?: string;
+  coverage?: KbCoverage;
+  usage?: { prompt_tokens: number; completion_tokens: number };
+  error?: string;
+  done: boolean;
+}
+
+/** A non-streamed answer. */
+export interface KbChatResponse {
+  text: string;
+  sources: KbChatSource[];
+  coverage: KbCoverage;
+  tool_calls: KbChatEvent[];
+  tool_results: KbChatEvent[];
+  usage: { prompt_tokens: number; completion_tokens: number };
   model: string;
-  messages: LLMMessage[];
-  max_tokens?: number;
-  temperature?: number;
-  stream?: boolean; // If false, returns a single JSON object; if true (default), returns SSE stream
-  metadata_filter?: Record<string, unknown>;
-  upload_date_from?: string;
-  upload_date_to?: string;
-  /** If set, persist this turn to the thread after success (must belong to this KB). */
-  thread_id?: string;
-  /** With thread_id: keep only this many messages before appending (resubmit-from-turn). */
-  truncate_thread_to_message_count?: number;
 }
 
 /** KB / document chat thread list item (same shape as document agent threads). */
@@ -1036,7 +1083,8 @@ export interface Prompt {
   schema_version?: number;
   tag_ids?: string[];
   model?: string;
-  kb_id?: string;
+  /** What the model may search while it reads a document (a knowledge base). */
+  knowledge?: PromptKnowledge | null;
   include?: {
     ocr_text?: boolean;
     metadata_keys?: string[];
@@ -1445,97 +1493,75 @@ export interface LicenseAdminView extends LicenseStatus {
   masked_key?: string | null;
 }
 
-// Knowledge Base types
-export type ChunkerType = "token" | "word" | "sentence" | "recursive";
-export type KBStatus = "indexing" | "active" | "error";
+// Knowledge base types (one index per team, searched by scope; as doc-router-delta)
 
-export type ChunkingPreset = "plain" | "structured_doc";
-
-export interface ChunkingPreprocessConfig {
-  prefer_markdown: boolean;
-  strip_page_numbers: boolean;
-  strip_page_breaks: boolean;
-  strip_patterns: string[];
-  heading_split_depth: number;
-  prepend_heading_path: boolean;
+/** A range on a metadata value: numbers compare as numbers, text as text. */
+export interface KbRange {
+  gte?: string | number;
+  gt?: string | number;
+  lte?: string | number;
+  lt?: string | number;
 }
 
-/** Baseline preprocessing for a named preset (matches server `chunking_preprocess_for_preset`). */
-export function chunkingPreprocessForPreset(preset: ChunkingPreset): ChunkingPreprocessConfig {
-  if (preset === "plain") {
-    return {
-      prefer_markdown: false,
-      strip_page_numbers: false,
-      strip_page_breaks: false,
-      strip_patterns: [],
-      heading_split_depth: 3,
-      prepend_heading_path: false,
-    };
-  }
-  return {
-    prefer_markdown: true,
-    strip_page_numbers: true,
-    strip_page_breaks: true,
-    strip_patterns: [],
-    heading_split_depth: 3,
-    prepend_heading_path: true,
-  };
+export interface KbScopeFilter {
+  metadata?: Record<string, string | KbRange>;
+  case_metadata?: Record<string, string | KbRange>;
+  upload_date_from?: string | null;
+  upload_date_to?: string | null;
+}
+
+/** Which documents a search covers. Every part is optional, at least one is given; parts are ANDed. */
+export interface KbScope {
+  tag_ids?: string[];
+  tag_match?: 'any' | 'all';
+  case_ids?: string[];
+  doc_ids?: string[];
+  filter?: KbScopeFilter;
+}
+
+/** A knowledge base: a saved scope. Nothing is copied from the documents. */
+export interface KnowledgeBase {
+  kb_id: string;
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string | null;
+  scope: KbScope;
+  tag_ids: string[];
+  /** The chat model it prefers. */
+  model: string | null;
+  /** The scope's documents and pages now. */
+  document_count: number;
+  page_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface KnowledgeBaseConfig {
   name: string;
   description?: string;
-  /** Optional system prompt prepended to prompts that use this KB */
-  system_prompt?: string;
+  system_prompt?: string | null;
+  scope?: KbScope | null;
+  /** A shorthand for ``scope.tag_ids``. */
   tag_ids?: string[];
-  chunker_type?: ChunkerType;
-  chunk_size?: number;
-  chunk_overlap?: number;
-  embedding_model?: string;
-  coalesce_neighbors?: number;
-  reconcile_enabled?: boolean;
-  reconcile_interval_seconds?: number;
-  /** Minimum cosine similarity when search falls back to vector-only (empty query or fusion unavailable) */
-  min_vector_score?: number | null;
-  chunking_preset?: ChunkingPreset | null;
-  chunking_preprocess?: ChunkingPreprocessConfig;
+  model?: string | null;
 }
 
 export interface KnowledgeBaseUpdate {
   name?: string;
   description?: string;
-  system_prompt?: string;
-  tag_ids?: string[];
-  coalesce_neighbors?: number;
-  reconcile_enabled?: boolean;
-  reconcile_interval_seconds?: number;
-  min_vector_score?: number | null;
-  chunking_preset?: ChunkingPreset | null;
-  chunking_preprocess?: ChunkingPreprocessConfig;
-  chunker_type?: ChunkerType;
-  chunk_size?: number;
-  chunk_overlap?: number;
-}
-
-export interface KnowledgeBase extends KnowledgeBaseConfig {
-  kb_id: string;
-  embedding_dimensions: number;
-  status: KBStatus;
-  document_count: number;
-  chunk_count: number;
-  created_at: string;
-  updated_at: string;
-  last_reconciled_at?: string;
+  system_prompt?: string | null;
+  scope?: KbScope | null;
+  /** Replaces the scope's tags. */
+  tag_ids?: string[] | null;
+  model?: string | null;
 }
 
 export interface ListKnowledgeBasesParams {
+  teamId?: string;
   skip?: number;
   limit?: number;
   name_search?: string;
-  /** JSON-encoded MUI DataGrid sortModel (array). */
-  sort?: string;
-  /** JSON-encoded MUI DataGrid filterModel (object). */
-  filters?: string;
 }
 
 export interface ListKnowledgeBasesResponse {
@@ -1544,131 +1570,198 @@ export interface ListKnowledgeBasesResponse {
 }
 
 export interface GetKnowledgeBaseParams {
+  teamId?: string;
   kbId: string;
 }
 
 export interface CreateKnowledgeBaseParams {
-  teamId: string;
+  teamId?: string;
   kb: KnowledgeBaseConfig;
 }
 
 export interface UpdateKnowledgeBaseParams {
+  teamId?: string;
   kbId: string;
   update: KnowledgeBaseUpdate;
 }
 
 export interface DeleteKnowledgeBaseParams {
+  teamId?: string;
   kbId: string;
 }
 
-export interface KnowledgeBaseDocument {
-  document_id: string;
-  document_name: string;
-  chunk_count: number;
-  indexed_at: string;
+type KbCountsByState = {
+  total: number;
+  indexed: number;
+  indexing: number;
+  skipped: number;
+  failed: number;
+  not_indexed: number;
+  not_ready: number;
+};
+
+/** How much of a scope is searchable, and the OCR a preparation would run. */
+export interface KbCoverage {
+  documents: KbCountsByState;
+  pages: KbCountsByState;
+  ocr: { documents: number; pages: number; uncounted_documents: number };
+  page_limit: number;
+  auto_ocr_pages: number;
 }
 
-export interface ListKBDocumentsParams {
-  kbId: string;
-  skip?: number;
-  limit?: number;
+export interface KbPrepareResponse {
+  status: 'queued' | 'ready' | 'confirmation_required';
+  queued: number;
+  coverage: KbCoverage;
 }
 
-export interface ListKBDocumentsResponse {
-  documents: KnowledgeBaseDocument[];
-  total_count: number;
-}
-
-export interface KBChunk {
-  chunk_index: number;
-  chunk_text: string;
-  token_count: number;
-  indexed_at: string;
-  /** UTF-8 character offsets into the canonical indexed full text used at chunking */
-  indexed_text_start?: number | null;
-  indexed_text_end?: number | null;
-  heading_path?: string | null;
-  page_start?: number | null;
-  page_end?: number | null;
-  chunk_type?: string | null;
-}
-
-export interface ListKBDocumentChunksParams {
-  kbId: string;
-  documentId: string;
-  skip?: number;
-  limit?: number;
-}
-
-export interface ListKBChunksResponse {
-  chunks: KBChunk[];
-  total_count: number;
-}
-
-export interface KBSearchRequest {
+export interface KbSearchRequest {
   query: string;
+  scope?: KbScope | null;
   top_k?: number;
   skip?: number;
-  metadata_filter?: Record<string, unknown>;
-  upload_date_from?: string;
-  upload_date_to?: string;
-  coalesce_neighbors?: number;
+  coalesce_neighbors?: number | null;
+  /** A saved scope to search, ANDed with ``scope``. */
+  knowledge_base_id?: string | null;
 }
 
-export interface KBSearchResult {
+export interface KbSearchResult {
   content: string;
+  /** The document's name. */
   source: string;
   document_id: string;
-  /** Fused relevance (RRF) from hybrid search, or vector score on vector-only fallback */
-  relevance?: number | null;
+  /** Null for a neighbouring passage. */
+  relevance: number | null;
   chunk_index: number;
   is_matched: boolean;
-  /** Present when the vector document stores indexed-text spans (for overlap-safe merging) */
-  indexed_text_start?: number | null;
-  indexed_text_end?: number | null;
-  heading_path?: string | null;
-  page_start?: number | null;
-  page_end?: number | null;
-  chunk_type?: string | null;
+  page_start: number;
+  page_end: number;
+  heading_path: string | null;
+  chunk_type: string;
+  case_id: string | null;
 }
 
-export interface KBSearchResponse {
-  results: KBSearchResult[];
+export interface KbSearchResponse {
+  results: KbSearchResult[];
   query: string;
   total_count: number;
   skip: number;
   top_k: number;
+  coverage: KbCoverage;
 }
 
-export interface SearchKnowledgeBaseParams {
-  kbId: string;
-  search: KBSearchRequest;
+/** A document's index: its status, and whether its passages are current. */
+export interface KbDocumentIndex {
+  document_id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'skipped' | 'evicted' | null;
+  status_detail: string | null;
+  error: string | null;
+  chunk_count: number | null;
+  model: string | null;
+  completed_at: string | null;
+  current: boolean;
 }
 
-export interface ReconcileKnowledgeBaseParams {
-  kbId: string;
-  dry_run?: boolean;
+export interface KbKeptTag {
+  tag_id: string;
+  /** Pages; the team's ``kept_tag_page_limit`` when absent. */
+  page_limit?: number | null;
 }
 
-export interface ReconcileKnowledgeBaseResponse {
-  kb_id: string;
-  missing_documents: string[];
-  stale_documents: string[];
-  orphaned_vectors: number;
-  missing_embeddings: number;
-  /** MongoDB Search indexes: restored ("created") when mongot lost them, "missing" on a dry run. */
-  search_indexes?: 'ok' | 'created' | 'missing' | 'skipped_no_collection' | 'skipped_unsupported' | 'error';
-  dry_run: boolean;
+export interface KbKeptTagSummary {
+  tag_id: string;
+  name: string | null;
+  page_limit: number;
+  documents: number;
+  pages: number;
+  pinned_documents: number;
+  pinned_pages: number;
+  indexed_documents: number;
+  waiting_documents: number;
+  waiting_pages: number;
+  too_large_documents: number;
+  not_ready_documents: number;
 }
 
-export interface ReconcileAllKnowledgeBasesParams {
-  dry_run?: boolean;
+export interface KbKeptTags {
+  tags: KbKeptTagSummary[];
+  pinned_pages: number;
+  total_page_limit: number;
+  auto_ocr_pages: number;
 }
 
-export interface ReconcileAllKnowledgeBasesResponse {
-  kb_results: ReconcileKnowledgeBaseResponse[];
-  total_missing: number;
-  total_stale: number;
-  total_orphaned: number;
-  dry_run: boolean;
+export interface KbKeptTagPreview {
+  page_limit: number;
+  total_page_limit: number;
+  documents: number;
+  pages: number;
+  pinned_documents: number;
+  pinned_pages: number;
+  waiting_documents: number;
+  waiting_pages: number;
+  too_large_documents: number;
+  ocr_documents: number;
+  ocr_pages: number;
+  auto_ocr_pages: number;
+  confirmation_required: boolean;
+}
+
+export type KbKeptTagsSaved =
+  | ({ status: 'saved' } & KbKeptTags)
+  | { status: 'confirmation_required'; ocr_pages: number; auto_ocr_pages: number; tags: KbKeptTagPreview[] };
+
+export type KbChunkerType = 'recursive' | 'token' | 'word' | 'sentence';
+export type KbChunkingPreset = 'standard' | 'short' | 'long' | 'custom';
+
+/** The team's knowledge base settings (``kb_config`` of the team). */
+export interface KbConfig {
+  embedding_model: string;
+  chunking: {
+    preset: KbChunkingPreset;
+    chunker_type: KbChunkerType;
+    chunk_size: number;
+    chunk_overlap: number;
+    preprocess: {
+      strip_page_numbers: boolean;
+      strip_page_breaks: boolean;
+      strip_patterns: string[];
+      heading_split_depth: number;
+      prepend_heading_path: boolean;
+    };
+  };
+  kept_tag_page_limit: number;
+  kept_total_page_limit: number;
+  scope_page_limit: number;
+  auto_ocr_pages: number;
+  eviction_days: number;
+  coalesce_neighbors: number;
+  kept_tags: KbKeptTag[];
+  chat_model: string | null;
+}
+
+/** What the knowledge base settings offer. */
+export interface KbCatalog {
+  embedding_models: Array<{
+    id: string;
+    name: string;
+    provider: string;
+    width: number;
+    max_input_tokens: number;
+    price_per_million_tokens: number;
+    description: string;
+  }>;
+  default_embedding_model: string;
+  chunker_types: KbChunkerType[];
+  chunking_presets: Array<{ name: string; chunk_size: number; chunk_overlap: number }>;
+  min_chunk_size: number;
+  max_chunk_size: number;
+}
+
+/** What a prompt lets the model search while it reads a document: a knowledge base. */
+export interface PromptKnowledge {
+  knowledge_base_id: string | null;
+  /** Only its documents in the document's case (the document alone when it has none). */
+  same_case?: boolean;
+  top_k?: number;
+  max_rounds?: number | null;
 }

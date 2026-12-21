@@ -50,7 +50,7 @@ No separate index-only migration (e.g. “migration 45”) — reconcile under l
 | **Deploy housekeeping** | `release_all_in_flight_queue_claims()` inside `run_migrations` | N/A | No | Every `run_migrations` call |
 | **Lifespan** | `app/main.py` | No | **No** — create-only (`init_payments` uses `drop_other_indexes=False`) | Every Uvicorn worker |
 | **Flow trigger service** | `ensure_flow_trigger_indexes()` via `start_flow_trigger_service()` | No | **No** — create-only | Every worker, if `FLOW_SCHEDULER_ENABLED=1` |
-| **Feature-local lazy** | e.g. `ensure_reconciliation_lock_indexes` | No | No (create only) | On first use |
+| **Feature-local lazy** | e.g. `ensure_team_kb_search_indexes` (a team's `kb_chunks_*` search indexes) | No | No (create only) | On first use |
 
 ### Who runs migrations in production
 
@@ -199,9 +199,8 @@ Lifespan `ensure_*` calls remain as create-only safety nets (redundant with reco
 
 ### Excluded from static registry
 
-- **Atlas Search** (`kb_vectors_*` / `kb_lexical_index`) — created via `createSearchIndexes` per KB
+- **MongoDB Search** (`kb_chunks_<team_id>`: `kb_vector_index`, `kb_lexical_index`) — created by `ensure_team_kb_search_indexes` when a team's first document is indexed, and checked on every migrate (`analytiq_data/kb_search_index_ensure.py`)
 - **`migration_lock`**, internal lock collections
-- **`reconciliation_locks`** — lazy create-only on first KB reconcile
 
 Worker **`queues.kb_index_*`** collections are included dynamically when present (same index templates as static queues).
 
@@ -228,7 +227,7 @@ Worker **`queues.kb_index_*`** collections are included dynamically when present
 - [x] `DEPRECATED_INDEXES`: legacy `access_tokens.token_1`
 - [x] Tests: queue indexes, GridFS skip, deprecated drop
 
-**Still excluded:** Atlas Search lexical indexes (`kb_vectors_*`), dynamic KB queue provisioning, `reconciliation_locks` lazy ensures.
+**Still excluded:** the MongoDB Search indexes of `kb_chunks_<team_id>` (see above).
 
 ### Phase 2 registry additions (beyond Phase 1)
 
@@ -237,17 +236,18 @@ Worker **`queues.kb_index_*`** collections are included dynamically when present
 | `access_tokens` | `access_tokens_fingerprint_unique` |
 | `webhook_deliveries` | `webhook_deliveries_team_created_at`, `webhook_deliveries_status_next_attempt_at`, `webhook_deliveries_team_webhook_created_at` |
 | `webhook_endpoints` | `webhook_endpoints_team_created_at` |
-| `document_index` | `kb_id_document_id_unique_idx`, `document_id_idx` |
 | `docs` | `team_upload_date_idx` |
 | `llm_runs` | `doc_prompt_version_idx`, `doc_prompt_revid_idx` |
-| `knowledge_bases` | `reconcile_status_idx` |
+| `knowledge_bases` | `knowledge_bases_team_name` |
+| `kb_docs` | `kb_docs_team_status` |
+| `kb_pins` | `kb_pins_team_tag_document_unique`, `kb_pins_document` |
 | `prompt_revisions` | `prompt_id_latest_idx`, `prompt_id_tag_ids_idx` |
 | `schema_revisions` | `schema_id_latest_idx` |
 | `prompts` | `team_id_idx` |
 | `credentials` | `credentials_team_name_unique`, `credentials_team_updated_at` |
 | `flow_executions` | `flow_executions_team_started_at`, `flow_executions_team_flow_started_at` |
 | `flows` | `flows_team_updated_at` |
-| `chat_threads` | `chat_threads_doc_list_idx`, `chat_threads_kb_list_idx` |
+| `chat_threads` | `chat_threads_doc_list_idx` (`chat_threads_kb_list_idx` is deprecated: KB chat is stateless) |
 | GridFS | `files.files`, `files.chunks`, `ocr.files`, `ocr.chunks` (when present) |
 | Worker queues | `status_created_at_idx`, `status_processing_attempts_idx` per queue collection |
 

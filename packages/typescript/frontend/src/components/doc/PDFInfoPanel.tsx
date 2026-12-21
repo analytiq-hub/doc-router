@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { GetDocumentResponse } from '@docrouter/sdk';
 import { DocRouterTeamApi } from '@/utils/api';
+import { DocumentIndex } from '@/components/DocumentIndex';
+import { useTeamCapability } from '@/hooks/useTeamPermissions';
+import { CAP_RUNS_EXECUTE } from '@/utils/teamCapabilities';
 
 type PDFInfoPanelProps = {
   teamId: string;
@@ -24,6 +27,7 @@ export default function PDFInfoPanel({ teamId, documentId }: PDFInfoPanelProps) 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [metaOpen, setMetaOpen] = useState(true);
+  const canRun = useTeamCapability(teamId, CAP_RUNS_EXECUTE).hasCapability;
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +100,7 @@ export default function PDFInfoPanel({ teamId, documentId }: PDFInfoPanelProps) 
           ) : null}
         </section>
       ) : null}
+      <DocumentIndex teamId={teamId} documentId={doc.id} canRun={canRun} readable={Boolean(doc.pdf_id)} />
     </div>
   );
 }

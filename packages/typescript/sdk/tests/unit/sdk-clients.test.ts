@@ -98,10 +98,12 @@ describe('SDK Client Unit Tests', () => {
       expect(typeof client.getKnowledgeBase).toBe('function');
       expect(typeof client.updateKnowledgeBase).toBe('function');
       expect(typeof client.deleteKnowledgeBase).toBe('function');
-      expect(typeof client.listKBDocuments).toBe('function');
       expect(typeof client.searchKnowledgeBase).toBe('function');
-      expect(typeof client.reconcileKnowledgeBase).toBe('function');
-      expect(typeof client.reconcileAllKnowledgeBases).toBe('function');
+      expect(typeof client.searchKnowledge).toBe('function');
+      expect(typeof client.knowledgeCoverage).toBe('function');
+      expect(typeof client.prepareKnowledge).toBe('function');
+      expect(typeof client.getKeptTags).toBe('function');
+      expect(typeof client.chatKnowledgeStream).toBe('function');
       // webhooks
       expect(typeof client.listWebhooks).toBe('function');
       expect(typeof client.createWebhook).toBe('function');

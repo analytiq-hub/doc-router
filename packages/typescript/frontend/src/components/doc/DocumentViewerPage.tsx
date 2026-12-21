@@ -48,6 +48,8 @@ export default function DocumentViewerPage({ teamId, id }: DocumentViewerPagePro
   const searchParams = useSearchParams();
   const showBoundingBoxesFromUrl = searchParams.has('bbox');
   const rightPanelTab = sidebarTabFromQuery(searchParams.get('tab'));
+  // A link to a passage (search results, chat sources) opens on its page.
+  const pageFromUrl = Number(searchParams.get('page')) || undefined;
 
   const [showPdfPanel, setShowPdfPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -175,6 +177,7 @@ export default function DocumentViewerPage({ teamId, id }: DocumentViewerPagePro
                     id={pdfId}
                     highlightInfo={highlightInfo}
                     initialShowBoundingBoxes={showBoundingBoxesFromUrl}
+                    initialPage={pageFromUrl}
                     onPdfDocumentReady={setPdfDocument}
                     onViewerPageChange={onViewerPageChange}
                     onViewerFileNameChange={onViewerFileNameChange}

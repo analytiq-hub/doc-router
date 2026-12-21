@@ -60,9 +60,6 @@ async def get_prompt_name(analytiq_client, prompt_id: str) -> str:
 async def get_prompt_content(analytiq_client, prompt_id: str) -> str:
     """
     Get raw prompt revision content by its ID.
-
-    Does not include knowledge-base system_prompt text; use
-    ``get_prompt_kb_system_prompt`` when callers need KB guidance.
     """
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
@@ -73,30 +70,6 @@ async def get_prompt_content(analytiq_client, prompt_id: str) -> str:
         raise ValueError(f"Prompt {prompt_id} not found")
     return elem["content"]
 
-
-async def get_kb_system_prompt(analytiq_client, kb_id: str) -> str:
-    """
-    Return a knowledge base ``system_prompt``, or empty string if missing or blank.
-    """
-    db_name = analytiq_client.env
-    db = analytiq_client.mongodb_async[db_name]
-    kb = await db["knowledge_bases"].find_one({"_id": ObjectId(kb_id)})
-    if kb is None:
-        return ""
-    return kb.get("system_prompt", "").strip()
-
-
-async def get_prompt_kb_system_prompt(analytiq_client, prompt_id: str) -> str:
-    """
-    Return the KB ``system_prompt`` linked to a prompt revision, or empty string.
-
-    Callers that want KB guidance in instructions should combine this with
-    ``get_prompt_content`` explicitly (e.g. prepend with a blank line separator).
-    """
-    kb_id = await get_prompt_kb_id(analytiq_client, prompt_id)
-    if not kb_id:
-        return ""
-    return await get_kb_system_prompt(analytiq_client, kb_id)
 
 async def get_prompt_response_format(analytiq_client, prompt_id: str) -> dict:
     """
@@ -143,26 +116,18 @@ async def get_prompt_tag_ids(analytiq_client, prompt_id: str) -> list[str]:
     elem = await collection.find_one({"_id": ObjectId(prompt_id)})
     return elem["tag_ids"]
 
-async def get_prompt_kb_id(analytiq_client, prompt_id: str) -> Optional[str]:
+async def get_prompt_knowledge(analytiq_client, prompt_id: str) -> Optional[dict]:
     """
-    Get the knowledge base ID associated with a prompt.
-    
-    Args:
-        analytiq_client: AnalytiqClient
-            The analytiq client
-        prompt_id: str
-            Prompt revision ID
-            
-    Returns:
-        Optional[str]: KB ID if prompt has one, None otherwise
+    What a prompt revision lets the model search (its ``knowledge``: a knowledge base, optionally only
+    the document's case; ``analytiq_data/kb/prompt.py``), or None.
     """
     db_name = analytiq_client.env
     db = analytiq_client.mongodb_async[db_name]
     collection = db["prompt_revisions"]
-    elem = await collection.find_one({"_id": ObjectId(prompt_id)})
+    elem = await collection.find_one({"_id": ObjectId(prompt_id)}, {"knowledge": 1})
     if elem is None:
         raise ValueError(f"Prompt {prompt_id} not found")
-    return elem.get("kb_id")
+    return elem.get("knowledge") or None
 
 
 async def get_prompt_revision_ids_by_tag_ids(analytiq_client, tag_ids: list[str], latest_version: bool = True) -> list[str]:

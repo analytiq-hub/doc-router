@@ -19,6 +19,7 @@ from . import system
 from . import aws
 from . import webhooks
 from . import team_permissions
+from . import kb
 
 # Import last since it depends on other modules
 from . import common

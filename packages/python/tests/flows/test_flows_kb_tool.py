@@ -55,29 +55,29 @@ def test_default_kb_tool_name_deduplicates() -> None:
     assert second == "search_product_docs_2"
 
 
+def _hit(**over):
+    base = dict(
+        document_id="d1", chunk_index=0, content="Claims are paid in 30 days.", document_name="policy.pdf",
+        case_id=None, page_start=2, page_end=2, heading_path="Payments", chunk_type="prose", is_matched=True, relevance=0.9,
+    )
+    return ad.kb.service.Hit(**{**base, **over})
+
+
 @pytest.mark.asyncio
 async def test_kb_dispatch_returns_formatted_results(ctx: ad.flows.ExecutionContext) -> None:
+    """The node searches the knowledge base's scope and gives the model numbered passages."""
     wired = _wired_kb()
-    tc = NormalizedToolCall(id="1", name="search_docs", arguments={"query": "hello"})
-
-    with patch(
-        "analytiq_data.flows.agent_loop.dispatch.ad.kb.search.search_knowledge_base",
-        new_callable=AsyncMock,
-        return_value={"results": [{"text": "chunk one", "score": 0.9}]},
-    ), patch(
-        "analytiq_data.flows.agent_loop.dispatch.ad.kb.format_kb_search_results_for_llm",
-        return_value="formatted hits",
-    ):
+    call = NormalizedToolCall(id="c1", name="search_docs", arguments={"query": "payment terms"})
+    search = AsyncMock(return_value=[_hit()])
+    with patch("analytiq_data.flows.agent_loop.dispatch.ad.kb.service.search_knowledge_base", search):
         raw = await execute_tool_call(
-            tc,
-            wired,
-            ctx,
-            consumer_node_id="agent-1",
-            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}),
-            upstream_nodes_snapshot={},
+            call, wired, ctx, consumer_node_id="agent-1",
+            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}), upstream_nodes_snapshot={},
         )
-
-    assert raw == "formatted hits"
+    assert raw.startswith("[1] policy.pdf, page 2, Payments")
+    assert "Claims are paid in 30 days." in raw
+    args = search.await_args
+    assert args.args[1:4] == ("team1", "kb1", "payment terms") and args.kwargs["top_k"] == 3
 
 
 @pytest.mark.asyncio
@@ -98,50 +98,30 @@ async def test_kb_dispatch_missing_query(ctx: ad.flows.ExecutionContext) -> None
 
 
 @pytest.mark.asyncio
-async def test_kb_dispatch_inactive_kb(ctx: ad.flows.ExecutionContext) -> None:
+async def test_kb_dispatch_unknown_kb(ctx: ad.flows.ExecutionContext) -> None:
     wired = _wired_kb()
-    tc = NormalizedToolCall(id="1", name="search_docs", arguments={"query": "x"})
-
+    call = NormalizedToolCall(id="c1", name="search_docs", arguments={"query": "x"})
     with patch(
-        "analytiq_data.flows.agent_loop.dispatch.ad.kb.search.search_knowledge_base",
-        new_callable=AsyncMock,
-        side_effect=RuntimeError("Knowledge base is not active"),
+        "analytiq_data.flows.agent_loop.dispatch.ad.kb.service.search_knowledge_base",
+        AsyncMock(side_effect=ValueError("Knowledge base not found")),
     ):
         raw = await execute_tool_call(
-            tc,
-            wired,
-            ctx,
-            consumer_node_id="agent-1",
-            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}),
-            upstream_nodes_snapshot={},
+            call, wired, ctx, consumer_node_id="agent-1",
+            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}), upstream_nodes_snapshot={},
         )
-
-    assert json.loads(raw) == {"error": "Knowledge base is not active"}
+    assert json.loads(raw) == {"error": "Knowledge base not found"}
 
 
 @pytest.mark.asyncio
 async def test_kb_dispatch_empty_results(ctx: ad.flows.ExecutionContext) -> None:
     wired = _wired_kb()
-    tc = NormalizedToolCall(id="1", name="search_docs", arguments={"query": "nothing"})
-
-    with patch(
-        "analytiq_data.flows.agent_loop.dispatch.ad.kb.search.search_knowledge_base",
-        new_callable=AsyncMock,
-        return_value={"results": []},
-    ), patch(
-        "analytiq_data.flows.agent_loop.dispatch.ad.kb.format_kb_search_results_for_llm",
-        return_value="No results found.",
-    ):
+    call = NormalizedToolCall(id="c1", name="search_docs", arguments={"query": "x"})
+    with patch("analytiq_data.flows.agent_loop.dispatch.ad.kb.service.search_knowledge_base", AsyncMock(return_value=[])):
         raw = await execute_tool_call(
-            tc,
-            wired,
-            ctx,
-            consumer_node_id="agent-1",
-            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}),
-            upstream_nodes_snapshot={},
+            call, wired, ctx, consumer_node_id="agent-1",
+            parent_item=ad.flows.FlowItem(json={}, binary={}, meta={}), upstream_nodes_snapshot={},
         )
-
-    assert raw == "No results found."
+    assert raw.startswith("No passages were found.")
 
 
 @pytest.mark.asyncio

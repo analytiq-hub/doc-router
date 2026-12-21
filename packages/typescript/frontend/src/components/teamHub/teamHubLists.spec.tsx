@@ -11,7 +11,6 @@ import {
   hubFlowExecution,
   hubFlowListItem,
   hubForm,
-  hubKnowledgeBase,
   hubPrompt,
   hubSchema,
   hubTag,
@@ -125,7 +124,6 @@ import PromptList from '@/components/PromptList'
 import FormList from '@/components/FormList'
 import CaseList from '@/components/CaseList'
 import TeamDocumentList from '@/components/TeamDocumentList'
-import KnowledgeBaseList from '@/components/KnowledgeBaseList'
 import FlowList from '@/components/flows/FlowList'
 import Dashboard from '@/components/Dashboard'
 import FlowsPageClient from '@/pages/teams/flows-client'
@@ -135,7 +133,6 @@ import CaseUpdatePage from '@/pages/teams/case-update'
 import SchemasPage from '@/pages/teams/schemas'
 import PromptsPage from '@/pages/teams/prompts'
 import FormsPage from '@/pages/teams/forms'
-import KnowledgeBasesPage from '@/pages/teams/knowledge-bases'
 
 function resetFlowApiMocks() {
   listFlowsMock.mockReset()
@@ -263,18 +260,6 @@ describe('team hub list pages', () => {
     it('exposes Update in the row menu', async () => {
       const { container } = renderTeamHub(<CaseList teamId={TEAM_HUB_ID} />)
       await expectRowActionMenu(container, hubCase.name, ['Update'])
-    })
-  })
-
-  describe('Knowledge bases', () => {
-    it('renders the knowledge bases grid', () => {
-      const { container } = renderTeamHub(<KnowledgeBaseList teamId={TEAM_HUB_ID} />)
-      expectHubTable(
-        container,
-        'Knowledge bases',
-        ['Name', 'Description', 'Status', 'Documents', 'Chunks', 'Model', 'Tags', 'Created', 'Actions'],
-        hubKnowledgeBase.name,
-      )
     })
   })
 
@@ -408,18 +393,6 @@ describe('team hub tab pages', () => {
       )
       expect(within(container).getByRole('heading', { name: 'Create form' })).toBeInTheDocument()
       expect(within(container).getByRole('button', { name: /Back to forms/i })).toBeInTheDocument()
-    })
-
-    it('renders create knowledge base when tab=kb-create', () => {
-      searchParamsMock.params = new URLSearchParams('tab=kb-create')
-      const { container } = renderTeamHub(
-        <KnowledgeBasesPage
-          params={Promise.resolve({ teamId: TEAM_HUB_ID })}
-          teamId={TEAM_HUB_ID}
-        />,
-      )
-      expect(within(container).getByRole('heading', { name: 'Create knowledge base' })).toBeInTheDocument()
-      expect(within(container).getByRole('button', { name: /Back to knowledge bases/i })).toBeInTheDocument()
     })
   })
 

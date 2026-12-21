@@ -8,7 +8,7 @@ import type {
   Prompt,
   Schema,
   SchemaResponseFormat,
-  KnowledgeBase,
+  PromptKnowledge,
 } from '@docrouter/sdk';
 
 // Type alias for prompt creation/update (without id and timestamps)
@@ -30,6 +30,7 @@ import PromptVersionSelector from './PromptVersionSelector';
 import PromptVersionCompareModal from './PromptVersionCompareModal';
 import PromptDiffView from './PromptDiffView';
 import { catalogModel, isPromptModelUsable, useTeamLlmModels } from '@/hooks/useTeamLlmModels';
+import { PromptKnowledgeField } from '@/components/PromptKnowledgeField';
 
 const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ teamId, promptRevId }) => {
   const router = useRouter();
@@ -49,7 +50,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
     schema_version: undefined,
     tag_ids: [],
     model: undefined,
-    kb_id: undefined,
+    knowledge: null,
     include: {
       ocr_text: true,
       metadata_keys: [],
@@ -66,8 +67,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
   const { data: availableTags = [] } = useTeamAllTags(teamId);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [llmModels, setLLMModels] = useState<LLMChatModel[]>([]);
-  const [availableKnowledgeBases, setAvailableKnowledgeBases] = useState<KnowledgeBase[]>([]);
-  const [selectedKbId, setSelectedKbId] = useState<string>('');
+  const [knowledge, setKnowledge] = useState<PromptKnowledge | null>(null);
   const [metadataKeys, setMetadataKeys] = useState<string[]>([]);
   const [includeOcrText, setIncludeOcrText] = useState<boolean>(true);
   const [includePdf, setIncludePdf] = useState<boolean>(true);
@@ -135,7 +135,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
             schema_version: prompt.schema_version,
             tag_ids: prompt.tag_ids || [],
             model: prompt.model,
-            kb_id: prompt.kb_id,
+            knowledge: prompt.knowledge ?? null,
             include: prompt.include || {
               ocr_text: true,
               metadata_keys: [],
@@ -144,7 +144,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
           });
           setSelectedTagIds(prompt.tag_ids || []);
           setSelectedSchema(prompt.schema_id || '');
-          setSelectedKbId(prompt.kb_id || '');
+          setKnowledge(prompt.knowledge ?? null);
           setMetadataKeys(prompt.include?.metadata_keys || []);
           setIncludeOcrText(prompt.include?.ocr_text ?? true);
           setIncludePdf(prompt.include?.pdf ?? true);
@@ -206,7 +206,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
         .filter((s) => s.length > 0);
       const metadataKeysResolved = metadataKeysResolvedRaw.includes('*') ? ['*'] : metadataKeysResolvedRaw;
 
-      // Create the prompt object with tag_ids, kb_id, and grouping fields
+      // Create the prompt object with tag_ids, knowledge, and grouping fields
       const promptToSave = {
         name: currentPrompt.name,
         content: currentPrompt.content,
@@ -214,7 +214,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
         schema_version: currentPrompt.schema_version,
         tag_ids: selectedTagIds,
         model: promptModel(currentPrompt.model),
-        kb_id: selectedKbId || undefined,
+        knowledge: knowledge?.knowledge_base_id ? knowledge : null,
         include: {
           ocr_text: includeOcrText,
           metadata_keys: metadataKeysResolved,
@@ -238,7 +238,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
         schema_version: undefined,
         tag_ids: [],
         model: undefined,
-        kb_id: undefined,
+        knowledge: null,
         include: {
           ocr_text: true,
           metadata_keys: [],
@@ -249,7 +249,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
       setSelectedSchema('');
       setSelectedSchemaDetails(null);
       setSelectedTagIds([]);
-      setSelectedKbId('');
+      setKnowledge(null);
       setMetadataKeys([]);
       setIncludeOcrText(true);
       setIncludePdf(true);
@@ -284,24 +284,10 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
     }
   }, [docRouterAccountApi]);
 
-  const loadKnowledgeBases = useCallback(async () => {
-    try {
-      const response = await docRouterTeamApi.listKnowledgeBases({ limit: 100 });
-      // Only show active knowledge bases
-      const activeKBs = response.knowledge_bases.filter(
-        (kb: KnowledgeBase) => kb.status === 'active',
-      );
-      setAvailableKnowledgeBases(activeKBs);
-    } catch (error) {
-      toastActionError('Failed to load knowledge bases', error);
-    }
-  }, [docRouterTeamApi]);
-
   useEffect(() => {
     loadSchemas();
     loadLLMModels();
-    loadKnowledgeBases();
-  }, [loadSchemas, loadLLMModels, loadKnowledgeBases]);
+  }, [loadSchemas, loadLLMModels]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -380,7 +366,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                       schema_version: prompt.schema_version,
                       tag_ids: prompt.tag_ids || [],
                       model: prompt.model,
-                      kb_id: prompt.kb_id,
+                      knowledge: prompt.knowledge ?? null,
                       include: prompt.include || {
                         ocr_text: true,
                         metadata_keys: [],
@@ -389,7 +375,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                     });
                     setSelectedTagIds(prompt.tag_ids || []);
                     setSelectedSchema(prompt.schema_id || '');
-                    setSelectedKbId(prompt.kb_id || '');
+                    setKnowledge(prompt.knowledge ?? null);
                     setMetadataKeys(prompt.include?.metadata_keys || []);
                     setIncludeOcrText(prompt.include?.ocr_text ?? true);
                     setIncludePdf(prompt.include?.pdf ?? true);
@@ -462,7 +448,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                       schema_version: prompt.schema_version,
                       tag_ids: prompt.tag_ids || [],
                       model: prompt.model,
-                      kb_id: prompt.kb_id,
+                      knowledge: prompt.knowledge ?? null,
                       include: prompt.include || {
                         ocr_text: true,
                         metadata_keys: [],
@@ -471,7 +457,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                     });
                     setSelectedTagIds(prompt.tag_ids || []);
                     setSelectedSchema(prompt.schema_id || '');
-                    setSelectedKbId(prompt.kb_id || '');
+                    setKnowledge(prompt.knowledge ?? null);
                     setMetadataKeys(prompt.include?.metadata_keys || []);
                     setIncludeOcrText(prompt.include?.ocr_text ?? true);
                     setIncludePdf(prompt.include?.pdf ?? true);
@@ -518,7 +504,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                     schema_version: undefined,
                     tag_ids: [],
                     model: undefined,
-                    kb_id: undefined,
+                    knowledge: null,
                     include: {
                       ocr_text: true,
                       metadata_keys: [],
@@ -528,7 +514,7 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                   setSelectedSchema('');
                   setSelectedSchemaDetails(null);
                   setSelectedTagIds([]);
-                  setSelectedKbId('');
+                  setKnowledge(null);
                   setMetadataKeys([]);
                   setIncludeOcrText(true);
                   setIncludePdf(true);
@@ -619,30 +605,15 @@ const PromptCreate: React.FC<{ teamId: string, promptRevId?: string }> = ({ team
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Knowledge Base (Optional)
-                </label>
-                <select
-                  value={selectedKbId}
-                  onChange={(e) => {
-                    setSelectedKbId(e.target.value);
-                    setCurrentPrompt(prev => ({ ...prev, kb_id: e.target.value || undefined }));
-                  }}
-                  disabled={isLoading || isReadOnly}
-                  className="w-full p-2 border border-gray-300 rounded-md shadow-sm"
-                >
-                  <option value="">None</option>
-                  {availableKnowledgeBases.map((kb) => (
-                    <option key={kb.kb_id} value={kb.kb_id}>
-                      {kb.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Associate a knowledge base to enable RAG (Retrieval-Augmented Generation) for this prompt
-                </p>
-              </div>
+              <PromptKnowledgeField
+                teamId={teamId}
+                value={knowledge}
+                disabled={isLoading || isReadOnly}
+                onChange={(next) => {
+                  setKnowledge(next);
+                  setCurrentPrompt(prev => ({ ...prev, knowledge: next }));
+                }}
+              />
 
               <div className="space-y-2">
                 <label className="block text-sm font-medium text-gray-700">
