@@ -158,7 +158,7 @@
         "title": "IP whitelist",
         "type": "string",
         "default": "",
-        "description": "Comma-separated allow rules: each entry is a single IPv4/IPv6 address (exact match) or a CIDR network (e.g. 10.0.0.0/8). Only the TCP client IP is checked unless the deployment sets env FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR for trusted reverse-proxy chains (then X-Forwarded-For is used).",
+        "description": "Comma-separated allow rules: each entry is a single IPv4/IPv6 address (exact match) or a CIDR network (e.g. 10.0.0.0/8). Only the TCP client IP is checked unless the deployment sets env FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR for trusted reverse-proxy chains (then the address the outermost trusted proxy saw, the N-th X-Forwarded-For entry from the right, is used).",
         "x-ui-widget": "textarea",
         "x-ui-placeholder": "203.0.113.10, 10.0.0.0/8, ::1",
         "x-ui-group": "Advanced"

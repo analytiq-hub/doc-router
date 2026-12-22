@@ -57,6 +57,33 @@ the queues page, case prompts, the TanStack `DataTable`.
   still reports `quill` and `i18next` through `formiojs` (no fix available).
 - The KB LLM tests (`kb_slow`) mock a chat model as the default model check requires.
 
+**Also done (2026-12-21): delta's flow fixes of 2026-12-13** (its `096cb35`, `ad5e842`, `9198a54`;
+`../doc-router-delta/docs/design/snapshot-port.md` 12), in MongoDB terms:
+
+- **Expressions** read only the `_node[...]` views' `.json`, `.binary` and `.output`; any other
+  attribute (`_node['A'].__init__.__globals__`) reached module globals, open to viewers through
+  preview-expression.
+- **Running a graph the caller sends is an edit** (`config.write`): a run with `revision_snapshot`,
+  seeded `run_data` or a tool test, listening on the public test webhook URL (its graph validated as a
+  save), and the editor's chat test. A runner without it runs the saved revision; the editor hides
+  those actions for read-only users.
+- **Webhook IP whitelist**: only the `N`-th `X-Forwarded-For` entry from the right is trusted
+  (`FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR` is now a number of proxies), never hops the client wrote.
+- **Run claims fenced** by `flow_executions.claim_token`, fresh on each claim (worker, synchronous
+  webhook, chat): progress, heartbeat and final writes need `status: running` and that token, so an
+  attempt that recovery ended or handed to another attempt stops and records nothing.
+- **Poll cursor** saved only after the run carrying its items is queued (no transaction here: a failed
+  enqueue polls the items again instead of skipping them). Trigger tests (poll, schedule, the Outlook
+  trigger's manual run) work on a copy of the trigger state and never save it.
+- **Run files**: every execution delete (one run, a flow, a document, retention) goes through
+  `ad.flows.delete_flow_executions`; a run whose resume is kept hands its files to the resume
+  (`inherited_file_runs`). A sub-flow's files go under its parent run (`{parent}/sub/{id}/`), which
+  deleting the parent removes; before, they were under an id no row had and were never deleted.
+- **Scheduler leader lease** taken or renewed in one conditional update on the database's clock
+  (`$$NOW`); a renewal that fails is not leading. Expired test webhook listeners are removed hourly.
+- **At most `FLOW_WEBHOOK_SYNC_MAX_CONCURRENT` (8) synchronous webhook replies** at once per process;
+  more get 429 before anything is stored.
+
 ## 1. Organizations renamed to teams (L)
 
 Delta calls an organization a **team** (renamed there 2026-11-05). Doing the same here makes the two

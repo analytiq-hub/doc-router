@@ -224,7 +224,8 @@ async def reset_running_execution_for_scratch_retry(
                 "completed_nodes": [],
                 "stop_requested": False,
             },
-            "$unset": {"finished_at": "", "error": ""},
+            # The next attempt claims it with a token of its own; the old attempt's writes miss.
+            "$unset": {"finished_at": "", "error": "", "claim_token": ""},
         },
     )
     return res.modified_count > 0

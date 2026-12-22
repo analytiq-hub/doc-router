@@ -634,10 +634,11 @@ export default function FlowDetailPageClient({
         const multi = executeWorkflowTriggers.length > 1;
         const st = typeof startTriggerNodeId === 'string' ? startTriggerNodeId.trim() : '';
         if (multi && !st) return;
+        // Running an unsaved graph takes config.write; a read-only user runs the saved revision.
         const out = await api.runFlow(flowId, {
           flow_revid: rid || undefined,
           ...(multi ? { start_trigger_node_id: st } : {}),
-          revision_snapshot,
+          ...(flowEditorReadOnly ? {} : { revision_snapshot }),
         });
         if (multi && st) setLastRunTriggerId(st);
         if (out.execution_id) {
@@ -647,7 +648,7 @@ export default function FlowDetailPageClient({
         setMessage(err instanceof Error ? err.message : 'Failed to run');
       }
     },
-    [api, buildRevisionSnapshotForRun, executeWorkflowTriggers, flowId, latestFlowRevid],
+    [api, buildRevisionSnapshotForRun, executeWorkflowTriggers, flowEditorReadOnly, flowId, latestFlowRevid],
   );
 
   const onStartWebhookTestListen = useCallback(
@@ -999,7 +1000,7 @@ export default function FlowDetailPageClient({
                   onOpenSettings={() => setFlowSettingsOpen(true)}
                   onOpenToolSettings={isDraftRoute ? undefined : () => setFlowToolSettingsOpen(true)}
                   onOpenChatTest={
-                    !isDraftRoute && chatTriggerNode ? () => setChatPanelOpen(true) : undefined
+                    !isDraftRoute && !flowEditorReadOnly && chatTriggerNode ? () => setChatPanelOpen(true) : undefined
                   }
                   readOnly={flowEditorReadOnly}
                 />
@@ -1050,15 +1051,15 @@ export default function FlowDetailPageClient({
                         onExecuteFromWorkflowTrigger={
                           isDraftRoute ? undefined : (id) => void onRun(id)
                         }
-                        onStartWebhookTestListen={isDraftRoute ? undefined : onStartWebhookTestListen}
+                        onStartWebhookTestListen={isDraftRoute || flowEditorReadOnly ? undefined : onStartWebhookTestListen}
                         onStopWebhookTestListen={isDraftRoute ? undefined : onStopWebhookTestListen}
                         webhookTestListeningLeaf={webhookTestListeningLeaf}
                         webhookTestListenBusy={webhookTestListenBusy}
-                        onTestScheduleTrigger={isDraftRoute ? undefined : onTestScheduleTrigger}
+                        onTestScheduleTrigger={isDraftRoute || flowEditorReadOnly ? undefined : onTestScheduleTrigger}
                         scheduleTestBusy={scheduleTestBusy}
-                        onTestPollTrigger={isDraftRoute ? undefined : onTestPollTrigger}
+                        onTestPollTrigger={isDraftRoute || flowEditorReadOnly ? undefined : onTestPollTrigger}
                         pollTestBusy={pollTestBusy}
-                        onExecuteStep={isDraftRoute ? undefined : onExecuteFlowStep}
+                        onExecuteStep={isDraftRoute || flowEditorReadOnly ? undefined : onExecuteFlowStep}
                         executionForIo={executionForIo}
                         pinData={revision?.pin_data ?? null}
                         onPinDataChange={onPinDataChange}

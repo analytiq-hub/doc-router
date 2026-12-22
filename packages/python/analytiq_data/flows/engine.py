@@ -1041,7 +1041,7 @@ async def persist_run_data(
         return
 
     db = ad.common.get_async_db(context.analytiq_client)
-    await _offload_binary_refs(run_data, context.execution_id, context.analytiq_client)
+    await _offload_binary_refs(run_data, context.file_owner_id, context.analytiq_client)
     stored = _bson_serialize_run_data(run_data)
     patch: dict[str, Any] = {
         "run_data": stored,
@@ -1052,10 +1052,13 @@ async def persist_run_data(
     update: dict[str, Any] = {"$set": patch}
     if record_checkpoint and last_node_executed:
         update["$addToSet"] = {"completed_nodes": last_node_executed}
-    await db.flow_executions.update_one(
-        {"_id": ObjectId(context.execution_id)},
+    res = await db.flow_executions.update_one(
+        ad.flows.claimed_filter(context.execution_id, context.claim_token),
         update,
     )
+    if context.claim_token and res.matched_count == 0:
+        # Recovery ended this run or handed it to another attempt.
+        ad.flows.mark_claim_lost(context)
 
 
 async def read_stop(context: "ad.flows.ExecutionContext") -> bool:

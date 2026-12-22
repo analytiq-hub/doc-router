@@ -2,7 +2,9 @@ from __future__ import annotations
 
 """Flow CRUD + execution routes (v1 scaffolding) as defined in `docs/flows.md`."""
 
+import functools
 import json
+import os
 import logging
 import asyncio
 from datetime import datetime, UTC
@@ -17,6 +19,7 @@ from datetime import timedelta
 from pydantic import BaseModel, Field, ConfigDict
 
 import analytiq_data as ad
+from analytiq_data.team_permissions import CAPABILITY_CONFIG_WRITE
 from analytiq_data.docrouter_flows.document_flow_sidebar import (
     get_document_flow_result,
     list_matching_flows_for_document,
@@ -25,7 +28,7 @@ from analytiq_data.docrouter_flows.document_flow_sidebar import (
 from analytiq_data.docrouter_flows.bulk_analyze import bulk_analyze_flow_executions
 
 from app.licensing_deps import require_feature
-from app.team_auth import require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute, require_team_admin_capability
+from app.team_auth import require_team_capability, require_team_config_read, require_team_config_write, require_team_documents_read, require_team_documents_write, require_team_runs_execute, require_team_admin_capability
 from app.models import User
 
 
@@ -489,31 +492,8 @@ async def _remove_flow_from_webhook_routes(db: Any, *, flow_id: str) -> None:
             await db.flow_webhook_routes.delete_one({"_id": leaf})
 
 
-async def _delete_execution_blobs_and_doc(db: Any, aq_client: Any, *, exec_oid: ObjectId, exec_id: str) -> None:
-    await ad.mongodb.blob.delete_blobs_by_prefix_async(aq_client, bucket="flow_blobs", prefix=f"{exec_id}/")
-    await db.flow_executions.delete_one({"_id": exec_oid})
-
-
-_FLOW_EXECUTION_DELETE_CONCURRENCY = 8
-
-
 async def _delete_flow_executions(db: Any, aq_client: Any, *, flow_id: str, team_id: str) -> int:
-    docs = await db.flow_executions.find(
-        {"flow_id": flow_id, "team_id": team_id},
-        {"_id": 1},
-    ).to_list(None)
-    if not docs:
-        return 0
-
-    sem = asyncio.Semaphore(_FLOW_EXECUTION_DELETE_CONCURRENCY)
-
-    async def _delete_one(doc: dict[str, Any]) -> None:
-        async with sem:
-            exec_id = str(doc["_id"])
-            await _delete_execution_blobs_and_doc(db, aq_client, exec_oid=doc["_id"], exec_id=exec_id)
-
-    await asyncio.gather(*(_delete_one(doc) for doc in docs))
-    return len(docs)
+    return await ad.flows.delete_flow_executions(aq_client, db, {"flow_id": flow_id, "team_id": team_id})
 
 
 async def _purge_flow_associated_data(
@@ -1797,18 +1777,29 @@ async def listen_webhook_test(
     team_id: str,
     flow_id: str,
     req: ListenWebhookTestRequest,
-    current_user: User = Depends(require_team_config_read),
+    current_user: User = Depends(require_team_config_write),
 ):
     """
     Store a short-lived draft snapshot for `/webhook-test/{leaf}`.
 
     This is what the editor uses for "Listen for test event": it should execute the current
     unsaved graph (`revision_snapshot`) rather than the activated production revision.
+    The test URL is public and runs the graph sent here, so this takes ``config.write``, like
+    the trigger tests, and the graph is validated as a save would be.
     """
     db = await _get_db()
     h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
         raise HTTPException(status_code=404, detail="Flow not found")
+    snap = req.revision_snapshot
+    try:
+        conns_dc = ad.flows.coerce_json_connections_to_dataclasses(snap.connections)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"Invalid connections: {e}") from e
+    try:
+        ad.flows.validate_revision(snap.nodes, conns_dc, snap.settings or {}, snap.pin_data)
+    except ad.flows.FlowValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     leaf = (req.webhook_leaf or "").strip() or _extract_webhook_leaf_from_nodes(req.revision_snapshot.nodes) or str(uuid4())
     await _upsert_flow_webhook_route_leaf(db, leaf=leaf, flow_id=flow_id, team_id=team_id)
@@ -2043,6 +2034,11 @@ async def trigger_test_poll(
 
 @flows_router.post("/v0/teams/{team_id}/flows/{flow_id}/run")
 async def run_flow(team_id: str, flow_id: str, req: RunFlowRequest, current_user: User = Depends(require_team_runs_execute)):
+    if req.revision_snapshot is not None or req.run_data or req.tool_test_request is not None:
+        # An unsaved graph, seeded node output or a tool test with sent arguments is an edit:
+        # running one takes the right to save it, else a runner could point a team credential
+        # anywhere. Without it, a runner runs the saved revision.
+        await require_team_capability(team_id, CAPABILITY_CONFIG_WRITE, current_user)
     db = await _get_db()
     h = await db.flows.find_one({"_id": ObjectId(flow_id), "team_id": team_id})
     if not h:
@@ -2411,8 +2407,14 @@ async def delete_execution(team_id: str, flow_id: str, exec_id: str, current_use
         raise HTTPException(status_code=409, detail="Stop the execution before deleting it")
 
     aq_client = ad.common.get_analytiq_client()
-    await _delete_execution_blobs_and_doc(db, aq_client, exec_oid=exec_oid, exec_id=exec_id)
+    await ad.flows.delete_flow_executions(aq_client, db, {"_id": exec_oid})
     return {"ok": True}
+
+
+# Synchronous replies (``last_node``, ``respond_to_webhook``) running at once in this process; more
+# get 429. A counter, not a semaphore: one event loop, and a refused call never waits.
+WEBHOOK_SYNC_MAX_CONCURRENT = max(1, int(os.getenv("FLOW_WEBHOOK_SYNC_MAX_CONCURRENT", "8")))
+_webhook_sync_running = 0
 
 
 async def _inbound_webhook_common(
@@ -2485,6 +2487,55 @@ async def _inbound_webhook_common(
     ):
         raise HTTPException(status_code=403, detail="Bots are not allowed for this webhook")
 
+    accept = functools.partial(
+        _inbound_webhook_accept,
+        db=db,
+        leaf=leaf,
+        request=request,
+        mode=mode,
+        flow_id=flow_id,
+        team_id=team_id,
+        revision_doc=revision_doc,
+        revision_snapshot=revision_snapshot,
+        flow_revid_for_exec=flow_revid_for_exec,
+        params=params,
+        webhook_trigger_node_id=webhook_trigger_node_id,
+        response_mode=response_mode,
+    )
+    if response_mode not in ("respond_to_webhook", "last_node"):
+        return await accept()
+    # A reply that waits for the run runs it in this process: bounded, so anonymous calls cannot
+    # tie up the API. Refused before anything is stored.
+    global _webhook_sync_running
+    if _webhook_sync_running >= WEBHOOK_SYNC_MAX_CONCURRENT:
+        return Response(
+            content=b'{"error": "Too many webhook calls are waiting for their flow; try again shortly"}',
+            status_code=429,
+            headers={"Content-Type": "application/json", "Retry-After": "5"},
+        )
+    _webhook_sync_running += 1
+    try:
+        return await accept()
+    finally:
+        _webhook_sync_running -= 1
+
+
+async def _inbound_webhook_accept(
+    *,
+    db: Any,
+    leaf: str,
+    request: Request,
+    mode: Literal["production", "test"],
+    flow_id: str,
+    team_id: str,
+    revision_doc: dict | None,
+    revision_snapshot: dict | None,
+    flow_revid_for_exec: str,
+    params: dict[str, Any],
+    webhook_trigger_node_id: str | None,
+    response_mode: str,
+) -> Response:
+    """Store the call (files, execution) and queue the run, or run it and reply with its output."""
     raw_body = bool(params.get("raw_body"))
     bpf = params.get("binary_property_name")
     binary_pn = bpf.strip() if isinstance(bpf, str) else "data"
@@ -2560,9 +2611,11 @@ async def _inbound_webhook_common(
         if not isinstance(rev_for_run, dict):
             raise HTTPException(status_code=500, detail="Missing flow revision for webhook execution")
 
+        ctx.claim_token = ad.flows.new_claim_token()
+        owned = ad.flows.claimed_filter(exec_id, ctx.claim_token)
         claim = await db.flow_executions.update_one(
             {"_id": ObjectId(exec_id), "status": "queued"},
-            {"$set": {"status": "running", "last_heartbeat_at": datetime.now(UTC)}},
+            {"$set": {"status": "running", "last_heartbeat_at": datetime.now(UTC), "claim_token": ctx.claim_token}},
         )
         if claim.matched_count == 0:
             raise HTTPException(status_code=409, detail="Execution is not in queued state for synchronous run")
@@ -2582,7 +2635,7 @@ async def _inbound_webhook_common(
             ts = datetime.now(UTC)
             err = ad.flows.execution_error_envelope(asyncio.TimeoutError("Execution timed out"))
             await db.flow_executions.update_one(
-                {"_id": ObjectId(exec_id)},
+                owned,
                 {
                     "$set": {
                         "status": "error",
@@ -2606,17 +2659,19 @@ async def _inbound_webhook_common(
             if isinstance(node_id, str) and node_id.strip():
                 patch["last_node_executed"] = node_id.strip()
             await db.flow_executions.update_one(
-                {"_id": ObjectId(exec_id)},
+                owned,
                 {"$set": patch},
             )
             raise HTTPException(status_code=500, detail=f"Webhook execution failed: {e}") from e
 
         terminal_status = result.get("status") or "success"
         ts = datetime.now(UTC)
-        await db.flow_executions.update_one(
-            {"_id": ObjectId(exec_id)},
+        done = await db.flow_executions.update_one(
+            owned,
             {"$set": {"status": terminal_status, "finished_at": ts, "last_heartbeat_at": ts}},
         )
+        if ctx.claim_lost or done.matched_count == 0:
+            raise HTTPException(status_code=500, detail="Webhook execution was interrupted")
 
         # Prefer explicit Respond to Webhook node payload.
         resp_any = ctx.trigger_data.get("_webhook_response")

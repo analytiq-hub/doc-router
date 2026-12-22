@@ -127,15 +127,9 @@ async def _delete_flow_executions_for_document(
         {**query, "status": {"$in": active}},
         {"$set": {"stop_requested": True}},
     )
-    finished = await db.flow_executions.find(
-        {**query, "status": {"$nin": active}}, {"_id": 1}
-    ).to_list(None)
-    for execution in finished:
-        exec_id = str(execution["_id"])
-        await ad.mongodb.blob.delete_blobs_by_prefix_async(
-            analytiq_client, bucket="flow_blobs", prefix=f"{exec_id}/"
-        )
-        await db.flow_executions.delete_one({"_id": execution["_id"]})
+    await ad.flows.delete_flow_executions(
+        analytiq_client, db, {**query, "status": {"$nin": active}}
+    )
 
 
 async def delete_doc(analytiq_client, document_id: str, team_id: str):

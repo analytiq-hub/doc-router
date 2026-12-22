@@ -648,3 +648,37 @@ async def test_expression_reads_source_run_timing() -> None:
     assert ctx.run_data["e_st"]["data"]["main"][0][0].json["value"] == st
     assert ctx.run_data["e_et"]["data"]["main"][0][0].json["value"] == et
 
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "_node['A'].__init__.__globals__",
+        "_node['A'].__init__.__globals__['ad']",
+        "_node['A'].output.__getitem__.__func__.__globals__['ad']",
+        "_input.__class__.__mro__",
+        "_json.items",
+        "_node['A']._slots",
+        "len.__self__",
+    ],
+)
+def test_expression_rejects_attributes_outside_the_node_views(expr: str) -> None:
+    item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
+    nodes = [{"id": "a", "name": "A"}]
+    run_data = {"a": {"data": {"main": [[{"json": {"x": 1}}]]}}}
+    with pytest.raises(ad.flows.ExpressionError, match="is not allowed"):
+        ad.flows.eval_expression(expr, item=item, run_data=run_data, revision_nodes=nodes)
+
+
+def test_expression_reads_the_node_views_attributes() -> None:
+    item = ad.flows.FlowItem(json={}, binary={}, meta={}, paired_item=None)
+    nodes = [{"id": "a", "name": "A"}]
+    run_data = {"a": {"data": {"main": [[{"json": {"x": 1}}]]}}}
+    got = ad.flows.eval_expression(
+        "_node['A'].json['x'] + _node['A'].output[0].json['x']",
+        item=item,
+        run_data=run_data,
+        revision_nodes=nodes,
+        input_context={"item_index": 0},
+    )
+    assert got == 2

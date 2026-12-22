@@ -57,6 +57,10 @@ _SAFE_CALL_IDS: frozenset[str] = frozenset(
     }
 )
 
+# The only attributes an expression may read: the ``_node['Name']`` views'
+# ``.json`` / ``.binary`` / ``.output``. Everything else is reached by subscript.
+_ALLOWED_ATTRS: frozenset[str] = frozenset({"json", "binary", "output"})
+
 _ALLOWED_AST_NODES: tuple[type[ast.AST], ...] = (
     ast.Expression,
     ast.Constant,
@@ -138,6 +142,14 @@ def _validate_expr_ast(tree: ast.AST) -> None:
         if isinstance(node, ast.Name):
             if node.id.startswith("__"):
                 raise ExpressionError("Names starting with '__' are not allowed in expressions")
+        elif isinstance(node, ast.Attribute):
+            # Any other attribute walks out of the sandbox (``x.__init__.__globals__`` reaches
+            # the module globals, and from there the environment).
+            if node.attr not in _ALLOWED_ATTRS:
+                raise ExpressionError(
+                    f"Attribute {node.attr!r} is not allowed in expressions; "
+                    "use .json, .binary or .output, or index with ['key']"
+                )
         elif isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name):
                 raise ExpressionError("Only direct calls like str(...) are allowed; methods and nested calls targets are forbidden")

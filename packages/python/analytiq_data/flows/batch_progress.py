@@ -7,7 +7,6 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
-from bson import ObjectId
 
 import analytiq_data as ad
 
@@ -169,7 +168,7 @@ async def _persist_batch_node_delta_mongo(
     if delta_items:
         await offload_flow_items_binary_refs(
             delta_items,
-            execution_id=context.execution_id,
+            execution_id=getattr(context, "file_owner_id", context.execution_id),
             node_id=node_id,
             base_lane_index=prior_completed_count,
             analytiq_client=context.analytiq_client,
@@ -197,10 +196,13 @@ async def _persist_batch_node_delta_mongo(
         else:
             update["$push"] = {f"{node_path}.data.main.0": {"$each": serialized_delta}}
 
-    await db.flow_executions.update_one(
-        {"_id": ObjectId(context.execution_id)},
+    claim_token = getattr(context, "claim_token", None)
+    res = await db.flow_executions.update_one(
+        ad.flows.claimed_filter(context.execution_id, claim_token),
         update,
     )
+    if claim_token and res.matched_count == 0:
+        ad.flows.mark_claim_lost(context)
 
 
 async def persist_batch_node_partial(

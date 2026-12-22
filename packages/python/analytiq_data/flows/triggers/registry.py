@@ -273,14 +273,13 @@ class ActiveFlowRegistry:
                 return
             items = await poll_fn(ctx, reg.node)
 
-        if ctx.data_changed:
-            await save_node_static_data(self._db, reg.flow_id, node_id, ctx.static_data)
-
-        if not items:
-            return
-        if all(not lane for lane in items):
+        if not items or all(not lane for lane in items):
+            if ctx.data_changed:
+                await save_node_static_data(self._db, reg.flow_id, node_id, ctx.static_data)
             return
 
+        # The new cursor is saved only once the run that carries its items is queued: a failed
+        # enqueue polls the same items again next time instead of skipping them.
         await enqueue_scheduled_flow_run(
             self._client,
             team_id=reg.team_id,
@@ -292,6 +291,8 @@ class ActiveFlowRegistry:
             tick_key=tick_key,
             rule_index=rule_index,
         )
+        if ctx.data_changed:
+            await save_node_static_data(self._db, reg.flow_id, node_id, ctx.static_data)
         logger.info(
             f"Enqueued scheduled flow run flow={reg.flow_id!r} node={node_id!r} tick={tick_key!r}"
         )

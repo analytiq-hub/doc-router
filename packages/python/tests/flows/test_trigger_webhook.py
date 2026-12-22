@@ -447,15 +447,28 @@ def test_webhook_params_allowed_methods_snapshot(monkeypatch: pytest.MonkeyPatch
     assert wp.is_ip_whitelisted("10.0.0.1", wp.ip_whitelist_candidates(req)) is False
     assert wp.is_ip_whitelisted("1", wp.ip_whitelist_candidates(req)) is False
 
+    # One trusted proxy: the rightmost entry is what it saw; the client wrote everything left of it.
     monkeypatch.setenv("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "true")
-    req_trust = Request(scope=dict(scope_base))
-    cand = wp.ip_whitelist_candidates(req_trust)
-    assert cand[0] == "10.0.0.1"
-    assert cand[1] == "172.31.9.99"
-    assert cand[-1] == "192.168.0.2"
-    assert wp.is_ip_whitelisted("10.0.0.1", cand) is True
-    assert wp.is_ip_whitelisted("10.0.0.0/24", cand) is True
-    assert wp.is_ip_whitelisted("8.8.8.8", cand) is False
+    cand = wp.ip_whitelist_candidates(Request(scope=dict(scope_base)))
+    assert cand == ["172.31.9.99"]
+    assert wp.is_ip_whitelisted("172.31.0.0/16", cand) is True
+    assert wp.is_ip_whitelisted("10.0.0.1", cand) is False
+    assert wp.is_ip_whitelisted("192.168.0.2", cand) is False
+
+    # Two trusted proxies: the second entry from the right.
+    monkeypatch.setenv("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "2")
+    assert wp.ip_whitelist_candidates(Request(scope=dict(scope_base))) == ["10.0.0.1"]
+
+    # Fewer entries than trusted proxies: the request did not come through them; the TCP peer.
+    monkeypatch.setenv("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "3")
+    assert wp.ip_whitelist_candidates(Request(scope=dict(scope_base))) == ["192.168.0.2"]
+    no_xff = {**scope_base, "headers": []}
+    monkeypatch.setenv("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "1")
+    assert wp.ip_whitelist_candidates(Request(scope=no_xff)) == ["192.168.0.2"]
+
+    for off in ("", "0", "false", "no"):
+        monkeypatch.setenv("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", off)
+        assert wp.ip_whitelist_candidates(Request(scope=dict(scope_base))) == ["192.168.0.2"]
 
 
 def test_webhook_sync_response_shapes() -> None:

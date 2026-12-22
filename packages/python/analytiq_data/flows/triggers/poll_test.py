@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Editor test run for poll triggers (one poll without activating)."""
 
+import copy
 from datetime import datetime, UTC
 from typing import Any
 
@@ -10,7 +11,7 @@ from bson import ObjectId
 import analytiq_data as ad
 
 from .enqueue import serialize_flow_items_for_trigger
-from .static_data import load_node_static_data, save_node_static_data
+from .static_data import load_node_static_data
 
 
 async def enqueue_poll_trigger_test_run(
@@ -46,7 +47,10 @@ async def enqueue_poll_trigger_test_run(
         raise ad.flows.FlowValidationError(f"Poll trigger {trigger_node_id!r} has no poll() implementation")
 
     db = ad.common.get_async_db(analytiq_client)
-    static_data = await load_node_static_data(db, flow_id, trigger_node_id)
+    # The test starts from the live trigger's state (its poll cursor, schedule anchors) but works
+    # on a copy and never saves it: moving the live cursor would make the live flow skip the
+    # items the test fetched.
+    static_data = copy.deepcopy(await load_node_static_data(db, flow_id, trigger_node_id))
     ctx = ad.flows.PollContext(
         team_id=team_id,
         flow_id=flow_id,
@@ -58,8 +62,6 @@ async def enqueue_poll_trigger_test_run(
         static_data=static_data,
     )
     items = await poll_fn(ctx, node)
-    if ctx.data_changed:
-        await save_node_static_data(db, flow_id, trigger_node_id, ctx.static_data)
 
     if not items or all(not lane for lane in items):
         raise ad.flows.FlowValidationError("Poll trigger test produced no items")

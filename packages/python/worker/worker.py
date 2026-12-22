@@ -457,18 +457,14 @@ async def worker_flow_cleanup(worker_id: str) -> None:
                 "finished_at": {"$lt": cutoff},
                 "status": {"$in": ["success", "error", "cancelled"]},
             }
-            cursor = db.flow_executions.find(expired_filter, {"_id": 1})
-            processed = 0
-            async for execution in cursor:
-                processed += 1
-                execution_id = str(execution["_id"])
-                blobs_deleted = await ad.mongodb.blob.delete_blobs_by_prefix_async(
-                    analytiq_client, bucket="flow_blobs", prefix=f"{execution_id}/"
-                )
-                await db.flow_executions.delete_one({"_id": execution["_id"]})
-                logger.info(
-                    f"Cleaned up execution {execution_id}: {blobs_deleted} blob(s) deleted"
-                )
+            # A run whose resume is kept hands its files to the resume instead of deleting them.
+            processed = await ad.flows.delete_flow_executions(analytiq_client, db, expired_filter)
+            try:
+                listeners = await ad.flows.cleanup_flow_scratch(db)
+                if listeners:
+                    logger.info(f"Flow cleanup: removed {listeners} expired test webhook listener(s)")
+            except Exception as e:
+                logger.error(f"Flow cleanup of test webhook listeners failed: {e}")
 
             if processed:
                 logger.info(

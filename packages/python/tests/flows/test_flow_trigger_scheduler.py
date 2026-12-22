@@ -97,6 +97,30 @@ async def test_leader_takeover_after_expiry(test_db, register_nodes, aclient):
 
 
 @pytest.mark.asyncio
+async def test_leader_that_lost_its_lease_is_not_leading(test_db, register_nodes, aclient):
+    """The old holder's renewal, after another took its expired lease, is refused; the lease's
+    expiry is the database's clock, set by the renewal itself."""
+    db = ad.common.get_async_db(aclient)
+    leader_a = ad.flows.FlowSchedulerLeader(db, holder_id="host-a", ttl_secs=10)
+    assert await leader_a.renew() is True
+    lease = await db.flow_scheduler_leader.find_one({"_id": "leader"})
+    assert lease["holder"] == "host-a" and lease["expires_at"] > lease["updated_at"]
+
+    await db.flow_scheduler_leader.update_one(
+        {"_id": "leader"},
+        {"$set": {"expires_at": datetime.now(UTC) - timedelta(seconds=1)}},
+    )
+    leader_b = ad.flows.FlowSchedulerLeader(db, holder_id="host-b", ttl_secs=10)
+    assert await leader_b.renew() is True
+    assert await leader_a.renew() is False
+    assert leader_a.is_leader is False
+    assert await leader_b.renew() is True
+
+    await leader_b.release()
+    assert await leader_a.renew() is True
+
+
+@pytest.mark.asyncio
 async def test_register_interval_run_immediately(test_db, register_nodes):
     scheduler = ad.flows.FlowScheduler()
     calls: list[str] = []

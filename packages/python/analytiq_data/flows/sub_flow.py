@@ -119,6 +119,8 @@ async def run_nested_subflow(
         run_data={},
         analytiq_client=client,
         flow_id_stack=stack + [parent_ctx.flow_id],
+        # No row has this id: keep the files under the parent run, which deleting it cleans up.
+        files_execution_id=f"{parent_ctx.file_owner_id}/sub/{sub_exec_id}",
     )
     try:
         await asyncio.wait_for(

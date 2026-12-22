@@ -143,7 +143,7 @@ class DocRouterOcrNode:
                 "pdf": pdf_ref,
                 "ocr_json": await ad.flows.save_execution_binary_blob(
                     context.analytiq_client,
-                    execution_id=context.execution_id,
+                    execution_id=context.file_owner_id,
                     node_id=str(node["id"]),
                     item_index=blob_item_index,
                     property_name="ocr_json",

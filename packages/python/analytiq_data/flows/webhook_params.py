@@ -28,17 +28,22 @@ _BOT_UA_PAT = re.compile(
 )
 
 
-def trust_forwarded_for_from_env() -> bool:
+def trusted_proxy_hops_from_env() -> int:
     """
-    When true, ``X-Forwarded-For`` is considered alongside the TCP peer for IP allowlisting.
+    How many reverse proxies in front of the app append to ``X-Forwarded-For`` (0: none trusted).
 
-    Set env ``FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR`` to ``1`` / ``true`` only when the app sits
-    behind a **trusted** reverse proxy that sets or sanitizes this header; otherwise clients can
-    spoof allowed IPs.
+    Env ``FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR``: ``true`` / ``yes`` / ``on`` is one proxy
+    (a load balancer), a number is that many (``1`` is one). Set it only when every request passes
+    those proxies: a direct client could write any ``X-Forwarded-For`` it likes.
     """
 
-    v = os.environ.get("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "")
-    return v.strip().lower() in ("1", "true", "yes", "on")
+    v = os.environ.get("FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR", "").strip().lower()
+    if v in ("true", "yes", "on"):
+        return 1
+    try:
+        return max(0, min(int(v), 10))
+    except ValueError:
+        return 0
 
 
 def extract_webhook_params_from_revision(
@@ -137,34 +142,23 @@ def allowed_http_methods_snapshot(params: dict[str, Any]) -> frozenset[str] | No
 
 def ip_whitelist_candidates(request: Request) -> list[str]:
     """
-    Connection IPs to evaluate against the webhook allowlist.
+    The client IP to check against the webhook allowlist (a list of at most one).
 
-    By default only ``request.client.host`` (the immediate TCP peer) is used.
-
-    If ``FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR`` is enabled (see :func:`trust_forwarded_for_from_env`),
-    ordered ``X-Forwarded-For`` hops are included first (client-left convention), then the TCP peer
-    if not already listed.
+    By default the TCP peer (``request.client.host``). With ``N`` trusted proxies
+    (:func:`trusted_proxy_hops_from_env`), the ``N``-th ``X-Forwarded-For`` entry from the right:
+    the address the outermost trusted proxy saw. Each proxy appends to the header, so everything
+    left of that was written by the client and is never trusted. With fewer entries than ``N``
+    the request did not come through the proxies, and the TCP peer is used.
     """
 
-    direct: str | None = None
-    if request.client and request.client.host:
-        direct = request.client.host.strip()
-
-    if not trust_forwarded_for_from_env():
-        return [direct] if direct else []
-
-    out: list[str] = []
-    seen: set[str] = set()
-    xff = request.headers.get("x-forwarded-for") or ""
-    if xff.strip():
-        for part in xff.split(","):
-            p = part.strip()
-            if p and p not in seen:
-                seen.add(p)
-                out.append(p)
-    if direct and direct not in seen:
-        out.append(direct)
-    return out
+    direct = request.client.host.strip() if request.client and request.client.host else ""
+    hops = trusted_proxy_hops_from_env()
+    if hops:
+        chain = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",")]
+        chain = [p for p in chain if p]
+        if len(chain) >= hops:
+            return [chain[-hops]]
+    return [direct] if direct else []
 
 
 def _parse_candidate_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:

@@ -17,7 +17,7 @@ from analytiq_data.flows.agent_loop.stream import ndjson_line
 from app.auth import User
 
 from app.licensing_deps import require_feature
-from app.team_auth import require_team_runs_execute
+from app.team_auth import require_team_config_write, require_team_runs_execute
 from app.routes.flows import FlowRevisionSnapshotRequest, _get_db, _now, _resolve_flow_revid_lineage
 
 chat_router = APIRouter(dependencies=[Depends(require_feature("flows"))])
@@ -143,6 +143,9 @@ async def _run_chat_flow(
         "run_data": {},
         "trigger": trigger_data,
         "start_trigger_node_id": chat_node["id"],
+        # The run's writes require this token (``claimed_filter``): if recovery takes the row,
+        # this request's late writes miss instead of overwriting it.
+        "claim_token": ad.flows.new_claim_token(),
     }
     if revision_snapshot is not None:
         exec_doc["revision_snapshot"] = revision_snapshot
@@ -159,6 +162,7 @@ async def _run_chat_flow(
         trigger_data=trigger_data,
         run_data={},
         analytiq_client=aq_client,
+        claim_token=exec_doc["claim_token"],
     )
     return exec_id, ctx, chat_node, response_mode
 
@@ -200,7 +204,7 @@ def _streaming_response(
         finally:
             try:
                 await db.flow_executions.update_one(
-                    {"_id": ObjectId(exec_id)},
+                    ad.flows.claimed_filter(exec_id, ctx.claim_token),
                     {
                         "$set": {
                             "status": status,
@@ -279,7 +283,7 @@ async def _buffered_response(
     except asyncio.TimeoutError:
         status = "error"
         await db.flow_executions.update_one(
-            {"_id": ObjectId(exec_id)},
+            ad.flows.claimed_filter(exec_id, ctx.claim_token),
             {
                 "$set": {
                     "status": status,
@@ -298,7 +302,7 @@ async def _buffered_response(
     except Exception as e:
         status = "error"
         await db.flow_executions.update_one(
-            {"_id": ObjectId(exec_id)},
+            ad.flows.claimed_filter(exec_id, ctx.claim_token),
             {
                 "$set": {
                     "status": status,
@@ -322,7 +326,7 @@ async def _buffered_response(
         text = str(payload)
 
     await db.flow_executions.update_one(
-        {"_id": ObjectId(exec_id)},
+        ad.flows.claimed_filter(exec_id, ctx.claim_token),
         {
             "$set": {
                 "status": status,
@@ -345,9 +349,11 @@ async def post_flow_chat_test(
     flow_id: str,
     body: ChatTestRequest,
     request: Request,
-    current_user: User = Depends(require_team_runs_execute),
+    current_user: User = Depends(require_team_config_write),
 ):
-    """Run Chat Trigger against an editor snapshot (activation not required)."""
+    """Run Chat Trigger against an editor snapshot (activation not required).
+
+    The snapshot is a graph the caller sends, so running it takes ``config.write``."""
 
     _ = current_user
     db = await _get_db()

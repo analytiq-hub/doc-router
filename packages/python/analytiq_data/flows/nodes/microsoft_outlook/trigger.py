@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ import analytiq_data as ad
 
 from analytiq_data.flows.triggers.cron_exprs import poll_times_to_specs
 from analytiq_data.flows.triggers.poll_defaults import resolve_poll_times
-from analytiq_data.flows.triggers.static_data import load_node_static_data, save_node_static_data
+from analytiq_data.flows.triggers.static_data import load_node_static_data
 
 from .poll_trigger import poll_microsoft_outlook_trigger
 
@@ -92,7 +93,9 @@ class FlowsMicrosoftOutlookTriggerNode:
             static_data: dict[str, Any] = {}
             if context.analytiq_client and node_id:
                 db = ad.common.get_async_db(context.analytiq_client)
-                static_data = await load_node_static_data(db, context.flow_id, node_id)
+                # A manual run (the editor's test) works on a copy of the live poll state and never
+                # saves it, so the live trigger still fetches the items this run sees.
+                static_data = copy.deepcopy(await load_node_static_data(db, context.flow_id, node_id))
 
             poll_ctx = ad.flows.PollContext(
                 team_id=context.team_id,
@@ -106,9 +109,6 @@ class FlowsMicrosoftOutlookTriggerNode:
             items = await poll_microsoft_outlook_trigger(
                 poll_ctx, node, execution=context
             )
-            if poll_ctx.data_changed and context.analytiq_client and node_id:
-                db = ad.common.get_async_db(context.analytiq_client)
-                await save_node_static_data(db, context.flow_id, node_id, poll_ctx.static_data)
             if items and items[0]:
                 return items
             raise ad.flows.FlowValidationError(

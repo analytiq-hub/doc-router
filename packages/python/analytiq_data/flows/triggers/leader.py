@@ -5,9 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import socket
-from datetime import datetime, timedelta, UTC
-
-from pymongo.errors import DuplicateKeyError
 
 
 logger = logging.getLogger(__name__)
@@ -35,51 +32,61 @@ class FlowSchedulerLeader:
         return self._holder_id
 
     async def renew(self) -> bool:
-        now = datetime.now(UTC)
-        expires = now + timedelta(seconds=self._ttl_secs)
+        """Take or renew the lease, on the database's clock.
+
+        The holder renews; anyone takes an expired lease. Both are one conditional update
+        compared against ``$$NOW`` (the server's clock, not this host's, so hosts whose clocks
+        drift cannot both see the lease as theirs). A renewal that fails, or raises, leaves this
+        process not leading."""
+        self.is_leader = False
         coll = self._db.flow_scheduler_leader
-        doc = await coll.find_one({"_id": "leader"})
-
-        if doc is None:
-            try:
-                await coll.insert_one(
-                    {
-                        "_id": "leader",
-                        "holder": self._holder_id,
-                        "expires_at": expires,
-                        "updated_at": now,
-                    }
-                )
-                self.is_leader = True
-                return True
-            except DuplicateKeyError:
-                doc = await coll.find_one({"_id": "leader"})
-
-        if doc and doc.get("holder") == self._holder_id:
-            await coll.update_one(
-                {"_id": "leader", "holder": self._holder_id},
-                {"$set": {"expires_at": expires, "updated_at": now}},
-            )
+        lease = [
+            {
+                "$set": {
+                    "holder": self._holder_id,
+                    "expires_at": {"$add": ["$$NOW", self._ttl_secs * 1000]},
+                    "updated_at": "$$NOW",
+                }
+            }
+        ]
+        res = await coll.update_one(
+            {
+                "_id": "leader",
+                "$expr": {
+                    "$or": [
+                        {"$eq": ["$holder", self._holder_id]},
+                        {"$lte": ["$expires_at", "$$NOW"]},
+                    ]
+                },
+            },
+            lease,
+        )
+        if res.matched_count == 1:
             self.is_leader = True
             return True
-
-        exp = doc.get("expires_at") if doc else None
-        if isinstance(exp, datetime) and exp.tzinfo is None:
-            exp = exp.replace(tzinfo=UTC)
-        if doc and isinstance(exp, datetime) and exp <= now:
-            result = await coll.update_one(
-                {"_id": "leader", "expires_at": {"$lte": now}},
-                {"$set": {"holder": self._holder_id, "expires_at": expires, "updated_at": now}},
-            )
-            self.is_leader = result.modified_count == 1
-            return self.is_leader
-
-        self.is_leader = False
-        return False
+        # No lease yet: create it, leaving one another process holds as it is ($ifNull keeps it).
+        await coll.update_one(
+            {"_id": "leader"},
+            [
+                {
+                    "$set": {
+                        "holder": {"$ifNull": ["$holder", self._holder_id]},
+                        "expires_at": {
+                            "$ifNull": ["$expires_at", {"$add": ["$$NOW", self._ttl_secs * 1000]}]
+                        },
+                        "updated_at": {"$ifNull": ["$updated_at", "$$NOW"]},
+                    }
+                }
+            ],
+            upsert=True,
+        )
+        doc = await coll.find_one({"_id": "leader"}, {"holder": 1})
+        self.is_leader = bool(doc and doc.get("holder") == self._holder_id)
+        return self.is_leader
 
     async def release(self) -> None:
         await self._db.flow_scheduler_leader.update_one(
             {"_id": "leader", "holder": self._holder_id},
-            {"$set": {"expires_at": datetime.now(UTC)}},
+            [{"$set": {"expires_at": "$$NOW"}}],
         )
         self.is_leader = False

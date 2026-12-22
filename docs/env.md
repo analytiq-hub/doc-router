@@ -118,6 +118,21 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   `erp.corp.local,10.20.0.0/16`
 - **Default**: empty (the AWS Marketplace AMI ships with it empty)
 
+### `FLOW_WEBHOOK_TRUST_X_FORWARDED_FOR`
+- **Purpose**: How many reverse proxies in front of the app append to `X-Forwarded-For`, for a
+  flow webhook's IP whitelist (`packages/python/analytiq_data/flows/webhook_params.py`)
+- **Values**: a number of proxies (`1`, `2`, …), or `true` / `yes` / `on` for one. With `N`, the
+  whitelist checks the `N`-th entry from the right (the address the outermost trusted proxy saw);
+  entries left of it were written by the client and are never trusted. With fewer entries than
+  `N`, or unset, the TCP peer is checked
+- **Default**: unset. Set it only when every request passes those proxies
+
+### `FLOW_WEBHOOK_SYNC_MAX_CONCURRENT`
+- **Purpose**: Flow webhooks that reply with the run's output (`last_node`,
+  `respond_to_webhook`) run in the API process; at most this many at once per process, more get
+  `429` with `Retry-After` before anything is stored
+- **Default**: `8`
+
 ### `AUTH_GITHUB_ID`
 - **Purpose**: GitHub OAuth application client ID
 - **Usage**: FastAPI Google/GitHub login (`packages/python/app/routes/account_auth.py`)

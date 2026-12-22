@@ -190,17 +190,25 @@ async def recover_stale_flow_run_messages(analytiq_client) -> int:
     return recovered
 
 
-async def _heartbeat_loop(db, exec_id: str) -> None:
-    """Bump last_heartbeat_at every HEARTBEAT_INTERVAL_SECS while a run is active."""
+async def _heartbeat_loop(db, context: "ad.flows.ExecutionContext") -> None:
+    """Bump last_heartbeat_at every HEARTBEAT_INTERVAL_SECS while a run is active.
+
+    A beat that matches nothing means the run lost its claim (recovery ended it or put it back
+    for another attempt): the run stops and records nothing."""
+    filt = ad.flows.claimed_filter(context.execution_id, context.claim_token)
     while True:
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECS)
         try:
-            await db.flow_executions.update_one(
-                {"_id": ObjectId(exec_id)},
+            res = await db.flow_executions.update_one(
+                filt,
                 {"$set": {"last_heartbeat_at": datetime.now(UTC)}},
             )
-        except Exception:
-            pass
+        except Exception as e:  # the next beat tries again; recovery waits much longer
+            logger.warning(f"flow_run: heartbeat of {context.execution_id} failed: {e}")
+            continue
+        if res.matched_count == 0:
+            ad.flows.mark_claim_lost(context)
+            return
 
 
 async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
@@ -373,16 +381,30 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
         resumed_from=resumed_from,
     )
 
+    # Each claim gets a fresh token; the run's later writes require it (``claimed_filter``), so
+    # an attempt that lost its claim cannot overwrite the state recovery or a newer attempt wrote.
+    claim_token = ad.flows.new_claim_token()
+    context.claim_token = claim_token
+    owned = ad.flows.claimed_filter(exec_id, claim_token)
+    claimed = False
     try:
         claim = await db.flow_executions.update_one(
             {"_id": ObjectId(exec_id), "status": "queued"},
-            {"$set": {"status": "running", "started_at": datetime.now(UTC), "last_heartbeat_at": datetime.now(UTC)}},
+            {
+                "$set": {
+                    "status": "running",
+                    "started_at": datetime.now(UTC),
+                    "last_heartbeat_at": datetime.now(UTC),
+                    "claim_token": claim_token,
+                }
+            },
         )
         if claim.matched_count == 0:
             # Already claimed or completed by another worker; drop the message.
             await ad.queue.delete_msg(analytiq_client, "flow_run", msg_id)
             return
-        heartbeat_task = asyncio.create_task(_heartbeat_loop(db, exec_id))
+        claimed = True
+        heartbeat_task = asyncio.create_task(_heartbeat_loop(db, context))
         try:
             tgt = run_target_node_id
             target_node_id = str(tgt) if tgt else None
@@ -400,10 +422,17 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
             except asyncio.CancelledError:
                 pass
         status = result.get("status") or "success"
-        await db.flow_executions.update_one(
-            {"_id": ObjectId(exec_id)},
-            {"$set": {"status": status, "finished_at": datetime.now(UTC), "last_heartbeat_at": datetime.now(UTC)}},
-        )
+        done = None
+        if not context.claim_lost:
+            done = await db.flow_executions.update_one(
+                owned,
+                {"$set": {"status": status, "finished_at": datetime.now(UTC), "last_heartbeat_at": datetime.now(UTC)}},
+            )
+        if done is None or done.matched_count == 0:
+            # Recovery ended this run or handed it to another attempt: the newer state stands.
+            logger.warning(f"flow_run: execution {exec_id} lost its claim while running; nothing recorded")
+            await ad.queue.delete_msg(analytiq_client, "flow_run", msg_id)
+            return
         try:
             await ad.docrouter_flows.maybe_capture_docrouter_flow_result(
                 db,
@@ -417,7 +446,7 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
         await ad.queue.delete_msg(analytiq_client, "flow_run", msg_id)
     except asyncio.TimeoutError:
         await db.flow_executions.update_one(
-            {"_id": ObjectId(exec_id)},
+            owned if claimed else {"_id": ObjectId(exec_id)},
             {
                 "$set": {
                     "status": "error",
@@ -437,7 +466,14 @@ async def process_flow_run_msg(analytiq_client, msg: dict) -> None:
         node_id = err.get("node_id")
         if isinstance(node_id, str) and node_id.strip():
             patch["last_node_executed"] = node_id.strip()
-        await db.flow_executions.update_one({"_id": ObjectId(exec_id)}, {"$set": patch})
+        failed = await db.flow_executions.update_one(
+            owned if claimed else {"_id": ObjectId(exec_id)}, {"$set": patch}
+        )
+        if claimed and failed.matched_count == 0:
+            # Not this attempt's run any more: the newer state stands.
+            logger.warning(f"flow_run: execution {exec_id} failed after losing its claim: {e}")
+            await ad.queue.delete_msg(analytiq_client, "flow_run", msg_id)
+            return
         attempts = msg.get("attempts", 0)
         if attempts >= ad.queue.queue.MAX_QUEUE_ATTEMPTS:
             await ad.queue.move_to_dlq(analytiq_client, "flow_run", msg_id, str(e))
