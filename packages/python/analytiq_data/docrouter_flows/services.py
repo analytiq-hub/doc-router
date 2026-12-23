@@ -59,52 +59,6 @@ async def get_document(analytiq_client, team_id: str, doc_id: str) -> dict:
     return doc
 
 
-async def run_ocr(analytiq_client, team_id: str, doc_id: str) -> dict:
-    """
-    Ensure OCR exists for the document and return a small status payload.
-
-    Runs team-configured OCR (Textract/Mistral/LLM/PyMuPDF) and persists
-    OCR JSON + derived text using existing DocRouter helpers.
-    """
-
-    existing = await ad.ocr.get_ocr_json(analytiq_client, doc_id)
-    if existing is not None:
-        return {"document_id": doc_id, "ocr": "exists"}
-
-    doc = await get_document(analytiq_client, team_id, doc_id)
-    pdf_file_name = doc.get("pdf_file_name")
-    if not pdf_file_name:
-        raise ValueError("Document missing pdf_file_name")
-
-    pdf_bytes = await ad.common.get_file_async(analytiq_client, pdf_file_name)
-    if pdf_bytes is None:
-        raise ValueError("PDF blob not found")
-
-    cfg = await ad.ocr.ocr_config.fetch_team_ocr_config(analytiq_client, team_id)
-    payload = await ad.ocr.ocr_runners.run_document_ocr(
-        analytiq_client,
-        pdf_bytes,
-        team_id=team_id,
-        document_id=doc_id,
-        cfg=cfg,
-        pdf_location=await ad.blobstore.native_location(analytiq_client, "files", pdf_file_name),
-    )
-
-    metadata = ad.ocr.ocr_blob_metadata(cfg, team_id=team_id)
-    await ad.ocr.save_ocr_json(analytiq_client, doc_id, payload, metadata=metadata, encoding="json", team_id=team_id)
-    await ad.ocr.save_ocr_text_from_json(
-        analytiq_client,
-        doc_id,
-        payload,
-        metadata=metadata,
-        force=True,
-        team_id=team_id,
-        ocr_type=cfg.mode if cfg.mode != "mistral_vertex" else "mistral",
-    )
-    await ad.common.doc.update_doc_state(analytiq_client, doc_id, ad.common.doc.DOCUMENT_STATE_OCR_COMPLETED)
-    return {"document_id": doc_id, "ocr": "completed", "mode": cfg.mode}
-
-
 async def run_flow_ocr_on_pdf(
     analytiq_client,
     team_id: str,

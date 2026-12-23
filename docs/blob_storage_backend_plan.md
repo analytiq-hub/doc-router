@@ -386,8 +386,9 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
 - **In place on S3:** `run_textract` takes `s3_location`, the `(bucket, key)` of the same PDF in
   the S3 store (`ad.blobstore.native_location("files", pdf_file_name)`), and points Textract at it:
   no scratch copy is uploaded to `textract/tmp/` or deleted, and no S3 client is opened. The OCR
-  job, the knowledge base's OCR and the flows' document OCR (`docrouter_flows/services.run_ocr`)
-  pass it through `run_document_ocr(pdf_location=…)`.
+  job and the knowledge base's OCR pass it through `run_document_ocr(pdf_location=…)`.
+  `docrouter_flows/services.run_ocr`, unused since the flows OCR node moved to OCR an item's PDF
+  bytes (2026-06-17), was deleted.
 - **A scratch copy otherwise,** as before: a PDF on a local disk, one not yet moved out of GridFS,
   and a flow item's PDF bytes (`run_flow_ocr_on_pdf`). Only the scratch copy is ever deleted.
 - **No bucket** (a local disk with no `AWS_S3_BUCKET_NAME`): the OCR catalog marks Textract
