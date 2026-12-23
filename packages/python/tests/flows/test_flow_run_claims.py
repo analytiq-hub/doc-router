@@ -184,13 +184,11 @@ async def test_persist_with_a_stale_token_writes_nothing_and_stops_the_run(test_
 
 
 async def _blob(aclient, key: str) -> None:
-    await ad.mongodb.blob.save_blob_async(
-        aclient, bucket="flow_blobs", key=key, blob=b"x", metadata={"mime_type": "text/plain"}
-    )
+    await ad.blobstore.write_blob(aclient, "flow_blobs", key, b"x", {"mime_type": "text/plain"}, team_id=TEST_TEAM_ID)
 
 
 async def _has_blob(aclient, key: str) -> bool:
-    return await ad.mongodb.blob.get_blob_async(aclient, bucket="flow_blobs", key=key) is not None
+    return await ad.blobstore.read_blob(aclient, "flow_blobs", key) is not None
 
 
 @pytest.mark.asyncio
@@ -255,7 +253,7 @@ async def test_deleting_a_run_without_a_live_resume_deletes_its_files(test_db):
     await _blob(aclient, f"{a}/sub/{ObjectId()}/n1/0/data")
     assert await ad.flows.delete_flow_executions(aclient, db, {"_id": a}) == 1
     assert not await _has_blob(aclient, f"{a}/n1/0/data")
-    assert await db.flow_blobs.files.count_documents({"filename": {"$regex": f"^{a}/"}}) == 0
+    assert await db.blobs.count_documents({"bucket": "flow_blobs", "key": {"$regex": f"^{a}/"}}) == 0
 
 
 def test_a_sub_flow_run_keeps_its_files_under_its_parent_run() -> None:

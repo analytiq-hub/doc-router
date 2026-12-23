@@ -94,21 +94,18 @@ async def test_delete_execution_removes_flow_blobs(flow_with_execution, mock_aut
     flow_id, exec_id = flow_with_execution
     blob_key = f"{exec_id}/n1/0/out.bin"
     aq_client = ad.common.get_analytiq_client()
-    await ad.mongodb.blob.save_blob_async(
-        aq_client,
-        bucket="flow_blobs",
-        key=blob_key,
-        blob=b"exec-blob-bytes",
-        metadata={"mime_type": "application/octet-stream", "file_name": "out.bin"},
+    await ad.blobstore.write_blob(
+        aq_client, "flow_blobs", blob_key, b"exec-blob-bytes",
+        {"mime_type": "application/octet-stream", "file_name": "out.bin"}, team_id=TEST_TEAM_ID,
     )
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", blob_key) is not None
+    assert await ad.blobstore.read_blob(aq_client, "flow_blobs", blob_key) is not None
 
     r = client.delete(
         f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}",
         headers=get_auth_headers(),
     )
     assert r.status_code == 200, r.text
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", blob_key) is None
+    assert await ad.blobstore.read_blob(aq_client, "flow_blobs", blob_key) is None
 
 
 @pytest.mark.asyncio

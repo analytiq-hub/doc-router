@@ -114,8 +114,8 @@ shared with the test account; for a Region other than `us-east-1`, copy it from 
 
 The instance keeps document files, OCR output and flow files in the stack's bucket under `prod/`
 (`BLOB_BACKEND` unset, `AWS_S3_BUCKET_NAME` from the stack; docs/blob_storage_backend_plan.md).
-An instance upgraded from a release that kept them in MongoDB (GridFS) reads the older ones from
-GridFS until they are moved:
+On an instance upgraded from a release that kept them in MongoDB (GridFS), the older files cannot be
+opened until they are moved, so move them right after the upgrade:
 
 ```bash
 cd /opt/docrouter

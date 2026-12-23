@@ -528,19 +528,14 @@ async def _purge_flow_associated_data(
         # Pinned files in the blob store: under each revision's prefix, and any tagged with the flow.
         for rid in rev_ids:
             await ad.blobstore.remove_blobs_by_prefix(aq_client, "flow_pins", f"pin/{rid}/")
+        n_pins = 0
         async for row in db.blobs.find(
             {"bucket": "flow_pins", "metadata.flow_id": flow_id, "team_id": team_id}, {"key": 1}
         ):
             await ad.blobstore.remove_blob(aq_client, "flow_pins", row["key"])
-        # Files not yet moved out of GridFS.
-        n_pins = await ad.mongodb.blob.delete_flow_pins_for_flow_async(
-            aq_client,
-            team_id=team_id,
-            flow_id=flow_id,
-            flow_revision_ids=rev_ids,
-        )
+            n_pins += 1
         if n_pins:
-            logger.info(f"Flow delete removed {n_pins} flow_pins blob(s) for flow_id={flow_id}")
+            logger.info(f"Flow delete removed {n_pins} pinned file(s) tagged with flow_id={flow_id}")
     except Exception:
         logger.warning(f"Flow delete: failed flow_pins sweep for flow_id={flow_id}", exc_info=True)
 

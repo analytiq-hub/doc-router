@@ -1,4 +1,3 @@
-from datetime import datetime, UTC
 import os
 import subprocess
 import tempfile
@@ -80,41 +79,6 @@ async def delete_file_async(analytiq_client, file_name:str):
     await ad.blobstore.remove_blob(analytiq_client, "files", file_name)
     logger.debug(f"File {file_name} has been deleted.")
 
-async def upload_file_async(analytiq_client, file_path: str, file_type: str = "application/pdf"):
-    """
-    Read a PDF file and save it using the file API asynchronously
-    
-    Args:
-        analytiq_client: AnalytiqClient
-            The analytiq client
-        file_path : str
-            Path to the PDF file
-        file_type : str
-            Type of the file
-    """
-    # Check if the file exists
-    if not os.path.exists(file_path):
-        raise FileNotFoundError(f"The file {file_path} does not exist.")
-
-    # Read the PDF file
-    with open(file_path, 'rb') as file:
-        blob = file.read()
-
-    # Get the file name from the path
-    file_name = os.path.basename(file_path)
-
-    # Create metadata
-    metadata = {
-        "name": file_name,
-        "type": file_type,
-        "size": len(blob),
-        "created_at": datetime.now(UTC),
-        "updated_at": datetime.now(UTC)
-    }
-
-    # A development helper for files no document owns: kept in GridFS, outside the blob store.
-    await ad.mongodb.save_blob_async(analytiq_client, bucket="files", key=file_name, blob=blob, metadata=metadata)
-
 async def download_file_async(analytiq_client, file_name: str, output_path: str):
     """
     Download the file asynchronously
@@ -131,36 +95,6 @@ async def download_file_async(analytiq_client, file_name: str, output_path: str)
     with open(output_path, "wb") as f:
         f.write(file["blob"])
 
-async def download_all_files_async(analytiq_client, output_dir: str):
-    """
-    Download all the files from the database asynchronously
-
-    Args:
-        analytiq_client: AnalytiqClient
-            The analytiq client
-        output_dir : str
-            Output directory
-    """
-    # Get the db
-    mongo = analytiq_client.mongodb_async
-    db_name = analytiq_client.env
-    db = mongo[db_name]
-    collection = db["files.files"]
-
-    # Get all the files
-    cursor = collection.find()
-    files = await cursor.to_list(length=None)
-
-    # Download each file
-    for file in files:
-        file_name = file["filename"]
-        file_data = await get_file_async(analytiq_client, file_name)
-        file_blob = file_data["blob"]
-        
-        # Save the file to the output directory
-        file_path = os.path.join(output_dir, file_name)
-        with open(file_path, "wb") as f:
-            f.write(file_blob)
 
 def convert_to_pdf(blob: bytes, ext: str) -> bytes:
     with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as input_file:

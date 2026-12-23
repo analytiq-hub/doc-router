@@ -100,12 +100,9 @@ async def test_execution_blob_flow_blobs_roundtrip(flow_with_execution, mock_aut
     payload = b"exec-blob-bytes"
     key = f"{exec_id}/n1/0/pdf"
     aq_client = ad.common.get_analytiq_client()
-    await ad.mongodb.blob.save_blob_async(
-        aq_client,
-        bucket="flow_blobs",
-        key=key,
-        blob=payload,
-        metadata={"mime_type": "application/pdf", "file_name": "doc.pdf"},
+    await ad.blobstore.write_blob(
+        aq_client, "flow_blobs", key, payload,
+        {"mime_type": "application/pdf", "file_name": "doc.pdf"}, team_id=TEST_TEAM_ID,
     )
 
     r = client.get(

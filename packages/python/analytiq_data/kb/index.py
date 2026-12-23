@@ -186,14 +186,10 @@ async def ocr_version(analytiq_client, doc: dict) -> str | None:
         return f"file:{doc.get('mongo_file_name')}"
     db = _db(analytiq_client)
     for key in (f"{doc_id}_json", f"{doc_id}_list"):
-        # In the blob store: its content (a new OCR result with other text is another version).
+        # Its content: a new OCR result with other text is another version.
         row = await ad.blobstore.find_blob(db, OCR_BUCKET, key)
         if row:
             return f"sha256:{row['sha256']}"
-        # Not yet moved out of GridFS: the GridFS file's id, as before.
-        found = await db[f"{OCR_BUCKET}.files"].find_one({"filename": key}, {"_id": 1})
-        if found:
-            return str(found["_id"])
     return None
 
 

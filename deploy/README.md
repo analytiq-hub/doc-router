@@ -297,8 +297,9 @@ Document files, OCR output and flow files are kept in a blob store
 
 ### Upgrading from a release that kept files in MongoDB (GridFS)
 
-After the upgrade, new files go to the store and older ones are still read from GridFS. Move them
-when convenient, from a checkout with the install's `.env`:
+The app does not read GridFS: until they are moved, files written by earlier releases (documents,
+OCR results, flow files) cannot be opened. Move them right after the upgrade, from a checkout with
+the install's `.env` (or in the backend container, below):
 
 ```bash
 uv run blobstore migrate --from gridfs --to s3     # or --to local; copies, checks, never deletes

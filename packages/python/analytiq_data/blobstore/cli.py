@@ -160,7 +160,7 @@ async def _run(args: argparse.Namespace) -> int:
             if args.source == "gridfs":
                 st = await mig.gridfs_status(db)
                 if st["purged_at"]:
-                    _say(f"GridFS was purged on {st['purged_at']:%Y-%m-%d %H:%M} UTC; the app no longer reads it")
+                    _say(f"GridFS was purged on {st['purged_at']:%Y-%m-%d %H:%M} UTC")
                 for bucket, c in st["buckets"].items():
                     _say(f"{bucket:11} {c['files']:7} in GridFS: {c['copied']} copied, "
                          f"{c['left']} left, {c['orphans']} orphans")

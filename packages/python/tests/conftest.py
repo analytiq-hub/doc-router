@@ -326,14 +326,6 @@ _ISOLATED_ENV = (
 )
 
 
-@pytest.fixture(autouse=True)
-def _reset_gridfs_retired_cache():
-    """The app caches whether GridFS was purged, per database name; every test's data is new."""
-    ad.blobstore.files._gridfs_retired.clear()
-    yield
-    ad.blobstore.files._gridfs_retired.clear()
-
-
 @pytest.fixture(scope="session")
 def moto_s3_endpoint():
     """An S3 API on localhost (moto's server: the async S3 client needs a real endpoint)."""

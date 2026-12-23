@@ -30,12 +30,16 @@ async def _insert_pdf_doc(test_db, *, name: str, tag_ids: list[str] | None = Non
 
 
 async def _insert_ocr_text_blob(test_db, document_id: str, metadata: dict):
-    await test_db["ocr.files"].insert_one({
-        "filename": f"{document_id}_text",
+    """A stored OCR text file's row (its metadata is what bulk analysis reads)."""
+    await test_db.blobs.insert_one({
+        "_id": f"test/teams/t/docs/{document_id}/ocr/text",
+        "team_id": "t",
+        "bucket": "ocr",
+        "key": f"{document_id}_text",
+        "state": "stored",
         "metadata": metadata,
-        "uploadDate": datetime.now(UTC),
-        "length": 10,
-        "chunkSize": 261120,
+        "size": 10,
+        "created_at": datetime.now(UTC),
     })
 
 

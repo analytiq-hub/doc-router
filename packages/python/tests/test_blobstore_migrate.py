@@ -133,7 +133,8 @@ async def test_purge_gridfs_deletes_only_what_the_store_holds(test_db):
     assert not report.dropped_collections  # GridFS is not empty yet
     aq = ad.common.get_analytiq_client()
     pin = f"pin/{corpus['rev']}/n1/0/0/data/p.pdf"
-    assert (await ad.blobstore.read_blob(aq, "flow_pins", pin))["blob"] == b"pinned"  # still from GridFS
+    assert await test_db["flow_pins.files"].count_documents({"filename": pin}) == 1  # not copied: kept
+    assert await ad.blobstore.read_blob(aq, "flow_pins", pin) is None  # the app does not read GridFS
 
 
 @pytest.mark.asyncio
@@ -149,7 +150,7 @@ async def test_purge_gridfs_with_orphans_empties_it_and_the_app_stops_reading_it
     assert (await test_db.blobstore_state.find_one({"_id": "gridfs"}))["purged_at"] is not None
     assert (await mig.gridfs_status(test_db))["purged_at"] is not None
 
-    # The app no longer looks in GridFS, even for a file written there afterwards.
+    # The app does not read GridFS, even for a file written there afterwards.
     aq = ad.common.get_analytiq_client()
     await ad.mongodb.save_blob_async(aq, bucket="files", key="late.pdf", blob=b"x", metadata={})
     assert await ad.blobstore.read_blob(aq, "files", "late.pdf") is None

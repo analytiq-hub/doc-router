@@ -91,12 +91,9 @@ async def flow_with_associated_data(mock_auth, test_db):
 
     aq_client = ad.common.get_analytiq_client()
     exec_blob_key = f"{exec_id}/node/out.bin"
-    await ad.mongodb.blob.save_blob_async(
-        aq_client,
-        bucket="flow_blobs",
-        key=exec_blob_key,
-        blob=b"exec-blob",
-        metadata={"mime_type": "application/octet-stream", "file_name": "out.bin"},
+    await ad.blobstore.write_blob(
+        aq_client, "flow_blobs", exec_blob_key, b"exec-blob",
+        {"mime_type": "application/octet-stream", "file_name": "out.bin"}, team_id=TEST_TEAM_ID,
     )
 
     await db.flow_triggers.insert_one(

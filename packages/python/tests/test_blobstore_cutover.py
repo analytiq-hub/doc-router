@@ -1,7 +1,7 @@
-"""The app on the blob store (docs/blob_storage_backend_plan.md, phase 2).
+"""The app on the blob store (docs/blob_storage_backend_plan.md).
 
-Every test's app writes to an S3 store on the moto server (``isolated_blob_store_env``); files
-written before the upgrade are in GridFS, and are read from there until they are moved.
+Every test's app writes to an S3 store on the moto server (``isolated_blob_store_env``). The app
+does not read GridFS: files written there by earlier releases are moved by ``blobstore migrate``.
 """
 
 from __future__ import annotations
@@ -59,7 +59,8 @@ async def test_deleting_a_document_deletes_its_files_and_rows(test_db, mock_auth
 
 
 @pytest.mark.asyncio
-async def test_a_file_written_before_the_upgrade_is_read_from_gridfs(test_db, mock_auth):
+async def test_a_file_left_in_gridfs_is_not_read_until_it_is_moved(test_db, mock_auth):
+    """The app does not read GridFS: a file there is found once `blobstore migrate` moves it."""
     aq = ad.common.get_analytiq_client()
     doc_id = str(ObjectId())
     await ad.mongodb.save_blob_async(aq, bucket="files", key=f"{doc_id}.pdf", blob=PDF, metadata={"type": "application/pdf"})
@@ -68,15 +69,15 @@ async def test_a_file_written_before_the_upgrade_is_read_from_gridfs(test_db, mo
         "mongo_file_name": f"{doc_id}.pdf", "pdf_file_name": f"{doc_id}.pdf", "upload_date": datetime.now(UTC),
         "tag_ids": [], "state": "uploaded",
     })
+    assert await ad.common.get_file_async(aq, f"{doc_id}.pdf") is None
+
+    from analytiq_data.blobstore import migrate as mig
+
+    await mig.migrate_from_gridfs(test_db, ad.blobstore.get_store(aq), buckets=("files",))
     got = await ad.common.get_file_async(aq, f"{doc_id}.pdf")
     assert got["blob"] == PDF and got["metadata"]["type"] == "application/pdf"
     r = client.get(f"/v0/teams/{TEST_TEAM_ID}/documents/{doc_id}/file", headers=get_auth_headers())
     assert r.status_code == 200 and r.content == PDF
-
-    # Deleting removes the GridFS copy too.
-    await ad.common.delete_file_async(aq, f"{doc_id}.pdf")
-    assert await test_db["files.files"].count_documents({"filename": f"{doc_id}.pdf"}) == 0
-    assert await ad.common.get_file_async(aq, f"{doc_id}.pdf") is None
 
 
 @pytest.mark.asyncio
@@ -132,21 +133,21 @@ async def test_resolve_owner_finds_the_team_of_each_kind_of_file(test_db):
 
 
 @pytest.mark.asyncio
-async def test_find_metadata_reads_rows_and_gridfs(test_db):
+async def test_find_metadata_reads_the_rows_only(test_db):
     aq = ad.common.get_analytiq_client()
     a, b = str(ObjectId()), str(ObjectId())
     await ad.ocr.save_ocr_text(aq, a, "x", metadata={"ocr_type": "textract"}, team_id=TEST_TEAM_ID)
     await ad.mongodb.save_blob_async(aq, bucket="ocr", key=f"{b}_text", blob=b"y", metadata={"ocr_type": "mistral"})
     found = await ad.blobstore.find_metadata(aq, "ocr", [f"{a}_text", f"{b}_text", "missing_text"])
-    assert found == {f"{a}_text": {"ocr_type": "textract"}, f"{b}_text": {"ocr_type": "mistral"}}
+    assert found == {f"{a}_text": {"ocr_type": "textract"}}  # GridFS is not read
 
 
 @pytest.mark.asyncio
-async def test_flow_file_prefix_deletes_cover_the_store_and_gridfs(test_db):
+async def test_flow_file_prefix_deletes(test_db):
     aq = ad.common.get_analytiq_client()
     exec_id = str(ObjectId())
-    await ad.blobstore.write_blob(aq, "flow_blobs", f"{exec_id}/n1/0/data", b"new", {"mime_type": "text/plain"}, team_id=TEST_TEAM_ID)
-    await ad.mongodb.save_blob_async(aq, bucket="flow_blobs", key=f"{exec_id}/n2/0/data", blob=b"old", metadata={})
+    for node in ("n1", "n2"):
+        await ad.blobstore.write_blob(aq, "flow_blobs", f"{exec_id}/{node}/0/data", b"new", {"mime_type": "text/plain"}, team_id=TEST_TEAM_ID)
     other = await ad.blobstore.write_blob(aq, "flow_blobs", "6579a94b1f1d8f5a8e9c0777/n/0/d", b"keep", team_id=TEST_TEAM_ID)
 
     assert await ad.blobstore.remove_blobs_by_prefix(aq, "flow_blobs", f"{exec_id}/") == 2

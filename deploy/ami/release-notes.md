@@ -6,7 +6,7 @@ v55.0.7 were entered in the portal.
 
 ## Next release (draft: rename to the version before submitting)
 
-- Documents, OCR results and flow files are now kept in the stack's S3 bucket (under `prod/`) instead of the database. New files go there at once; files from earlier versions keep working from the database until moved. To move them: `sudo docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env exec backend sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli migrate --from gridfs --to s3"` in `/opt/docrouter`; after checking with `... status`, `... purge --from gridfs` frees the database's space.
+- Documents, OCR results and flow files are now kept in the stack's S3 bucket (under `prod/`) instead of the database. Files from earlier versions must be moved right after upgrading: until then they cannot be opened. To move them: `sudo docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env exec backend sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli migrate --from gridfs --to s3"` in `/opt/docrouter`; after checking with `... status`, `... purge --from gridfs` frees the database's space.
 - Textract reads each stored PDF where it is, with no temporary copy.
 - System > AWS shows the bucket (set by the stack) instead of letting it be edited.
 - Backups: `docrouter-backup` saves the database; the documents are in the bucket, which deleting the stack keeps while it holds files.

@@ -218,10 +218,9 @@ the command says so when it differs.
 - **A mismatch** is retried, then reported, and its row removed. The command exits non-zero while
   any file is uncopied, saying how many and why.
 - **`--dry-run`** lists what would be copied, by bucket, with counts, bytes and orphans.
-- **The app keeps running.** From the release that ships the store, the app writes only to the store
-  and reads it first, falling back to GridFS for a file not yet copied. So it works before
-  `migrate`, between `migrate` and `purge`, and after. Once GridFS has been purged, the fallback is
-  skipped; a later release removes it.
+- **The app does not read GridFS** (the fallback was removed on 2026-12-23, see Built): a file not
+  yet copied cannot be opened, so `migrate` runs right after the upgrade. `migrate` and `purge` read
+  GridFS themselves (`analytiq_data/mongodb/blob.py` stays for them).
 
 ### `migrate --from local|s3 --to s3|local`: from one store to another
 
@@ -279,7 +278,7 @@ source has been purged.
 The release notes and `INSTALL.*` say to choose the backend (S3 unless there is no bucket), run
 `migrate` after upgrading, and `purge` once the install has run on the store for a while. For the
 Marketplace AMI, `deploy/ami/README.md` gives the `docker compose exec` lines. Until `migrate` runs,
-everything works through the GridFS fallback; until `purge` runs, MongoDB stays large.
+files from earlier releases cannot be opened; until `purge` runs, MongoDB stays large.
 
 ## Backups
 
@@ -323,8 +322,8 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
 - **`migrate --from gridfs --to local|s3` tests:** `--from` and `--to` both required; a GridFS corpus copied with teams resolved
   and GridFS left unchanged; a run stopped in the middle and run again copies nothing twice; a file
   added to GridFS later is copied by the next run; a mismatch is not recorded and exits non-zero;
-  orphans listed and not copied; `--dry-run` changes nothing; the GridFS fallback reads a file not
-  yet copied.
+  orphans listed and not copied; `--dry-run` changes nothing; a file not yet copied is not read
+  by the app.
 - **`migrate --from local|s3 --to s3|local` tests:** the same store at both ends refused; local to S3, S3 to local and bucket to bucket, every file under `<env>/` copied
   to the same key, `textract/tmp/` skipped; a rerun copies only new files; the last pass exits non-zero
   while any file is unverified; the app then starts on the new store with every document readable.
@@ -366,7 +365,8 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
   where they have it (an upload, OCR, flow nodes, trigger items, pinned files), else
   `resolve_owner` finds it from the key (the document, the execution, or the flow of the
   revision). Reads and deletes find the file by its `blobs` row.
-- **GridFS fallback:** a file with no row is read from GridFS; deletes remove the GridFS copy too.
+- **GridFS fallback** (removed 2026-12-23, below): a file with no row was read from GridFS; deletes
+  removed the GridFS copy too.
   A file in both is read from the store.
 - **Callers moved:** `common/file.py`, `ocr/ocr.py`, the flow engine's file writes, trigger items,
   flow item reads, run-file and pinned-file deletes, the flow routes, and what queried GridFS's
@@ -417,7 +417,7 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
     the same `ENV`; the same store at both ends is refused.
   - `purge --from gridfs`: deletes the GridFS files whose copy in the store in use matches their
     row (`--orphans`: also files nothing owns), asks first (y/N, unless `--yes`), and once all four buckets are
-    empty drops their collections and records it; the app's GridFS fallback then stops.
+    empty drops their collections and records it.
     `purge --from local|s3` deletes an old store's files verified in the store in use; on the store
     in use it needs `--orphans` and deletes only files no row refers to, older than an hour.
   - `status`: per GridFS bucket, files copied, left and orphans; or a store's files with rows,
@@ -434,6 +434,14 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
   exec` lines), `INSTALL.*`, `.env.example.*`.
 - Not done: the website's pages (with the release), `on_prem_installation_architecture.md`.
 
+**The GridFS fallback removed (2026-12-23),** after the dev and production installs were moved
+(phase 5, done early): `read_blob`, `remove_blob`, `remove_blobs_by_prefix` and `find_metadata`
+use only the store and the `blobs` rows; the knowledge base's OCR version is the OCR file's SHA-256
+only; deleting a flow no longer sweeps GridFS pins; `common/file.py`'s GridFS-only helpers
+(`upload_file_async`, `download_all_files_async`) are gone. An install upgrading from a release
+that kept files in GridFS must run `uv run blobstore migrate --from gridfs` right after the
+upgrade: until then those files cannot be opened. The `--from gridfs` commands stay.
+
 ## Phases
 
 1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `blobs`
@@ -445,7 +453,8 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
 3. **Textract:** in place on S3; the scratch copy, or Textract hidden, on a local disk.
 4. **`uv run blobstore migrate|status|purge`,** with `--from` and `--to` (both required), the
    Compose and Helm wiring for `local`, and the upgrade instructions.
-5. **A later release:** the GridFS fallback and `analytiq_data/mongodb/blob.py` removed.
+5. **Done 2026-12-23:** the GridFS fallback removed. `analytiq_data/mongodb/blob.py` stays, for
+   `blobstore migrate|status|purge --from gridfs`.
 
 Phases 1 to 4 ship in one release.
 
@@ -463,7 +472,5 @@ Phases 1 to 4 ship in one release.
 
 ## Open questions
 
-- **How long to keep the GridFS fallback** before phase 5: one release, or until installs report
-  the move complete. An install that never runs the command keeps needing it.
 - **An S3-compatible store (MinIO)?** The S3 store could take an endpoint URL, but Textract can't read
   from one; with the local backend available, it isn't needed now.

@@ -198,7 +198,7 @@ async def purge_gridfs(
 ) -> Report:
     """Delete the GridFS files whose copy in ``store`` (the store in use) matches its row; with
     ``orphans``, also the files nothing owns. When all four buckets are empty, drop their
-    collections and record that GridFS is gone (the app then stops reading it)."""
+    collections and record that GridFS is gone."""
     report = Report()
     for bucket in buckets:
         fs = AsyncIOMotorGridFSBucket(db, bucket_name=bucket)
@@ -238,7 +238,7 @@ async def purge_gridfs(
         await db[STATE_COLLECTION].update_one(
             {"_id": GRIDFS_STATE_ID}, {"$set": {"purged_at": datetime.now(UTC)}}, upsert=True
         )
-        say("GridFS is empty: its collections are dropped, and the app no longer reads it")
+        say("GridFS is empty: its collections are dropped")
     return report
 
 
