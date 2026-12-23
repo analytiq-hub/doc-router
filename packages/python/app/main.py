@@ -77,6 +77,7 @@ logger.info(f"ENV: {ENV}")
 logger.info(f"FASTAPI_ROOT_PATH: {FASTAPI_ROOT_PATH}")
 logger.info(f"MONGODB_URI: {MONGODB_URI}")
 logger.info(f"SES_FROM_EMAIL: {SES_FROM_EMAIL}")
+logger.info(f"Blob store: {ad.blobstore.describe_configured_store()}")
 
 # Define MongoDB connection check function to be used in lifespan
 async def check_mongodb_connection(uri):

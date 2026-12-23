@@ -61,6 +61,7 @@ dev = [
     # The Python SDK from this checkout (packages/python/sdk), as the tests use it.
     "docrouter-sdk",
     "cfn-lint>=1.0",
+    "moto[server]>=5.1",
 ]
 
 [tool.uv.sources]

@@ -183,6 +183,10 @@ deploy
 | `credentials` | `credentials_team_kind_key` | `(team_id, kind_key)` |
 | `flow_oauth_states` | `flow_oauth_states_ttl` | `expires_at` TTL |
 | `payments_usage_records` | `team_timestamp_idx` | `(team_id, timestamp)` |
+| `blobs` | `blobs_bucket_key_unique` | `(bucket, key)` unique |
+| `blobs` | `blobs_team_id` | `(team_id)` |
+| `blobs` | `blobs_pending_at` | `pending.at` sparse |
+| `blobs` | `blobs_state_updated_at` | `(state, updated_at)` |
 | `flow_static_data` | `flow_static_data_flow_node_unique` | `(flow_id, node_id)` unique |
 | `flow_trigger_leases` | `flow_trigger_leases_expires_at_ttl` | `expires_at` TTL |
 | `flow_trigger_registrations` | `flow_trigger_registrations_flow_node_rule_unique` | `(flow_id, node_id, rule_index)` unique |

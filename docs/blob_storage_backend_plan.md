@@ -92,13 +92,19 @@ it is a path under `LOCAL_BLOB_ROOT`.
 
 New package `analytiq_data/blobstore/`, after delta's:
 
-- **The interface:** `put`, `get`, `head`, `get_range`, `open_stream`, `delete`, `delete_prefix`,
-  and `native_location(key)`: `(bucket, key)` on S3, `None` on a local disk.
+- **The store moves bytes only,** as delta's does. **The interface:** `put` (returns size and
+  SHA-256), `get`, `stat`, `sha256`, `get_range`, `open_stream`, `delete`, `delete_prefix`,
+  `iter_keys`, `describe`, and `native_location(key)`: `(bucket, key)` on S3, `None` on a local
+  disk.
+- **What is known of a file is its row in the `blobs` collection** (below), as delta's `blobs`
+  table: not S3 user metadata or side files.
 - **Key helpers**, shared by both backends: `doc_key(team_id, doc_id, name)`,
   `ocr_key(team_id, doc_id, part)`, `flow_key(team_id, key)`, `pin_key(team_id, flow_revid, …)`,
   `team_prefix`, `flow_prefix`.
-- **`S3BlobStore(bucket, env)`:** encryption from `AWS_S3_SSE`; the AWS session and credentials in
-  `analytiq_data/aws/aws_client.py`; the bucket's region from `HeadBucket`, as today.
+- **`S3BlobStore(bucket, env)`:** encryption from `ad.aws.s3_encryption_kwargs()` (`AWS_S3_SSE`,
+  `AWS_S3_SSE_KMS_KEY_ID`); the AWS session and credentials in `analytiq_data/aws/aws_client.py`; the
+  bucket's region from `HeadBucket`, as today. Uploads carry `ChecksumSHA256`, so S3 checks the bytes
+  on arrival and `sha256(key)` reads the checksum back without downloading.
 - **`LocalBlobStore(root, env)`**, ported from delta's `local.py`:
   - A key with an empty, `.` or `..` part, a backslash or a colon, or that resolves outside the root,
     is refused.
@@ -118,17 +124,35 @@ reads GridFS. The callers (`common/file.py`, `ocr/ocr.py`, `flows/engine.py`, `f
 sites) move to the store and pass the team: every one of them already has it in scope (the document,
 the execution or the flow).
 
-### No orphaned files
+### The `blobs` collection
 
-MongoDB and the store can't be written in one transaction, so take delta's outbox:
+One row per stored file (`analytiq_data/blobstore/registry.py`), as delta's `blobs` table:
 
-- **Before an upload**, record its key in `blob_outbox` (`{key, created_at}`). After the database row
-  that refers to it is written, delete the outbox entry. If the process dies in between, the sweeper
-  deletes the file later.
-- **Before a delete**, record the keys or prefixes to delete in `blob_outbox`, delete the database
-  rows, then the files. A failed delete stays in the outbox and is retried.
-- **The sweeper** runs in the worker's hourly cleanup (where `delete_flow_executions` already runs),
-  handling entries older than 15 minutes.
+```
+{ _id: <store key>, team_id, bucket: "files"|"ocr"|"flow_blobs"|"flow_pins", key: <GridFS key>,
+  content_type, size, sha256, metadata: {…}, state: "pending"|"stored"|"deleting",
+  pending: {…}, created_at, updated_at }
+```
+
+- **`metadata`** is the dict GridFS kept with the file (`type`, `user_file_name`, `n_pages`,
+  `ocr_type`, `ocr_config_fingerprint`, a flow file's name and type), so callers get the same shape
+  back (`load_blob` returns `{"blob", "metadata", "upload_date"}`), and what queried GridFS's
+  `.files` collections (`ocr/bulk_analyze.py`) queries `blobs` instead.
+- **`size` and `sha256`** are what `migrate` and `purge` check copies against.
+- Indexes: `(bucket, key)` unique, `team_id`, `pending.at`, `(state, updated_at)`
+  ([indexes.md](indexes.md)).
+
+**It is also the outbox.** MongoDB and the store can't be written in one transaction:
+
+- **A write** (`save_blob`) records what it is about to write in `pending` (a new file's row is
+  created in state `pending`), writes to the store, then moves `pending` into the row (state
+  `stored`). A replaced file's row keeps describing the stored version until the write is confirmed.
+- **A delete** (`delete_blob`, `delete_blob_prefix`) marks the rows `deleting`, deletes the files,
+  then the rows.
+- **The sweeper** (`sweep`), in the worker's hourly cleanup (where `delete_flow_executions` already
+  runs), handles what is older than 15 minutes: a `pending` write whose bytes are in the store (same
+  SHA-256) is completed; one whose bytes are not is dropped, and a never-stored row goes with its
+  file; a `deleting` row's file is deleted again, then the row.
 
 ## Textract
 
@@ -169,9 +193,9 @@ uv run blobstore purge   [--from gridfs|local|s3] [--from-root PATH] [--from-buc
   without the repository (Compose, the Marketplace AMI, Kubernetes), the same code runs as
   `python -m analytiq_data.blobstore.cli <command>` inside the backend image, which sees the same
   `LOCAL_BLOB_ROOT` volume as the app.
-- Every copy is recorded in `blob_migration` (`source`, `source_key`, `target`, `target_key`,
-  `size`, `sha256`, `copied_at`). Running a command again skips what is recorded, so each can be
-  stopped and restarted at any point.
+- **The `blobs` rows are the record:** `migrate` writes them, and checks against them. Running a
+  command again skips what is already copied and verified, so each can be stopped and restarted at
+  any point.
 
 ### `migrate --from gridfs --to local|s3`: GridFS to the store
 
@@ -182,16 +206,17 @@ the command says so when it differs.
   1. Find its team: `files` through `docs` (`mongo_file_name` or `pdf_file_name`); `ocr` through the
      document id in the key; `flow_blobs` through `flow_executions`; `flow_pins` through
      `flow_revisions` and `flows`.
-  2. Write it to its key with its metadata. On S3 the upload carries its SHA-256
-     (`ChecksumSHA256`, which S3 checks on arrival).
-  3. Read the size and SHA-256 back from the store and compare them with the GridFS file.
-  4. Record the copy.
+  2. Skip it when its `blobs` row is already `stored`: copied by an earlier run, or written by the
+     app since the upgrade (newer than the GridFS copy).
+  3. Write it to its key (`save_blob`), with a row carrying the GridFS file's metadata, size and
+     SHA-256.
+  4. Read the SHA-256 back from the store and compare it with the GridFS file's.
 - **GridFS is not touched.** No file is deleted and no collection dropped. A file written to GridFS
   after a run (by an older release still running somewhere) is copied by the next run.
 - **A file no row refers to** (an orphan, such as a document's file left by a failed delete) has no
   team, so no key. It is listed and not copied.
-- **A mismatch** is retried, then reported and not recorded. The command exits non-zero while any
-  file is uncopied, saying how many and why.
+- **A mismatch** is retried, then reported, and its row removed. The command exits non-zero while
+  any file is uncopied, saying how many and why.
 - **`--dry-run`** lists what would be copied, by bucket, with counts, bytes and orphans.
 - **The app keeps running.** From the release that ships the store, the app writes only to the store
   and reads it first, falling back to GridFS for a file not yet copied. So it works before
@@ -200,22 +225,24 @@ the command says so when it differs.
 
 ### `migrate --from local|s3 --to s3|local`: from one store to another
 
-The layout is the same on both backends, so no team lookup is needed: every file under the source's
-`<env>/` is copied to the same key in the target. The same works between two buckets or two local
+The layout is the same on both backends, so no team lookup is needed: every file with a `blobs` row
+is copied to the same key in the target, and the rows don't change. The same works between two buckets or two local
 roots, to move an install's files without changing backend. `textract/tmp/` is not copied.
 
-- **For each file** under `<env>/`: copy it (streamed), compare size and SHA-256 of source and
-  target, and record it. A mismatch is retried, then reported and not recorded.
+- **For each `blobs` row** of the environment: skip it when the target already holds the file with
+  the row's SHA-256; otherwise copy it (streamed) and check the target's SHA-256 against the row's. A
+  mismatch is retried, then reported.
+- **A file in the source without a row** (an orphan) is listed and not copied.
 - **The source is not touched,** so the app keeps running on it while the copy runs.
 - **Switching over:**
   1. Run `migrate --from <old> --to <new>`, while the app keeps running on the old store, as often as
      needed. Each run copies only what is new.
   2. Stop the app and the workers, so no file is written during the last pass.
   3. Run `migrate --from <old> --to <new>` once more. It copies what was written since the last run
-     and exits zero only when every file under the source's `<env>/` is copied and verified; with any
-     file left, it says which. Don't go on until it exits zero.
+     and exits zero only when every row's file is in the target and verified; with any file left, it
+     says which. Don't go on until it exits zero.
   4. Change `.env` (or the Compose file, or the Helm values) to the new backend, and start the app.
-     Pending entries in `blob_outbox` carry over: their keys are the same in the new store.
+     Rows still `pending` or `deleting` carry over: their keys are the same in the new store.
 - **Downtime** is steps 2 to 4: the last pass copies only what was written since the previous run.
 - **`--dry-run`** lists what would be copied, with counts and bytes, and checks that both stores can
   be reached.
@@ -227,11 +254,10 @@ source has been purged.
 
 ### `purge`: delete from the source, separately
 
-- **Deletes only what is verified in the target.** For each source file recorded in
-  `blob_migration`, it checks the target's copy again (size and SHA-256 against the record: S3's
-  `ChecksumSHA256` from `HeadObject`, or the file hashed on a local disk) and deletes the source file
-  only when they match. A file not copied, or whose copy is missing or different, is left and
-  reported.
+- **Deletes only what is verified in the target.** For each source file, it needs a `stored` row
+  and checks the target's copy again against the row's SHA-256 (`sha256(key)`: S3's stored checksum,
+  or the file hashed on a local disk), deleting the source file only when they match. A file with no
+  row, or whose copy is missing or different, is left and reported.
 - **Not the store in use:** it refuses a source that is the store the app is configured with
   (`BLOB_BACKEND` and its settings), so run it after the settings point at the new store.
 - **Orphans** (GridFS only) are left unless `--orphans` is given, after the list from `migrate` has
@@ -305,15 +331,37 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
   collections only when all four buckets are empty; removes empty folders on a local disk.
 - **Textract on a local disk:** the scratch copy is made and deleted; without a bucket, Textract is
   hidden and a run asking for it fails with the reason.
-- **Outbox tests:** a crash between upload and row leaves a file the sweeper deletes; a failed delete
-  is retried.
+- **`blobs` rows and the sweeper:** a write records its row and replaces a file whole; a failed
+  write leaves a `pending` row the sweeper drops (with the file of a never-stored row); a failed
+  replacement keeps the stored version; a write interrupted after the upload is completed by the
+  sweeper; a failed delete is retried; the sweeper leaves other environments' rows.
+
+## Built
+
+**Phase 1 (2026-12-23):** `analytiq_data/blobstore/` (`base.py`, `s3.py`, `local.py`,
+`registry.py`, `factory.py`, `check.py`), not used by the app yet.
+
+- **The store moves bytes only;** each file's row is in `blobs` (above), with the metadata GridFS
+  kept, its size and SHA-256, and the outbox states. `save_blob`, `load_blob`, `find_blob`,
+  `delete_blob`, `delete_blob_prefix` and `sweep` work on the rows and the store together.
+- `store_key(team, bucket, key, doc_id)` maps today's GridFS keys to the layout above.
+- **S3 clients** are opened per operation through `ad.aws.get_aws_client_for(…, "s3")`.
+- **Startup** logs `Blob store: s3://<bucket>/<env>/` (or `local:…`, or "not configured").
+- **Setup check:** System > AWS gains a "Bucket blob store" step (write, read, delete under
+  `<env>/setup-check/`) when the backend is `s3`. The local root's check comes with phase 2.
+- **Tests:** an autouse fixture clears the blob store and AWS settings (dummy credentials, empty
+  AWS config files); a moto server (`moto[server]`, a dev dependency) backs the S3 store (moto keeps
+  no `ChecksumSHA256`, so the tests exercise `sha256`'s download fallback); the contract tests and
+  the row tests run on both backends (`tests/test_blobstore.py`). The tests' `ENV` without xdist is
+  now `pytest_<8 hex>`, short enough for the key prefix.
 
 ## Phases
 
-1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `ENV`
-   check, the startup log of the store and the setup check, test isolation and moto, contract tests on both backends.
+1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `blobs`
+   collection with its outbox states and sweeper, the `ENV` check, the startup log of the store and
+   the setup check, test isolation and moto, contract tests on both backends.
 2. **Cutover:** callers move to the store with the team; writes go to the store; reads fall back to
-   GridFS; the outbox and the sweeper; the bucket setting removed from System > AWS and the API (a
+   GridFS; the sweeper in the worker's cleanup; `ocr/bulk_analyze.py` on `blobs`; the bucket setting removed from System > AWS and the API (a
    migration unsets `cloud_config.s3_bucket_name`).
 3. **Textract:** in place on S3; the scratch copy, or Textract hidden, on a local disk.
 4. **`uv run blobstore migrate|status|purge`,** with `--from` and `--to` (both required), the

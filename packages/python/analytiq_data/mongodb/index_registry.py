@@ -105,6 +105,17 @@ _PHASE1_INDEXES: tuple[IndexSpec, ...] = (
         "team_timestamp_idx",
         [("team_id", 1), ("timestamp", 1)],
     ),
+    # The blob store's rows (docs/blob_storage_backend_plan.md): a file is found by its GridFS
+    # bucket and key; the sweeper looks for interrupted writes and deletes.
+    _spec(
+        "blobs",
+        "blobs_bucket_key_unique",
+        [("bucket", 1), ("key", 1)],
+        unique=True,
+    ),
+    _spec("blobs", "blobs_team_id", [("team_id", 1)]),
+    _spec("blobs", "blobs_pending_at", [("pending.at", 1)], sparse=True),
+    _spec("blobs", "blobs_state_updated_at", [("state", 1), ("updated_at", 1)]),
     _spec(
         "flow_static_data",
         "flow_static_data_flow_node_unique",

@@ -17,6 +17,7 @@ from . import case_llm
 from . import payments
 from . import system
 from . import aws
+from . import blobstore
 from . import webhooks
 from . import team_permissions
 from . import kb

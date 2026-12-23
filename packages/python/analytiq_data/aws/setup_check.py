@@ -166,6 +166,12 @@ async def _check_bucket(analytiq_client, aws_client, bucket: str, region: str) -
     return results, bucket_region
 
 
+async def _check_blob_store(analytiq_client) -> dict:
+    ok, detail = await ad.blobstore.check_store(ad.blobstore.make_s3_store(analytiq_client))
+    fix = "" if ok else "Allow s3:PutObject, GetObject, DeleteObject and ListBucket on <env>/* in the bucket."
+    return _result("Bucket blob store", ok, detail, fix)
+
+
 async def _check_textract(analytiq_client, region: str) -> dict:
     aws_client = await ad.aws.get_aws_client_async(analytiq_client, region_name=region)
     try:
@@ -330,6 +336,14 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
             checks.append(_result("Bucket", False, f"no answer within {CHECK_TIMEOUT_SECS:.0f} s"))
         except Exception as e:
             checks.append(_failure("Bucket", e))
+
+    # Documents in the S3 blob store (docs/blob_storage_backend_plan.md): the app writes, reads and
+    # deletes under <env>/ in AWS_S3_BUCKET_NAME.
+    if ad.blobstore.configured_backend() == "s3":
+        if not credentials_ok:
+            checks.append(_result("Bucket blob store", False, "skipped: no working credentials", status="skipped"))
+        else:
+            checks.append(await _run("Bucket blob store", lambda: _check_blob_store(analytiq_client)))
 
     if not credentials_ok:
         checks.append(_result("Textract", False, "skipped: no working credentials", status="skipped"))

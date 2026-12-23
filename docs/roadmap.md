@@ -22,7 +22,7 @@ are built.
 |---|---|---|---|---|
 | 1 | [Organizations renamed to teams](#1-organizations-renamed-to-teams-l) | L | Built 2026-12-20 | `docs/api_deviations.md` ("Organizations") |
 | 2 | [uv instead of make](#2-uv-instead-of-make-sm) | S–M | Built 2026-12-20 | `pyproject.toml` (`[project.scripts]`), `packages/python/devtasks/` |
-| 3 | [Blob storage](#3-blob-storage-ml) | M–L | Next | `design/blob-stores.md`, `design/blob-storage.md` |
+| 3 | [Blob storage](#3-blob-storage-ml) | M–L | Phase 1 built 2026-12-22 | `design/blob-stores.md`, `design/blob-storage.md` |
 | 4 | [Knowledge bases as in delta](#4-knowledge-bases-as-in-delta-l) | L | Built 2026-12-20 | `design/knowledge-base.md` |
 | 5 | [Server-side bulk runs and the Jobs page](#5-server-side-bulk-runs-and-the-jobs-page-m) | M |  | `design/bulk-runs.md` |
 | 6 | [Stale results](#6-stale-results-sm) | S–M |  | `design/llm.md` |
