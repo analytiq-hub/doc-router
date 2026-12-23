@@ -32,6 +32,7 @@ from .files import (
     remove_blob,
     remove_blobs_by_prefix,
     require_store,
+    require_store_or_explain,
     resolve_owner,
     write_blob,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "remove_blob",
     "remove_blobs_by_prefix",
     "require_store",
+    "require_store_or_explain",
     "resolve_owner",
     "write_blob",
     "load_blob",

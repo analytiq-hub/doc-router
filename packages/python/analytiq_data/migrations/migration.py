@@ -4108,8 +4108,11 @@ class RemoveStoredS3BucketName(Migration):
                             f"{name}: the stored S3 bucket {stored!r} differs from AWS_S3_BUCKET_NAME "
                             f"{env_bucket!r}; S3 and Textract now use AWS_S3_BUCKET_NAME"
                         )
+                # Kept as legacy_s3_bucket_name: a standalone AMI instance had its bucket only here,
+                # and the app's "no blob store" error names it (app/main.py).
                 result = await db[name].update_many(
-                    {"s3_bucket_name": {"$exists": True}}, {"$unset": {"s3_bucket_name": ""}}
+                    {"s3_bucket_name": {"$exists": True}},
+                    [{"$set": {"legacy_s3_bucket_name": "$s3_bucket_name"}}, {"$unset": "s3_bucket_name"}],
                 )
                 if result.modified_count:
                     logger.info(f"Removed the stored S3 bucket name from {result.modified_count} {name} document(s)")

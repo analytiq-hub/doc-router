@@ -188,6 +188,27 @@ async def test_the_stored_bucket_name_is_removed(test_db, monkeypatch, caplog):
     assert await RemoveStoredS3BucketName().up(test_db) is True
     doc = await test_db.cloud_config.find_one({"type": "aws"})
     assert "s3_bucket_name" not in doc and doc["region"] == "eu-west-1"
+    assert doc["legacy_s3_bucket_name"] == "ui-bucket"  # kept for the "no blob store" error
     assert "differs from AWS_S3_BUCKET_NAME" in caplog.text
     assert await RemoveStoredS3BucketName().down(test_db) is True
     assert (await test_db.cloud_config.find_one({"type": "aws"}))["s3_bucket_name"] == "env-bucket"
+
+
+
+@pytest.mark.asyncio
+async def test_no_store_names_the_bucket_this_install_used_before(test_db, monkeypatch):
+    """A standalone AWS Marketplace instance had its bucket only in System > AWS: after migration 55
+    the startup error names it and the line to add."""
+    monkeypatch.delenv("BLOB_BACKEND")
+    monkeypatch.delenv("AWS_S3_BUCKET_NAME")
+    with pytest.raises(BlobStoreError, match="No blob store") as plain:
+        await ad.blobstore.require_store_or_explain(test_db)
+    assert "override.env" not in str(plain.value)
+
+    await test_db.cloud_config.insert_one({"type": "aws", "legacy_s3_bucket_name": "old-docs-bucket"})
+    with pytest.raises(BlobStoreError, match="AWS_S3_BUCKET_NAME=old-docs-bucket") as named:
+        await ad.blobstore.require_store_or_explain(test_db)
+    assert "/etc/docrouter/override.env" in str(named.value)
+
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", "old-docs-bucket")
+    assert (await ad.blobstore.require_store_or_explain(test_db)).startswith("s3://old-docs-bucket/")

@@ -1,7 +1,7 @@
 """AWS Marketplace listing text (deploy/ami/listing.md and release-notes.md, read by
 deploy/ami/aws_marketplace.py, the same file as in doc-router-delta): the settings and fields it needs,
-each within the Seller Guide's limit, and the change set it builds from them. Community Edition has two
-delivery options: the standalone AMI and the AMI with CloudFormation."""
+each within the Seller Guide's limit, and the change set it builds from them. Community Edition has one
+delivery option, the AMI with CloudFormation (the standalone AMI was dropped after v56.0.1)."""
 
 import importlib.util
 from pathlib import Path
@@ -20,7 +20,7 @@ def test_listing_and_release_notes_within_limits():
     settings, fields = am.load_listing()
     notes = am.load_notes()
     assert notes, "no release notes"
-    assert set(fields) == am.LISTING_FIELDS | {"ami-usage"}  # the standalone AMI too
+    assert set(fields) == am.LISTING_FIELDS  # no standalone AMI option
     assert am.text_problems(fields, notes) == []
     assert settings["product-id"] == "prod-y5v5joehhccfs"
     for key in ("template", "diagram"):
@@ -33,11 +33,7 @@ def test_change_set_is_what_the_portal_sends():
     assert change["ChangeType"] == "AddDeliveryOptions"
     assert change["Entity"] == {"Type": "AmiProduct@1.0", "Identifier": settings["product-id"]}
     assert change["DetailsDocument"]["Version"] == {"VersionTitle": "v9.9.9", "ReleaseNotes": "notes"}
-    ami_option, option = change["DetailsDocument"]["DeliveryOptions"]
-    ami = ami_option["Details"]["AmiDeliveryOptionDetails"]
-    assert ami["UsageInstructions"] == fields["ami-usage"]
-    assert ami["AmiSource"]["AmiId"] == "ami-0123456789abcdef0"
-    assert {g["FromPort"] for g in ami["SecurityGroups"]} == {443, 80, 22}
+    [option] = change["DetailsDocument"]["DeliveryOptions"]  # CloudFormation only
     details = option["Details"]["DeploymentTemplateDeliveryOptionDetails"]
     assert option["DeliveryOptionTitle"] == fields["cfn-title"]
     assert details["TemplateSources"][0]["ParameterName"] == "ImageId"

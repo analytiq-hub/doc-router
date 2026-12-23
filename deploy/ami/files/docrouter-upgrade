@@ -27,6 +27,18 @@ tar -C "$WORK" -xzf "$WORK/$NAME"
 NEW="$WORK/docrouter"
 [ "$(cat "$NEW/IMAGE_TAG")" = "$VERSION" ] || { echo "bundle is not $VERSION" >&2; exit 1; }
 
+# Documents are kept in the S3 bucket (AWS_S3_BUCKET_NAME): the stack writes it to override.env. A
+# standalone instance (offered until v56.0.1) set it in System > AWS, which is no longer read.
+CONF=${DOCROUTER_CONF:-/etc/docrouter}
+if ! grep -qsE '^AWS_S3_BUCKET_NAME=.+' "$CONF/override.env" "$APP/.env"; then
+  cat >&2 <<MSG
+No S3 bucket is configured, and this version keeps documents in one.
+Add AWS_S3_BUCKET_NAME=<your bucket> (the bucket System > AWS shows) to $CONF/override.env, then run
+docrouter-upgrade $VERSION again. Nothing was changed.
+MSG
+  exit 1
+fi
+
 echo "Backing up..."
 BACKUP=$("$APP/docrouter-backup")
 echo "Backup: $BACKUP"

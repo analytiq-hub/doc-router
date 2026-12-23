@@ -208,7 +208,7 @@ own copies in the listed Regions.
 
 `uv run aws-marketplace <step> vX.Y.Z` ([aws_marketplace.py](aws_marketplace.py), the same file as in
 doc-router-delta) sends what the portal's **Add new version** form sends (`AddDeliveryOptions`: the
-standalone AMI and the **AMI with CloudFormation**, from v55.0.7):
+**AMI with CloudFormation**; a standalone AMI too from v55.0.7 to v56.0.1, then dropped):
 
 1. Write the version's section in [release-notes.md](release-notes.md) (`## vX.Y.Z`, newest first); edit
    [listing.md](listing.md) only when a delivery option's text changes. Commit and push both: the text is
@@ -233,8 +233,8 @@ without following a change set). The AMI is the seller account's AMI named for t
 (a practice build with `AMI_BUNDLE=local` has the same name), the last build in `dist/packer-manifest.json`,
 or `ARGS=--ami=ami-...`. Never submit a practice build: deregister it. The values the form also asks for are
 fixed in the script: the IAM access role `arn:aws:iam::532494506947:role/DocRouterMarketplaceAmiIngestion`,
-Ubuntu 24.04, user `ubuntu`, scanning port 22, the standalone AMI's security group (443, 80, 22), the AMI
-parameter `ImageId`, m6i.xlarge. Regions are set on the product, not per version (listing.md lists them).
+Ubuntu 24.04, user `ubuntu`, scanning port 22, the AMI parameter `ImageId`, m6i.xlarge (and a standalone AMI's
+security group, 443, 80 and 22, only if listing.md had an `ami-usage` field again). Regions are set on the product, not per version (listing.md lists them).
 
 Marketplace copies the AMI with the role, scans it (vulnerabilities, keys, password and root login,
 no encryption) and copies it to every listed region; the product code is attached there. A failed

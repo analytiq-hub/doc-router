@@ -10,6 +10,8 @@ v55.0.7 were entered in the portal.
 - Textract reads each stored PDF where it is, with no temporary copy.
 - System > AWS shows the bucket (set by the stack) instead of letting it be edited.
 - Backups: `docrouter-backup` saves the database; the documents are in the bucket, which deleting the stack keeps while it holds files.
+- The standalone AMI delivery option is no longer offered: new installs use the CloudFormation template, which creates the S3 bucket. Instances launched from the standalone AMI: before upgrading, add `AWS_S3_BUCKET_NAME=<your bucket>` (the bucket System > AWS shows) to `/etc/docrouter/override.env`; without it this version does not start, and its error names the bucket to add.
+- Flows: running an unsaved graph, testing triggers, listening on the test webhook URL and the editor's chat test now need edit rights (config.write); expressions can read only `.json`, `.binary` and `.output` of node outputs; a webhook's IP allowlist trusts `X-Forwarded-For` only from the configured number of proxies.
 
 ## v56.0.1
 

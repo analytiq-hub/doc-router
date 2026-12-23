@@ -92,6 +92,31 @@ async def check_store_at_startup(analytiq_client: Any) -> None:
     logger.info(f"Blob store: {detail}")
 
 
+async def require_store_or_explain(db: Any) -> str:
+    """``require_store``, with the bucket this install used before when none is configured: a
+    standalone AWS Marketplace instance set it in System > AWS, which migration 55 kept as
+    ``cloud_config.legacy_s3_bucket_name`` when it stopped being read."""
+    try:
+        return require_store()
+    except BlobStoreError as e:
+        legacy = None
+        try:
+            for name in ("cloud_config", "aws_config"):
+                doc = await db[name].find_one({"legacy_s3_bucket_name": {"$nin": [None, ""]}}, {"legacy_s3_bucket_name": 1})
+                if doc:
+                    legacy = doc["legacy_s3_bucket_name"]
+                    break
+        except Exception:
+            legacy = None
+        if not legacy:
+            raise
+        raise BlobStoreError(
+            f"{e}. This install's documents bucket was set in System > AWS as {legacy!r}: set "
+            f"AWS_S3_BUCKET_NAME={legacy} (on an AWS Marketplace instance, add it to "
+            "/etc/docrouter/override.env, then sudo systemctl restart docrouter)"
+        ) from None
+
+
 def _db(analytiq_client: Any):
     return analytiq_client.mongodb_async[analytiq_client.env]
 

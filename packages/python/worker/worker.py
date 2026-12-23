@@ -546,11 +546,12 @@ def start_workers(n_docrouter_workers: int) -> list[asyncio.Task]:
 async def main():
     # PUBLIC_URL (formerly NEXTAUTH_URL) is needed for links the worker builds; refuse to start without it.
     ad.common.check_public_url()
-    # Documents are kept in the blob store: refuse to start without one (S3 or a local disk).
-    logger.info(f"Blob store: {ad.blobstore.require_store()}")
     # Run startup recovery once with a dedicated client before starting workers
     ENV = os.getenv("ENV", "dev")
     recovery_client = ad.common.get_analytiq_client(env=ENV, name="startup_recovery")
+    # Documents are kept in the blob store: refuse to start without one (S3 or a local disk).
+    store = await ad.blobstore.require_store_or_explain(recovery_client.mongodb_async[ENV])
+    logger.info(f"Blob store: {store}")
     await recover_on_worker_startup(recovery_client)
 
     from worker.pool import start_worker_pool

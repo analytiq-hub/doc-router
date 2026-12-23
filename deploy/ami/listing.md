@@ -22,29 +22,13 @@ Derived, not written here: the version title (the tag), the AMI (the seller acco
 version), the template and diagram links (the tag's files, uploaded to the version's folder of the listing
 artifacts bucket). Fixed in `aws_marketplace.py`: the IAM access role
 (`arn:aws:iam::532494506947:role/DocRouterMarketplaceAmiIngestion`), Ubuntu 24.04 LTS, user `ubuntu`,
-scanning port 22, the standalone AMI's security group (443 and 80 for users, 22 for administrators), the AMI
-parameter name `ImageId`.
+scanning port 22, the AMI parameter name `ImageId`.
 
-Two delivery options: the standalone AMI and the AMI with CloudFormation.
+One delivery option: the AMI with CloudFormation. The standalone AMI was offered until v56.0.1 and
+dropped after it: the app keeps documents in the S3 bucket the stack creates (`AWS_S3_BUCKET_NAME`),
+which a standalone instance does not have.
 
-## Delivery option 1: AMI (standalone)
-
-**Usage instructions** (4,000):
-
-<!-- field: ami-usage -->
-```text
-1. Launch the instance with a security group allowing ports 443 and 80 from your users and 22 from your administrators. m6i.xlarge is recommended (at least 16 GB of memory).
-2. Open https://<public DNS name of the instance>/ and accept the self-signed certificate warning (you can install your own certificate later).
-3. Sign in as admin with the instance ID (i-...) as the password, then set a new password.
-4. For OCR (Amazon Textract), LLM extraction (Amazon Bedrock) and email (Amazon SES): open System > AWS, expand "How to give DocRouter AWS permissions", and follow the guide for "IAM role from the environment": create an S3 bucket and an IAM role with the policy shown there, and attach the role to the instance.
-5. In System > AWS, choose Edit configuration, enter the bucket name, choose "IAM role from the environment" and save. Check AWS setup shows what works and what is missing.
-6. To use Bedrock models, enable the AWS Bedrock provider in System > LLM.
-
-Administration over SSH (user ubuntu): back up with sudo docrouter-backup and copy the file off the instance; upgrade with sudo docrouter-upgrade vX.Y.Z; after enlarging the volume in the EC2 console, run sudo docrouter-disk-grow. Settings: /etc/docrouter/override.env.
-```
-<!-- end -->
-
-## Delivery option 2: AMI with CloudFormation
+## Delivery option: AMI with CloudFormation
 
 **Delivery option title** (72):
 
@@ -69,10 +53,10 @@ Deploys DocRouter on an EC2 instance with its S3 bucket, a least-privilege IAM r
 The CloudFormation stack creates everything DocRouter needs in your account, in the Region you choose:
 
 - A VPC with a public subnet, or the VPC and subnet you give.
-- An Amazon S3 bucket for Textract's input (encrypted, public access blocked, staged files deleted after a day).
+- An Amazon S3 bucket for the documents, OCR results and flow files (encrypted, public access blocked; Textract's temporary copies deleted after a day).
 - An IAM role for the instance with only the permissions DocRouter uses: Amazon Textract, the bucket, Amazon Bedrock, and Amazon SES and your KMS key when you choose them. No access keys are stored.
 - A security group: HTTPS for your users and SSH for your administrators, each from the network you give.
-- The DocRouter instance with an encrypted disk that holds the database and documents, and termination protection.
+- The DocRouter instance with an encrypted disk that holds the database, and termination protection.
 
 DocRouter starts with the bucket and the role already configured: sign in, run Check AWS setup, and start processing documents. Upgrades are done on the instance (docrouter-upgrade), so updating the stack never replaces it.
 ```
@@ -88,9 +72,9 @@ DocRouter starts with the bucket and the role already configured: sign in, run C
 4. Open the SiteUrl output and accept the self-signed certificate warning. Sign in as admin with the password shown in the FirstSignIn output (the instance ID), then set a new password.
 5. In System > AWS, click Check AWS setup: the bucket, Textract and Bedrock should all be ready. To use Bedrock models, enable the AWS Bedrock provider in System > LLM and grant model access in the Bedrock console for this Region. If Check AWS setup says a model's AWS Marketplace subscription is not active, run the model once in the Bedrock console (Playground).
 
-Administration over SSH (user ubuntu): back up with sudo docrouter-backup and copy the file off the instance; upgrade with sudo docrouter-upgrade vX.Y.Z (not by updating the stack); to grow the disk, use Modify volume in the EC2 console, then sudo docrouter-disk-grow. Keep the existing values for the AMI and the disk size when updating the stack: changing them replaces the instance.
+Administration over SSH (user ubuntu): back up the database with sudo docrouter-backup and copy the file off the instance (the documents are in the S3 bucket; turn on its versioning to keep earlier versions); upgrade with sudo docrouter-upgrade vX.Y.Z (not by updating the stack); to grow the disk, use Modify volume in the EC2 console, then sudo docrouter-disk-grow. Keep the existing values for the AMI and the disk size when updating the stack: changing them replaces the instance.
 
-Uninstall: back up first. Turn off termination protection on the stack and on the instance (EC2 > Actions > Instance settings > Change termination protection), empty the S3 bucket, then delete the stack. Deleting the stack deletes the instance and its disk.
+Uninstall: back up first. Turn off termination protection on the stack and on the instance (EC2 > Actions > Instance settings > Change termination protection), empty the S3 bucket (this deletes every document), then delete the stack. Deleting the stack deletes the instance and its disk.
 ```
 <!-- end -->
 
