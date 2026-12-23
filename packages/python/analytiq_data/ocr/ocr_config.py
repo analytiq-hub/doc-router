@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from typing import Any, Literal
 
 import analytiq_data as ad
@@ -297,6 +298,12 @@ def merge_team_ocr_config(raw: dict[str, Any] | None) -> TeamOcrConfig:
         return TeamOcrConfig()
 
 
+def textract_available() -> bool:
+    """Textract reads PDFs from S3: the install's bucket (AWS_S3_BUCKET_NAME), where the S3 blob
+    store keeps them or a local-disk install copies them. Without one it is not offered."""
+    return bool((os.getenv("AWS_S3_BUCKET_NAME") or "").strip())
+
+
 async def apply_ocr_config_update(
     stored: dict[str, Any] | None, incoming: dict[str, Any]
 ) -> dict[str, Any]:
@@ -313,6 +320,8 @@ async def apply_ocr_config_update(
     merged_stored = _deep_merge_defaults(_normalize_legacy_ocr_dict(stored or {}), merged_in)
     full = _deep_merge_defaults(base, merged_stored)
     cfg = TeamOcrConfig.model_validate(full)
+    if cfg.mode == "textract" and not textract_available():
+        raise ValueError("AWS Textract is not available: it needs an S3 bucket (AWS_S3_BUCKET_NAME)")
     if cfg.mode == "mistral" and not await ad.ocr.mistral_ocr_provider.mistral_ocr_enabled_from_llm_providers():
         raise ValueError(
             "Mistral OCR is not available: enable the Mistral LLM provider and at least one model "
@@ -333,6 +342,7 @@ async def ocr_settings_catalog() -> dict[str, Any]:
     return {
         "textract_feature_types": sorted(TEXTRACT_FEATURES),
         "modes": ["textract", "mistral", "mistral_vertex", "llm", "pymupdf"],
+        "textract_enabled": textract_available(),
         "mistral_enabled": await ad.ocr.mistral_ocr_provider.mistral_ocr_enabled_from_llm_providers(),
         "mistral_vertex_enabled": await ad.cloud.gcp_credentials_configured(db),
     }
@@ -348,7 +358,12 @@ async def fetch_team_ocr_config(analytiq_client, team_id: str) -> TeamOcrConfig:
         return TeamOcrConfig()
     team = await db.teams.find_one({"_id": oid})
     raw = (team or {}).get("ocr_config")
-    return merge_team_ocr_config(raw if isinstance(raw, dict) else None)
+    cfg = merge_team_ocr_config(raw if isinstance(raw, dict) else None)
+    # A team that never chose an engine gets Textract's default only where Textract can run;
+    # elsewhere (a local disk with no bucket) the PDF's own text.
+    if not (isinstance(raw, dict) and raw.get("mode")) and cfg.mode == "textract" and not textract_available():
+        cfg = cfg.model_copy(update={"mode": "pymupdf"})
+    return cfg
 
 
 def current_ocr_config_fingerprint(cfg: TeamOcrConfig) -> str:

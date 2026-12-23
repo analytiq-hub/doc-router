@@ -114,6 +114,7 @@ const TeamEdit: React.FC<TeamEditProps> = ({ teamId, section }) => {
 
   const mistralEnabled = team?.ocr_catalog?.mistral_enabled !== false
   const mistralVertexEnabled = team?.ocr_catalog?.mistral_vertex_enabled === true
+  const textractEnabled = team?.ocr_catalog?.textract_enabled !== false
 
   // Filter members for the grid (include unsaved adds not yet returned by listUsers)
   const filteredMembers = members.filter(member => {
@@ -734,6 +735,7 @@ const TeamEdit: React.FC<TeamEditProps> = ({ teamId, section }) => {
                 >
                   {ocrModeOptions.map((m) => {
                     const unavailable =
+                      (m === 'textract' && !textractEnabled) ||
                       (m === 'mistral' && !mistralEnabled) ||
                       (m === 'mistral_vertex' && !mistralVertexEnabled)
                     return (

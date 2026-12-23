@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 from datetime import datetime
 import random
@@ -277,7 +278,8 @@ async def run_textract(analytiq_client,
                        document_id: Optional[str] = None,
                        team_id: Optional[str] = None,
                        *,
-                       priority: TextractPriority = "high") -> dict:
+                       priority: TextractPriority = "high",
+                       s3_location: Optional[tuple[str, str]] = None) -> dict:
     """
     Run textract on a blob and return merged API-shaped results.
 
@@ -290,6 +292,9 @@ async def run_textract(analytiq_client,
         doc_blob: Bytes to be textracted
         feature_types: List of feature types, e.g. ["LAYOUT", "TABLES", "FORMS", "SIGNATURES"]
         query_list: List of queries
+        s3_location: ``(bucket, key)`` of the same PDF in the S3 blob store
+            (``ad.blobstore.native_location``): Textract reads it there, and no scratch copy is
+            uploaded to ``textract/tmp/`` or deleted. None: a scratch copy of ``blob`` is used.
 
     Returns:
         Dict with ``Blocks`` (merged across pagination), ``DocumentMetadata``, and model version fields
@@ -316,7 +321,17 @@ async def run_textract(analytiq_client,
 
     async with _textract_concurrency(priority):
         aws_client = await ad.aws.get_aws_client_for(analytiq_client, "textract")  # the bucket's region
-        s3_bucket_name = aws_client.s3_bucket_name
+        # Read in place when the PDF is in the S3 blob store; otherwise upload a scratch copy.
+        uploading = s3_location is None
+        if uploading:
+            s3_bucket_name = aws_client.s3_bucket_name
+            if not s3_bucket_name:
+                raise RuntimeError(
+                    "Textract needs an S3 bucket: set AWS_S3_BUCKET_NAME, where it reads a scratch "
+                    "copy of each PDF (documents kept on a local disk are copied there first)"
+                )
+        else:
+            s3_bucket_name, s3_key = s3_location
         try:
             for attempt in range(2):
                 try:
@@ -324,22 +339,31 @@ async def run_textract(analytiq_client,
                     await aws_client.refresh_credentials()
                     prefix_part = f"{log_prefix}: " if log_prefix else ""
                     # Open S3 first; defer Textract until after upload (one fewer TLS handshake pre-upload).
-                    async with aws_client.client("s3") as s3_client:
-                        upload_started_at = loop.time()
-                        logger.info(
-                            f"{analytiq_client.name}: {prefix_part}uploading to S3 "
-                            f"(blob_bytes={len(blob)}, s3://{s3_bucket_name}/{s3_key})"
-                        )
-                        put_kwargs = {"Bucket": s3_bucket_name, "Key": s3_key, "Body": blob}
-                        # Optional encryption headers (AWS_S3_SSE, AWS_S3_SSE_KMS_KEY_ID), for
-                        # deployments where a bucket policy denies uploads without them.
-                        put_kwargs.update(ad.aws.s3_encryption_kwargs())
-                        await s3_client.put_object(**put_kwargs)
-                        upload_secs = loop.time() - upload_started_at
-                        logger.info(
-                            f"{analytiq_client.name}: {prefix_part}uploaded to S3 "
-                            f"(s3://{s3_bucket_name}/{s3_key}, upload_secs={upload_secs:.2f})"
-                        )
+                    # Reading in place needs no S3 client at all.
+                    async with (
+                        aws_client.client("s3") if uploading else contextlib.nullcontext(None)
+                    ) as s3_client:
+                        if uploading:
+                            upload_started_at = loop.time()
+                            logger.info(
+                                f"{analytiq_client.name}: {prefix_part}uploading to S3 "
+                                f"(blob_bytes={len(blob)}, s3://{s3_bucket_name}/{s3_key})"
+                            )
+                            put_kwargs = {"Bucket": s3_bucket_name, "Key": s3_key, "Body": blob}
+                            # Optional encryption headers (AWS_S3_SSE, AWS_S3_SSE_KMS_KEY_ID), for
+                            # deployments where a bucket policy denies uploads without them.
+                            put_kwargs.update(ad.aws.s3_encryption_kwargs())
+                            await s3_client.put_object(**put_kwargs)
+                            upload_secs = loop.time() - upload_started_at
+                            logger.info(
+                                f"{analytiq_client.name}: {prefix_part}uploaded to S3 "
+                                f"(s3://{s3_bucket_name}/{s3_key}, upload_secs={upload_secs:.2f})"
+                            )
+                        else:
+                            logger.info(
+                                f"{analytiq_client.name}: {prefix_part}reading the stored PDF in place "
+                                f"(s3://{s3_bucket_name}/{s3_key})"
+                            )
                         try:
                             async with aws_client.client("textract") as textract_client:
                                 if normalized_queries is not None:
@@ -438,14 +462,16 @@ async def run_textract(analytiq_client,
                                     f"for s3://{s3_bucket_name}/{s3_key}"
                                 )
                         finally:
-                            try:
-                                await s3_client.delete_object(
-                                    Bucket=s3_bucket_name, Key=s3_key
-                                )
-                            except Exception as cleanup_error:
-                                logger.warning(
-                                    f"Failed to cleanup S3 object {s3_key}: {cleanup_error}"
-                                )
+                            # Only the scratch copy is deleted, never the stored PDF.
+                            if uploading:
+                                try:
+                                    await s3_client.delete_object(
+                                        Bucket=s3_bucket_name, Key=s3_key
+                                    )
+                                except Exception as cleanup_error:
+                                    logger.warning(
+                                        f"Failed to cleanup S3 object {s3_key}: {cleanup_error}"
+                                    )
                 except Exception as e:
                     if attempt == 0 and aws_client.is_refreshable_auth_error(e):
                         logger.warning(

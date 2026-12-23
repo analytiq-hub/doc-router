@@ -87,6 +87,7 @@ async def run_ocr(analytiq_client, team_id: str, doc_id: str) -> dict:
         team_id=team_id,
         document_id=doc_id,
         cfg=cfg,
+        pdf_location=await ad.blobstore.native_location(analytiq_client, "files", pdf_file_name),
     )
 
     metadata = ad.ocr.ocr_blob_metadata(cfg, team_id=team_id)

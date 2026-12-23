@@ -381,6 +381,23 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
 - Not changed: `migrations/migration.py`'s old migrations; the notebooks' `upload_file_async`
   (files no document owns stay in GridFS); Textract's scratch copy (phase 3).
 
+**Phase 3 (2026-12-23): Textract.**
+
+- **In place on S3:** `run_textract` takes `s3_location`, the `(bucket, key)` of the same PDF in
+  the S3 store (`ad.blobstore.native_location("files", pdf_file_name)`), and points Textract at it:
+  no scratch copy is uploaded to `textract/tmp/` or deleted, and no S3 client is opened. The OCR
+  job, the knowledge base's OCR and the flows' document OCR (`docrouter_flows/services.run_ocr`)
+  pass it through `run_document_ocr(pdf_location=…)`.
+- **A scratch copy otherwise,** as before: a PDF on a local disk, one not yet moved out of GridFS,
+  and a flow item's PDF bytes (`run_flow_ocr_on_pdf`). Only the scratch copy is ever deleted.
+- **No bucket** (a local disk with no `AWS_S3_BUCKET_NAME`): the OCR catalog marks Textract
+  unavailable (`textract_enabled`, greyed out in the team's OCR settings), saving it is refused, a
+  team that never chose an engine gets the PDF's text (`pymupdf`), and a run that asks for Textract
+  fails saying it needs a bucket.
+- Textract reads the stored object with the app's credentials, as it read the scratch copy: the
+  role needs `s3:GetObject` on `<env>/*` (and `kms:Decrypt` for a KMS-encrypted bucket), which the
+  blob store already needs.
+
 ## Phases
 
 1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `blobs`

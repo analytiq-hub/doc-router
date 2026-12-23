@@ -208,6 +208,19 @@ async def remove_blobs_by_prefix(analytiq_client: Any, bucket: str, prefix: str)
     return deleted
 
 
+async def native_location(analytiq_client: Any, bucket: str, key: str) -> tuple[str, str] | None:
+    """``(bucket, key)`` where an AWS service (Textract) can read a stored file itself: a file in
+    the S3 store. None for a file on a local disk, one not yet moved out of GridFS, or one that is
+    not there: the caller then hands the bytes over instead."""
+    row = await registry.find_blob(_db(analytiq_client), bucket, key)
+    if row is None:
+        return None
+    try:
+        return get_store(analytiq_client).native_location(row["_id"])
+    except BlobStoreError:
+        return None
+
+
 async def find_metadata(analytiq_client: Any, bucket: str, keys: list[str]) -> dict[str, dict[str, Any]]:
     """The metadata of the files that exist among ``keys``: from their ``blobs`` rows, else from
     GridFS for files not yet moved. A key that is in neither is left out."""

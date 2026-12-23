@@ -189,6 +189,8 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                 team_id=team_id,
                 document_id=document_id,
                 cfg=ocr_cfg,
+                # In the S3 blob store, Textract reads the PDF where it is.
+                pdf_location=await ad.blobstore.native_location(analytiq_client, "files", pdf_file_name),
             )
             logger.info(f"OCR completed for {document_id}")
 

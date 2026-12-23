@@ -62,6 +62,7 @@ async def run_document_ocr(
     document_id: str,
     cfg: TeamOcrConfig,
     textract_priority: textract_mod.TextractPriority = "high",
+    pdf_location: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """
     Run OCR and return a payload suitable for :func:`analytiq_data.ocr.ocr.save_ocr_json`.
@@ -70,6 +71,9 @@ async def run_document_ocr(
     For ``mistral``, the return value is Mistral ``OCRResponse`` JSON.
     For ``llm``, the return value is ``{ provider, model, pages: [{ index, markdown }] }`` JSON.
     For ``pymupdf``, the return value is ``{ ocr_engine: \"pymupdf\", pages: [...] }`` (0 SPU).
+
+    ``pdf_location`` is ``(bucket, key)`` of the same PDF in the S3 blob store
+    (``ad.blobstore.native_location``): Textract reads it there instead of a scratch copy.
     """
     reserved = await asyncio.to_thread(
         max_reserved_spu_for_ocr_config, cfg, pdf_bytes=pdf_bytes
@@ -86,6 +90,7 @@ async def run_document_ocr(
                 document_id=document_id,
                 team_id=team_id,
                 priority=textract_priority,
+                s3_location=pdf_location,
             )
         except Exception as e:
             logger.error(

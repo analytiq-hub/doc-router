@@ -39,6 +39,8 @@ export interface TeamOcrCatalog {
   mistral_enabled?: boolean;
   /** False when GCP credentials are not configured in cloud_config. */
   mistral_vertex_enabled?: boolean;
+  /** False without an S3 bucket (a local-disk install with no AWS_S3_BUCKET_NAME). */
+  textract_enabled?: boolean;
 }
 
 export type FlowLogLevel = 'ERROR' | 'INFO' | 'TRACE';

@@ -352,7 +352,10 @@ async def _run_ocr(analytiq_client, doc: dict):
         raise RuntimeError("The document's PDF was not found")
     await ad.common.doc.update_doc_state(analytiq_client, doc_id, ad.common.doc.DOCUMENT_STATE_OCR_PROCESSING)
     ocr_cfg = await ad.ocr.fetch_team_ocr_config(analytiq_client, team_id)
-    ocr_json = await ad.ocr.run_document_ocr(analytiq_client, file["blob"], team_id=team_id, document_id=doc_id, cfg=ocr_cfg)
+    ocr_json = await ad.ocr.run_document_ocr(
+        analytiq_client, file["blob"], team_id=team_id, document_id=doc_id, cfg=ocr_cfg,
+        pdf_location=await ad.blobstore.native_location(analytiq_client, "files", pdf_file_name),
+    )
     await ad.ocr.save_ocr_json(analytiq_client, doc_id, ocr_json, metadata=ad.ocr.ocr_blob_metadata(ocr_cfg), team_id=team_id)
     await ad.ocr.save_ocr_text_from_json(
         analytiq_client, doc_id, ocr_json, force=True, team_id=team_id, ocr_type=ocr_cfg.mode, ocr_cfg=ocr_cfg

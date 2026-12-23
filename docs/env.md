@@ -187,7 +187,9 @@ The DocRouter project uses a single `.env` file at the project root that is shar
 
 ### `AWS_S3_BUCKET_NAME`
 - **Purpose**: The install's S3 bucket: the blob store keeps document files, OCR output and flow
-  files in it (under `<ENV>/teams/<team_id>/…`), and Textract its scratch copies (`textract/tmp/`).
+  files in it (under `<ENV>/teams/<team_id>/…`). Textract reads stored PDFs there in place, and
+  scratch copies of others (a local disk's, a flow item's) under `textract/tmp/`. Without a bucket,
+  Textract is not offered.
   See [blob_storage_backend_plan.md](blob_storage_backend_plan.md)
 - **Default**: none. The app refuses to start without a blob store: set this, or `BLOB_BACKEND=local`
   and `LOCAL_BLOB_ROOT`

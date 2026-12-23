@@ -95,6 +95,8 @@ class TeamOcrCatalog(BaseModel):
     modes: list[str]
     mistral_enabled: bool
     mistral_vertex_enabled: bool = False
+    #: False without an S3 bucket (a local-disk install with no AWS_S3_BUCKET_NAME).
+    textract_enabled: bool = True
 
 
 class Team(BaseModel):
@@ -120,6 +122,7 @@ async def _team_ocr_catalog() -> TeamOcrCatalog:
         modes=cat["modes"],
         mistral_enabled=cat["mistral_enabled"],
         mistral_vertex_enabled=cat.get("mistral_vertex_enabled", False),
+        textract_enabled=cat.get("textract_enabled", True),
     )
 
 
