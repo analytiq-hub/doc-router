@@ -15,9 +15,11 @@ it is for the tests (a moto server), not offered to users.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import os
+import weakref
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -48,6 +50,42 @@ def make_local_store(root: str | None = None, env_name: str | None = None) -> Lo
     return LocalBlobStore(root, env_name if env_name is not None else os.environ.get("ENV", "dev"))
 
 
+# One open S3 client per event loop, reused by every operation: opening a client costs tens of
+# milliseconds of CPU (botocore's service model) and a new connection pool (a TLS handshake per
+# call). Keyed weakly by the loop, so a loop that is gone (a test's worker thread) drops its client.
+_loop_clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[tuple, tuple[Any, Any]]]" = (
+    weakref.WeakKeyDictionary()
+)
+_loop_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
+_endpoint_session: Any = None
+_CLIENT_CONFIG = {"connect_timeout": 10, "read_timeout": 120, "retries": {"max_attempts": 2}}
+
+
+async def _shared_client(key: tuple, open_cm) -> Any:
+    """The loop's client for ``key``, opened with ``open_cm()`` (an async context manager, or a
+    coroutine returning ``(context manager, client)``) the first time. A client for another key
+    on the same loop (the AWS settings changed) is closed."""
+    loop = asyncio.get_running_loop()
+    clients = _loop_clients.setdefault(loop, {})
+    found = clients.get(key)
+    if found is not None:
+        return found[1]
+    lock = _loop_locks.setdefault(loop, asyncio.Lock())
+    async with lock:
+        found = clients.get(key)
+        if found is not None:
+            return found[1]
+        for old_key, (old_cm, _old) in list(clients.items()):
+            clients.pop(old_key, None)
+            try:
+                await old_cm.__aexit__(None, None, None)
+            except Exception as e:  # a client that failed to close is dropped anyway
+                logger.warning(f"Blob store: closing an old S3 client failed: {e}")
+        cm, client = await open_cm()
+        clients[key] = (cm, client)
+        return client
+
+
 def make_s3_store(
     analytiq_client: Any,
     bucket: str | None = None,
@@ -59,23 +97,36 @@ def make_s3_store(
 
     @contextlib.asynccontextmanager
     async def open_client() -> AsyncIterator[Any]:
-        if endpoint:  # the tests' moto server
-            import aiobotocore.session
+        from botocore.config import Config
 
-            session = aiobotocore.session.get_session()
-            async with session.create_client(
-                "s3",
-                endpoint_url=endpoint,
-                region_name=os.environ.get("AWS_DEFAULT_REGION", "us-east-1"),
-            ) as s3:
-                yield s3
+        if endpoint:  # the tests' moto server
+            region = os.environ.get("AWS_DEFAULT_REGION", "us-east-1")
+
+            async def open_endpoint():
+                global _endpoint_session
+                import aiobotocore.session
+
+                if _endpoint_session is None:
+                    _endpoint_session = aiobotocore.session.get_session()
+                cm = _endpoint_session.create_client(
+                    "s3", endpoint_url=endpoint, region_name=region, config=Config(**_CLIENT_CONFIG)
+                )
+                return cm, await cm.__aenter__()
+
+            yield await _shared_client(("endpoint", endpoint, region), open_endpoint)
             return
+
         import analytiq_data as ad
 
         aws_client = await ad.aws.get_aws_client_for(analytiq_client, "s3")
         await aws_client.refresh_credentials()
-        async with aws_client.client("s3") as s3:
-            yield s3
+        session = aws_client.session
+
+        async def open_aws():
+            return await aws_client._open_client(session, "s3", Config(**_CLIENT_CONFIG))
+
+        # A rebuilt AWS client (new settings) or session (credentials renewed) gets a new S3 client.
+        yield await _shared_client(("aws", id(aws_client), id(session), aws_client.region_name), open_aws)
 
     return S3BlobStore(
         open_client,

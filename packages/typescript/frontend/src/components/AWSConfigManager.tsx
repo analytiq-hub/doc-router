@@ -111,7 +111,6 @@ const AWSConfigManager: React.FC = () => {
   const [credentialsMode, setCredentialsMode] = useState<'access_keys' | 'instance_role'>('instance_role');
   const [accessKeyId, setAccessKeyId] = useState('');
   const [secretAccessKey, setSecretAccessKey] = useState('');
-  const [s3BucketName, setS3BucketName] = useState('');
   const [region, setRegion] = useState('');
   const [bedrockRegion, setBedrockRegion] = useState('');
   const [bedrockScope, setBedrockScope] = useState('global');
@@ -143,8 +142,6 @@ const AWSConfigManager: React.FC = () => {
     setCredentialsMode(config?.credentials === 'access_keys' ? 'access_keys' : 'instance_role');
     setAccessKeyId(storedKeyId);
     setSecretAccessKey('');
-    // Preserve existing S3 bucket name if available, otherwise leave empty for new config
-    setS3BucketName(config?.s3_bucket_name || '');
     setRegion(config?.region || '');
     setBedrockRegion(config?.bedrock_region || '');
     setBedrockScope(config?.bedrock_scope || 'global');
@@ -172,7 +169,6 @@ const AWSConfigManager: React.FC = () => {
         credentials: credentialsMode,
         access_key_id: useKeys ? accessKeyId.trim() : '',
         secret_access_key: useKeys ? secretAccessKey.trim() : '',
-        s3_bucket_name: s3BucketName,
         region: region.trim(),
         bedrock_region: bedrockRegion.trim(),
         bedrock_scope: bedrockScope === 'geo' ? 'geo' : '',
@@ -190,7 +186,7 @@ const AWSConfigManager: React.FC = () => {
     }
   };
 
-  const configured = Boolean(config?.s3_bucket_name);
+  const configured = Boolean(config);
   const eff = config?.effective_regions;
   const usesKeys = config?.credentials === 'access_keys';
   const byService = (key: ServiceKey) => checkResult?.checks.filter((c) => c.service === key && c.status === 'ok') ?? [];
@@ -269,7 +265,7 @@ const AWSConfigManager: React.FC = () => {
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Not configured. Add the S3 bucket and how DocRouter signs in to AWS.
+              Not configured. Choose how DocRouter signs in to AWS.
             </p>
           )}
           {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
@@ -284,7 +280,6 @@ const AWSConfigManager: React.FC = () => {
           description="Required fields are marked with *."
           submitLabel="Save"
           submitDisabled={
-            !s3BucketName.trim() ||
             (credentialsMode === 'access_keys' &&
               (!accessKeyId.trim() || (!secretAccessKey.trim() && !keepsStoredSecret)))
           }
@@ -353,15 +348,12 @@ const AWSConfigManager: React.FC = () => {
               </>
             ) : null}
             <Field>
-              <FieldLabel htmlFor="s3BucketName">S3 bucket name *</FieldLabel>
-              <Input
-                id="s3BucketName"
-                type="text"
-                value={s3BucketName}
-                onChange={(e) => setS3BucketName(e.target.value)}
-                placeholder="my-s3-bucket"
-              />
-              <FieldDescription>S3 and Textract always run in the bucket&apos;s region.</FieldDescription>
+              <FieldLabel>S3 bucket</FieldLabel>
+              <p className="text-sm">{config?.s3_bucket_name || <span className="text-muted-foreground">none</span>}</p>
+              <FieldDescription>
+                Set by AWS_S3_BUCKET_NAME in the install&apos;s environment, where documents are stored. S3 and
+                Textract always run in the bucket&apos;s region.
+              </FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="awsRegion">Region</FieldLabel>

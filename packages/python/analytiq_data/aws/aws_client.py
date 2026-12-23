@@ -59,23 +59,11 @@ def default_chain_session(region_name: str) -> ServiceSession:
     return ServiceSession(aio_session, region_name)
 
 
-async def get_s3_bucket_name(analytiq_client) -> str:
-    """
-    Get the S3 bucket name from database configuration or environment variable with fallback to default.
-    
-    Args:
-        analytiq_client: Optional AnalytiqClient to check database configuration
-        
-    Returns:
-        The S3 bucket name to use for AWS operations.
-    """
-    try:
-        aws_config = await get_aws_config(analytiq_client)
-        if aws_config.get("s3_bucket_name"):
-            return aws_config["s3_bucket_name"]
-    except Exception as e:
-        logger.warning(f"Could not get S3 bucket name from database: {e}")
-    return os.getenv("AWS_S3_BUCKET_NAME") or None
+async def get_s3_bucket_name(analytiq_client) -> str | None:
+    """The install's S3 bucket: ``AWS_S3_BUCKET_NAME``, where the blob store keeps documents and
+    Textract its scratch copies. Not stored in the database: changing it there would hide every
+    stored document (docs/blob_storage_backend_plan.md)."""
+    return (os.getenv("AWS_S3_BUCKET_NAME") or "").strip() or None
 
 class SyncAWSClient:
     def __init__(self, analytiq_client, region_name: str = "us-east-1"):

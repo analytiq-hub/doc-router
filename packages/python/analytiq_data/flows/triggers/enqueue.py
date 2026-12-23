@@ -41,12 +41,14 @@ async def serialize_flow_items_for_trigger(
     execution_id: str,
     trigger_node_id: str,
     analytiq_client: Any,
+    team_id: str,
 ) -> list[list[dict[str, Any]]]:
     """
     Serialize poll/schedule trigger items for MongoDB + queue delivery.
 
-    Inline ``BinaryRef.data`` is uploaded to GridFS ``flow_blobs`` under
-    ``{execution_id}/trigger/{trigger_node_id}/…`` so attachments survive enqueue.
+    Inline ``BinaryRef.data`` is saved as ``flow_blobs`` files under
+    ``{execution_id}/trigger/{trigger_node_id}/…`` so attachments survive enqueue. ``team_id``
+    is the flow's team: the execution's row does not exist yet.
     """
 
     out: list[list[dict[str, Any]]] = []
@@ -64,11 +66,12 @@ async def serialize_flow_items_for_trigger(
                     key = f"{execution_id}/trigger/{trigger_node_id}/{slot_idx}/{item_idx}/{prop}"
                     blob = bytes(ref.data) if not isinstance(ref.data, bytearray) else bytes(ref.data)
                     ref.file_size = len(blob)
-                    await ad.mongodb.blob.save_blob_async(
+                    await ad.blobstore.write_blob(
                         analytiq_client,
-                        bucket="flow_blobs",
-                        key=key,
-                        blob=blob,
+                        "flow_blobs",
+                        key,
+                        blob,
+                        team_id=team_id,
                         metadata={
                             "mime_type": ref.mime_type,
                             "file_name": ref.file_name or "",
@@ -152,6 +155,7 @@ async def enqueue_scheduled_flow_run(
         execution_id=exec_id,
         trigger_node_id=trigger_node_id,
         analytiq_client=analytiq_client,
+        team_id=team_id,
     )
 
     trigger: dict[str, Any] = {

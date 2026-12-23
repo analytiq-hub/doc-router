@@ -30,7 +30,9 @@ class AWSConfig(BaseModel):
     access_key_id: str = ""
     #: With access_keys: empty keeps the stored secret, if the Access Key ID is the stored one.
     secret_access_key: str = ""
-    s3_bucket_name: str
+    #: Ignored: the bucket is the install's, AWS_S3_BUCKET_NAME (docs/blob_storage_backend_plan.md).
+    #: Accepted so older clients that still send it keep working.
+    s3_bucket_name: Optional[str] = None
     #: SES, and the default for bedrock_region. Empty: AWS_REGION (on the AMI, the instance's region),
     #: else us-east-1. S3 and Textract always use the bucket's region.
     region: str = ""
@@ -48,20 +50,13 @@ async def create_aws_config(
     """Create or update AWS configuration (admin only).
 
     ``credentials="access_keys"``: an IAM user's keys (stored encrypted); an empty secret keeps the stored
-    one when the Access Key ID is unchanged, so the bucket and regions can be edited without re-entering
-    the secret. ``credentials="instance_role"``: the default AWS credential chain, i.e. the EC2 instance's
+    one when the Access Key ID is unchanged, so the regions can be edited without re-entering the
+    secret. The bucket is not stored: it is AWS_S3_BUCKET_NAME, where the documents are. ``credentials="instance_role"``: the default AWS credential chain, i.e. the EC2 instance's
     IAM role on the AWS Marketplace AMI; stored keys are removed.
     """
     db = ad.common.get_async_db()
     access_key_id = (config.access_key_id or "").strip()
     secret_access_key = (config.secret_access_key or "").strip()
-    s3_bucket_name = (config.s3_bucket_name or "").strip()
-
-    if not s3_bucket_name:
-        raise HTTPException(
-            status_code=400,
-            detail="S3 Bucket Name is required and cannot be empty"
-        )
     region = (config.region or "").strip()
     bedrock_region = (config.bedrock_region or "").strip()
     bedrock_scope = (config.bedrock_scope or "").strip()
@@ -77,8 +72,8 @@ async def create_aws_config(
     mode = config.credentials or ("access_keys" if access_key_id or secret_access_key else "instance_role")
     if mode == "instance_role":
         update = {
-            "$set": {"type": "aws", "s3_bucket_name": s3_bucket_name, **regions_set, "created_at": datetime.now(UTC)},
-            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": "", **regions_unset},
+            "$set": {"type": "aws", **regions_set, "created_at": datetime.now(UTC)},
+            "$unset": {"user_id": "", "access_key_id": "", "secret_access_key": "", "s3_bucket_name": "", **regions_unset},
         }
         await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
         return {"message": "AWS configuration saved successfully"}
@@ -115,11 +110,10 @@ async def create_aws_config(
             "type": "aws",
             "access_key_id": ad.crypto.encrypt_secret(access_key_id),
             "secret_access_key": secret_ciphertext,
-            "s3_bucket_name": s3_bucket_name,
             **regions_set,
             "created_at": datetime.now(UTC),
         },
-        "$unset": {"user_id": "", **regions_unset},
+        "$unset": {"user_id": "", "s3_bucket_name": "", **regions_unset},
     }
 
     await db.cloud_config.update_one({"type": "aws"}, update, upsert=True)
@@ -138,13 +132,14 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
 
     access_key = ad.crypto.decrypt_secret(config.get("access_key_id") or "")
     analytiq_client = ad.common.get_analytiq_client()
+    bucket = await ad.aws.get_s3_bucket_name(analytiq_client)
     try:
         effective = await ad.aws.get_regions(analytiq_client, lookup=False)
         # The bucket's region is cached in memory only (gone after a restart): use the one the last setup
         # check found, if that check was for the same bucket.
         last = config.get("setup_check") or {}
         found = (last.get("regions") or {}).get("bucket_region")
-        if effective.get("bucket_region") is None and found and last.get("bucket") == config.get("s3_bucket_name"):
+        if effective.get("bucket_region") is None and found and last.get("bucket") == bucket:
             ad.aws.remember_bucket_region(analytiq_client, last["bucket"], found)
             effective = await ad.aws.get_regions(analytiq_client, lookup=False)
     except Exception as e:  # never block reading the settings
@@ -154,7 +149,8 @@ async def get_aws_config(current_user: User = Depends(get_admin_user)):
     return {
         "access_key_id": access_key,
         "secret_access_key": "•" * 40 if access_key else "",
-        "s3_bucket_name": config.get("s3_bucket_name"),
+        # The install's bucket (AWS_S3_BUCKET_NAME), where documents are stored: not editable here.
+        "s3_bucket_name": bucket,
         # "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role)
         "credentials": "access_keys" if access_key else "instance_role",
         # Stored settings ("" = default) and the regions in use (S3/Textract: the bucket's region).

@@ -23,20 +23,11 @@ async def batch_get_ocr_text_metadata(
     analytiq_client,
     document_ids: list[str],
 ) -> dict[str, dict[str, Any] | None]:
-    """Map document_id -> GridFS metadata for ``{document_id}_text`` (or None)."""
+    """Map document_id -> the metadata of its ``{document_id}_text`` OCR file (or None)."""
     if not document_ids:
         return {}
-    db = ad.common.get_async_db(analytiq_client)
     keys = [f"{doc_id}_text" for doc_id in document_ids]
-    rows = await db[f"{OCR_BUCKET}.files"].find(
-        {"filename": {"$in": keys}},
-        {"filename": 1, "metadata": 1},
-    ).to_list(length=None)
-    by_filename = {
-        str(row["filename"]): dict(row.get("metadata") or {})
-        for row in rows
-        if row.get("filename")
-    }
+    by_filename = await ad.blobstore.find_metadata(analytiq_client, OCR_BUCKET, keys)
     return {
         doc_id: by_filename.get(f"{doc_id}_text")
         for doc_id in document_ids

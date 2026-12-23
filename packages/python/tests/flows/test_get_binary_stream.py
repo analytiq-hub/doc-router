@@ -50,10 +50,10 @@ def fake_db():
 
 @pytest.fixture
 def fake_blob():
-    async def _fake_get(_client, *, bucket: str, key: str):
+    async def _fake_get(_client, bucket: str, key: str):
         return {"blob": f"{bucket}:{key}".encode(), "metadata": {}}
 
-    with patch("analytiq_data.mongodb.blob.get_blob_async", new=AsyncMock(side_effect=_fake_get)) as m:
+    with patch("analytiq_data.blobstore.read_blob", new=AsyncMock(side_effect=_fake_get)) as m:
         yield m
 
 

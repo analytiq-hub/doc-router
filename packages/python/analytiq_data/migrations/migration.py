@@ -4088,6 +4088,43 @@ class KnowledgeBasesAsSavedScopes(Migration):
             return False
 
 
+class RemoveStoredS3BucketName(Migration):
+    """The S3 bucket is the install's, ``AWS_S3_BUCKET_NAME``, where the blob store keeps documents
+    (docs/blob_storage_backend_plan.md): it is no longer stored in ``cloud_config`` or editable in
+    System > AWS. Remove the stored value; a value that differed from the environment's is logged,
+    since S3 and Textract now use the environment's bucket."""
+
+    def __init__(self):
+        super().__init__(description="Remove the stored S3 bucket name: the bucket is AWS_S3_BUCKET_NAME")
+
+    async def up(self, db) -> bool:
+        try:
+            env_bucket = (os.getenv("AWS_S3_BUCKET_NAME") or "").strip()
+            for name in ("cloud_config", "aws_config"):
+                async for doc in db[name].find({"s3_bucket_name": {"$exists": True}}, {"s3_bucket_name": 1}):
+                    stored = (doc.get("s3_bucket_name") or "").strip()
+                    if stored and stored != env_bucket:
+                        logger.warning(
+                            f"{name}: the stored S3 bucket {stored!r} differs from AWS_S3_BUCKET_NAME "
+                            f"{env_bucket!r}; S3 and Textract now use AWS_S3_BUCKET_NAME"
+                        )
+                result = await db[name].update_many(
+                    {"s3_bucket_name": {"$exists": True}}, {"$unset": {"s3_bucket_name": ""}}
+                )
+                if result.modified_count:
+                    logger.info(f"Removed the stored S3 bucket name from {result.modified_count} {name} document(s)")
+            return True
+        except Exception as e:
+            logger.error(f"Migration failed: {e}")
+            return False
+
+    async def down(self, db) -> bool:
+        env_bucket = (os.getenv("AWS_S3_BUCKET_NAME") or "").strip()
+        if env_bucket:
+            await db.cloud_config.update_many({"type": "aws"}, {"$set": {"s3_bucket_name": env_bucket}})
+        return True
+
+
 MIGRATIONS = [
     OcrKeyMigration(),
     LlmResultFieldsMigration(),
@@ -4143,6 +4180,7 @@ MIGRATIONS = [
     RemoveDefaultPrompt(),
     RenameOrganizationsToTeams(),
     KnowledgeBasesAsSavedScopes(),
+    RemoveStoredS3BucketName(),
     # Add more migrations here
 ]
 

@@ -159,7 +159,7 @@ async def test_setup_check_all_ok(aws_setup, test_db):
     assert [c["status"] for c in result["checks"]] == ["ok"] * len(result["checks"])
     assert {c["name"]: c["service"] for c in result["checks"]} == {
         "Credentials": "credentials", "Bucket location": "s3", "Bucket access": "s3", "Bucket encryption": "s3",
-        "Bucket upload": "s3", "Textract": "textract", "Amazon SES": "ses",
+        "Bucket upload": "s3", "Bucket blob store": "s3", "Textract": "textract", "Amazon SES": "ses",
     }
     assert "eu-west-2" in checks["Bucket location"]["detail"]
     assert "Bucket Keys" not in checks["Bucket encryption"]["detail"] and "key-1" in checks["Bucket encryption"]["detail"]
@@ -281,13 +281,14 @@ async def test_page_uses_the_bucket_region_of_the_last_check(test_db, mock_auth,
     monkeypatch.setattr(regions_mod, "_bucket_region_failed_at", {})
     last = {"checked_at": "2026-12-12T00:00:00", "bucket": "docs-bucket", "ok": True,
             "regions": {"bucket_region": "eu-west-2"}, "checks": []}
-    await test_db.cloud_config.insert_one({"type": "aws", "s3_bucket_name": "docs-bucket", "setup_check": last})
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", "docs-bucket")
+    await test_db.cloud_config.insert_one({"type": "aws", "setup_check": last})
     eff = client.get("/v0/account/aws_config", headers=get_auth_headers()).json()["effective_regions"]
     assert (eff["bucket_region"], eff["s3"], eff["textract"]) == ("eu-west-2", "eu-west-2", "eu-west-2")
 
     # A check for another bucket is not used.
     monkeypatch.setattr(regions_mod, "_bucket_regions", {})
-    await test_db.cloud_config.update_one({"type": "aws"}, {"$set": {"s3_bucket_name": "other-bucket"}})
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", "other-bucket")
     eff = client.get("/v0/account/aws_config", headers=get_auth_headers()).json()["effective_regions"]
     assert eff["bucket_region"] is None
 

@@ -323,7 +323,7 @@ async def run_setup_check(analytiq_client, *, ses_sender: str | None = None, sav
 
     bucket_region = None
     if not bucket:
-        checks.append(_result("Bucket", False, "no S3 bucket configured", "Enter the bucket name in System > AWS."))
+        checks.append(_result("Bucket", False, "no S3 bucket configured", "Set AWS_S3_BUCKET_NAME in the install's environment."))
     elif not credentials_ok:
         checks.append(_result("Bucket", False, "skipped: no working credentials", status="skipped"))
     else:

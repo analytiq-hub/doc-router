@@ -48,9 +48,7 @@ async def delete_flow_executions(analytiq_client, db, query: dict[str, Any]) -> 
                 await db.flow_executions.delete_one({"_id": doc["_id"]})
                 return
             for prefix in prefixes:
-                await ad.mongodb.blob.delete_blobs_by_prefix_async(
-                    analytiq_client, bucket="flow_blobs", prefix=f"{prefix}/"
-                )
+                await ad.blobstore.remove_blobs_by_prefix(analytiq_client, "flow_blobs", f"{prefix}/")
             await db.flow_executions.delete_one({"_id": doc["_id"]})
 
     await asyncio.gather(*(_delete_one(d) for d in docs))

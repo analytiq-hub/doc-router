@@ -241,13 +241,13 @@ async def test_execute_emits_ocr_pages_and_flow_blob(monkeypatch) -> None:
     }
     saved: dict[str, Any] = {}
 
-    async def _fake_save_blob_async(_client, *, bucket: str, key: str, blob: bytes, metadata: dict[str, Any], **_kw):
+    async def _fake_save_blob_async(_client, bucket: str, key: str, blob: bytes, metadata: dict[str, Any] | None = None, **_kw):
         saved["bucket"] = bucket
         saved["key"] = key
         saved["blob"] = blob
         saved["metadata"] = metadata
 
-    monkeypatch.setattr(ad.mongodb.blob, "save_blob_async", _fake_save_blob_async)
+    monkeypatch.setattr(ad.blobstore, "write_blob", _fake_save_blob_async)
 
     with patch(
         "analytiq_data.docrouter_flows.nodes.ocr_node.flow_services.run_flow_ocr_on_pdf",

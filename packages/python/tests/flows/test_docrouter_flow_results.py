@@ -103,6 +103,8 @@ async def _insert_document(test_db, *, tag_ids: list[str] | None = None) -> tupl
         file_key,
         b"%PDF-1.4 test",
         metadata={"type": "application/pdf"},
+        team_id=TEST_TEAM_ID,
+        doc_id=document_id,
     )
     await db.docs.insert_one(
         {

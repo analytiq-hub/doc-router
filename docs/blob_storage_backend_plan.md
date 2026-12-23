@@ -355,6 +355,32 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
   the row tests run on both backends (`tests/test_blobstore.py`). The tests' `ENV` without xdist is
   now `pytest_<8 hex>`, short enough for the key prefix.
 
+**Phase 2 (2026-12-23): the cutover.** The app keeps files in the store.
+
+- **`analytiq_data/blobstore/files.py`** is what the app calls: `write_blob`, `read_blob`,
+  `remove_blob`, `remove_blobs_by_prefix`, `find_metadata`. Files are still named by their GridFS
+  bucket and key. A write needs the file's team (and a document file its document): callers pass it
+  where they have it (an upload, OCR, flow nodes, trigger items, pinned files), else
+  `resolve_owner` finds it from the key (the document, the execution, or the flow of the
+  revision). Reads and deletes find the file by its `blobs` row.
+- **GridFS fallback:** a file with no row is read from GridFS; deletes remove the GridFS copy too.
+  A file in both is read from the store.
+- **Callers moved:** `common/file.py`, `ocr/ocr.py`, the flow engine's file writes, trigger items,
+  flow item reads, run-file and pinned-file deletes, the flow routes, and what queried GridFS's
+  `ocr.files` directly (`ocr/bulk_analyze.py`, the knowledge base's OCR checks). A knowledge base
+  document's OCR version is now the OCR file's SHA-256 (the GridFS file id for files not yet moved),
+  so documents indexed before are re-indexed once.
+- **Startup:** the app and the worker refuse to start without a store (`require_store`); a local
+  root is checked at startup (write, read, delete). The worker's hourly cleanup runs the sweeper.
+- **The bucket is the environment's:** `get_s3_bucket_name` reads only `AWS_S3_BUCKET_NAME`;
+  System > AWS shows it read-only; the API ignores a bucket sent by older clients; startup no
+  longer copies it into `cloud_config`; migration 55 (`RemoveStoredS3BucketName`) removes the
+  stored value, logging one that differed from the environment's.
+- **Tests:** every test's app writes to a per-process bucket on the moto server; the TypeScript
+  SDK and MCP tests' backend uses a local store in a temporary folder.
+- Not changed: `migrations/migration.py`'s old migrations; the notebooks' `upload_file_async`
+  (files no document owns stay in GridFS); Textract's scratch copy (phase 3).
+
 ## Phases
 
 1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `blobs`

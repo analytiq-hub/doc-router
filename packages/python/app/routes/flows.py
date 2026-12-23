@@ -362,11 +362,11 @@ async def _webhook_finalize_pending_uploads(
         seg_f = _safe_webhook_blob_segment(field)
         seg_n = _safe_webhook_blob_segment(fname or field or "file")
         gfs_key = f"{exec_id}/webhook/incoming/{i}_{seg_f}/{seg_n}"
-        await ad.mongodb.blob.save_blob_async(
+        await ad.blobstore.write_blob(
             aq_client,
-            bucket="flow_blobs",
-            key=gfs_key,
-            blob=blob_bytes,
+            "flow_blobs",
+            gfs_key,
+            blob_bytes,
             metadata={
                 "mime_type": mime,
                 "webhook_field": field,
@@ -525,6 +525,14 @@ async def _purge_flow_associated_data(
     rev_docs = await db.flow_revisions.find({"flow_id": flow_id}, {"_id": 1}).to_list(None)
     rev_ids = [str(d["_id"]) for d in rev_docs]
     try:
+        # Pinned files in the blob store: under each revision's prefix, and any tagged with the flow.
+        for rid in rev_ids:
+            await ad.blobstore.remove_blobs_by_prefix(aq_client, "flow_pins", f"pin/{rid}/")
+        async for row in db.blobs.find(
+            {"bucket": "flow_pins", "metadata.flow_id": flow_id, "team_id": team_id}, {"key": 1}
+        ):
+            await ad.blobstore.remove_blob(aq_client, "flow_pins", row["key"])
+        # Files not yet moved out of GridFS.
         n_pins = await ad.mongodb.blob.delete_flow_pins_for_flow_async(
             aq_client,
             team_id=team_id,
@@ -1403,11 +1411,12 @@ async def upload_pinned_binary(
 
     mime = (file.content_type or "").strip() or "application/octet-stream"
     aq_client = ad.common.get_analytiq_client()
-    await ad.mongodb.blob.save_blob_async(
+    await ad.blobstore.write_blob(
         aq_client,
-        bucket="flow_pins",
-        key=key,
-        blob=blob,
+        "flow_pins",
+        key,
+        blob,
+        team_id=team_id,
         metadata={
             "mime_type": mime,
             "file_name": fname,
@@ -1474,7 +1483,7 @@ async def get_revision_pin_blob(
 
     if bucket == "flow_pins":
         await _require_flow_pins_key_for_revision(db, flow_id=flow_id, flow_revid=flow_revid, key=key)
-        result = await ad.mongodb.blob.get_blob_async(aq_client, bucket="flow_pins", key=key)
+        result = await ad.blobstore.read_blob(aq_client, "flow_pins", key)
         blob = _gridfs_blob_bytes(result)
         mime, fname = _gridfs_meta_mime_and_filename(result.get("metadata"))
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
@@ -1557,7 +1566,7 @@ async def save_revision(team_id: str, flow_id: str, req: SaveFlowRequest, curren
             aq_client = ad.common.get_analytiq_client()
             for key in removed:
                 try:
-                    await ad.mongodb.blob.delete_blob_async(aq_client, bucket="flow_pins", key=key)
+                    await ad.blobstore.remove_blob(aq_client, "flow_pins", key)
                 except Exception:
                     # Best-effort cleanup; never block flow saves.
                     logger.warning(f"Failed deleting flow_pins blob {key!r} during pin cleanup", exc_info=True)
@@ -2313,7 +2322,7 @@ async def get_execution_blob(
     if bucket == "flow_blobs":
         if not key.startswith(f"{exec_id}/"):
             raise HTTPException(status_code=403, detail="Blob key does not belong to this execution")
-        result = await ad.mongodb.blob.get_blob_async(aq_client, bucket="flow_blobs", key=key)
+        result = await ad.blobstore.read_blob(aq_client, "flow_blobs", key)
         blob = _gridfs_blob_bytes(result)
         mime, fname = _gridfs_meta_mime_and_filename(result.get("metadata"))
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)
@@ -2323,7 +2332,7 @@ async def get_execution_blob(
         if not isinstance(flow_revid, str) or not flow_revid.strip():
             raise HTTPException(status_code=404, detail="Execution not found")
         await _require_flow_pins_key_for_revision(db, flow_id=flow_id, flow_revid=flow_revid, key=key)
-        result = await ad.mongodb.blob.get_blob_async(aq_client, bucket="flow_pins", key=key)
+        result = await ad.blobstore.read_blob(aq_client, "flow_pins", key)
         blob = _gridfs_blob_bytes(result)
         mime, fname = _gridfs_meta_mime_and_filename(result.get("metadata"))
         return _binary_blob_http_response(blob=blob, mime=mime, file_name=fname, action=action)

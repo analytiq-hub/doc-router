@@ -65,6 +65,7 @@ async def enqueue_schedule_trigger_test_run(
         execution_id=exec_id,
         trigger_node_id=trigger_node_id,
         analytiq_client=analytiq_client,
+        team_id=team_id,
     )
 
     trigger: dict[str, Any] = {

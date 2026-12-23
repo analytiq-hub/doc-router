@@ -465,6 +465,11 @@ async def worker_flow_cleanup(worker_id: str) -> None:
                     logger.info(f"Flow cleanup: removed {listeners} expired test webhook listener(s)")
             except Exception as e:
                 logger.error(f"Flow cleanup of test webhook listeners failed: {e}")
+            # Blob store writes and deletes interrupted by a restart: finished or undone.
+            try:
+                await ad.blobstore.sweep(db, ad.blobstore.get_store(analytiq_client))
+            except Exception as e:
+                logger.error(f"Blob store sweep failed: {e}")
 
             if processed:
                 logger.info(
@@ -541,6 +546,8 @@ def start_workers(n_docrouter_workers: int) -> list[asyncio.Task]:
 async def main():
     # PUBLIC_URL (formerly NEXTAUTH_URL) is needed for links the worker builds; refuse to start without it.
     ad.common.check_public_url()
+    # Documents are kept in the blob store: refuse to start without one (S3 or a local disk).
+    logger.info(f"Blob store: {ad.blobstore.require_store()}")
     # Run startup recovery once with a dedicated client before starting workers
     ENV = os.getenv("ENV", "dev")
     recovery_client = ad.common.get_analytiq_client(env=ENV, name="startup_recovery")

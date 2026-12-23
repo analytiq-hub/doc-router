@@ -326,21 +326,6 @@ _ISOLATED_ENV = (
 )
 
 
-@pytest.fixture(autouse=True)
-def isolated_blob_store_env(monkeypatch, tmp_path):
-    for name in _ISOLATED_ENV:
-        monkeypatch.delenv(name, raising=False)
-    # Dummy credentials and empty AWS config files: botocore never finds the developer's.
-    (tmp_path / "aws_config").write_text("")
-    (tmp_path / "aws_credentials").write_text("")
-    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "aws_config"))
-    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "aws_credentials"))
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-    yield
-
-
 @pytest.fixture(scope="session")
 def moto_s3_endpoint():
     """An S3 API on localhost (moto's server: the async S3 client needs a real endpoint)."""
@@ -353,20 +338,53 @@ def moto_s3_endpoint():
     server.stop()
 
 
-@pytest.fixture
-def s3_blob_bucket(moto_s3_endpoint, monkeypatch):
-    """A fresh bucket on the moto server, with the S3 store pointed at it."""
+def _create_moto_bucket(endpoint: str, bucket: str) -> None:
     import boto3
 
-    bucket = f"docrouter-test-{uuid.uuid4().hex[:12]}"
-    monkeypatch.setenv("S3_ENDPOINT_URL", moto_s3_endpoint)
     boto3.client(
         "s3",
-        endpoint_url=moto_s3_endpoint,
+        endpoint_url=endpoint,
         region_name="us-east-1",
         aws_access_key_id="testing",
         aws_secret_access_key="testing",
     ).create_bucket(Bucket=bucket)
+
+
+@pytest.fixture(scope="session")
+def default_blob_bucket(moto_s3_endpoint):
+    """The bucket every test's app writes its files to (one per test process)."""
+    bucket = f"docrouter-test-{uuid.uuid4().hex[:12]}"
+    _create_moto_bucket(moto_s3_endpoint, bucket)
+    return bucket
+
+
+@pytest.fixture(autouse=True)
+def isolated_blob_store_env(monkeypatch, tmp_path, moto_s3_endpoint, default_blob_bucket):
+    """No test reaches the real bucket, disk or AWS account: the blob store and AWS settings a
+    developer's shell or .env may hold are replaced by an S3 store on the moto server."""
+    for name in _ISOLATED_ENV:
+        monkeypatch.delenv(name, raising=False)
+    # Dummy credentials and empty AWS config files: botocore never finds the developer's.
+    (tmp_path / "aws_config").write_text("")
+    (tmp_path / "aws_credentials").write_text("")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "aws_config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "aws_credentials"))
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    # The app's blob store: S3 on the moto server.
+    monkeypatch.setenv("BLOB_BACKEND", "s3")
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", default_blob_bucket)
+    monkeypatch.setenv("S3_ENDPOINT_URL", moto_s3_endpoint)
+    yield
+
+
+@pytest.fixture
+def s3_blob_bucket(moto_s3_endpoint, monkeypatch):
+    """A fresh bucket on the moto server, with the S3 store pointed at it."""
+    bucket = f"docrouter-test-{uuid.uuid4().hex[:12]}"
+    monkeypatch.setenv("S3_ENDPOINT_URL", moto_s3_endpoint)
+    _create_moto_bucket(moto_s3_endpoint, bucket)
     return bucket
 
 

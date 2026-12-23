@@ -276,7 +276,10 @@ async def test_settings_changed_during_a_run_queue_it_again(test_db, embedded, m
 @pytest.mark.asyncio
 async def test_a_text_file_needs_no_ocr(test_db, embedded):
     doc_id = ObjectId()
-    await ad.common.save_file_async(_client(), f"{doc_id}.txt", (PARA * 10).encode(), {"type": "text/plain"})
+    await ad.common.save_file_async(
+        _client(), f"{doc_id}.txt", (PARA * 10).encode(), {"type": "text/plain"},
+        team_id=TEST_TEAM_ID, doc_id=str(doc_id),
+    )
     await test_db.docs.insert_one(
         {"_id": doc_id, "team_id": TEST_TEAM_ID, "user_file_name": "notes.txt", "mongo_file_name": f"{doc_id}.txt",
          "pdf_file_name": f"{doc_id}.pdf", "upload_date": datetime.now(UTC), "tag_ids": []}

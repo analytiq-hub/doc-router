@@ -90,11 +90,11 @@ async def get_ocr_json(
 ) -> list | dict | None:
     """Get OCR data: legacy flat list, Textract dict, or JSON (Mistral/LLM pages)."""
     key = f"{document_id}_json"
-    ocr_blob = await ad.mongodb.get_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+    ocr_blob = await ad.blobstore.read_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
 
     if ocr_blob is None:
         key = f"{document_id}_list"
-        ocr_blob = await ad.mongodb.get_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+        ocr_blob = await ad.blobstore.read_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
 
     if ocr_blob is None:
         return None
@@ -110,9 +110,10 @@ async def save_ocr_json(
     metadata: dict = None,
     *,
     encoding: Literal["json", "pickle"] = "json",
+    team_id: str | None = None,
 ):
     """
-    Save OCR payload to GridFS.
+    Save the OCR payload in the blob store (its team is the document's).
 
     New writes use UTF-8 JSON with ``metadata["ocr_type"]`` in
     {``textract``, ``mistral``, ``llm``, ``pymupdf``}. Legacy callers may use ``pickle``.
@@ -135,15 +136,15 @@ async def save_ocr_json(
         f"Saving OCR json for {document_id} with metadata: {metadata} "
         f"size: {size_mb:.2f}MB encoding={encoding}"
     )
-    await ad.mongodb.save_blob_async(
-        analytiq_client, bucket=OCR_BUCKET, key=key, blob=body, metadata=metadata
+    await ad.blobstore.write_blob(
+        analytiq_client, bucket=OCR_BUCKET, key=key, blob=body, metadata=metadata, team_id=team_id
     )
     logger.info(f"OCR JSON for {document_id} has been saved.")
 
 
 async def delete_ocr_json(analytiq_client, document_id: str):
     key = f"{document_id}_json"
-    await ad.mongodb.delete_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+    await ad.blobstore.remove_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
     logger.debug(f"OCR JSON for {document_id} has been deleted.")
 
 
@@ -151,7 +152,7 @@ async def get_ocr_text(analytiq_client, document_id: str, page_idx: int = None) 
     key = f"{document_id}_text"
     if page_idx is not None:
         key += f"_page_{page_idx}"
-    blob = await ad.mongodb.get_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+    blob = await ad.blobstore.read_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
     if blob is None:
         return None
     return blob["blob"].decode("utf-8")
@@ -163,13 +164,15 @@ async def save_ocr_text(
     ocr_text: str,
     page_idx: int = None,
     metadata: dict = None,
+    *,
+    team_id: str | None = None,
 ):
     key = f"{document_id}_text"
     if page_idx is not None:
         key += f"_page_{page_idx}"
     ocr_text_bytes = ocr_text.encode("utf-8")
-    await ad.mongodb.save_blob_async(
-        analytiq_client, bucket=OCR_BUCKET, key=key, blob=ocr_text_bytes, metadata=metadata
+    await ad.blobstore.write_blob(
+        analytiq_client, bucket=OCR_BUCKET, key=key, blob=ocr_text_bytes, metadata=metadata, team_id=team_id
     )
     logger.debug(f"OCR text for {document_id} page {page_idx} has been saved.")
 
@@ -178,7 +181,7 @@ async def delete_ocr_text(analytiq_client, document_id: str, page_idx: int = Non
     key = f"{document_id}_text"
     if page_idx is not None:
         key += f"_page_{page_idx}"
-    await ad.mongodb.delete_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+    await ad.blobstore.remove_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
     logger.debug(f"OCR text for {document_id} page {page_idx} has been deleted.")
 
 
@@ -254,19 +257,19 @@ async def save_ocr_text_from_json(
         ]
 
     for page_idx, page_text in sorted(page_text_map.items()):
-        await save_ocr_text(analytiq_client, document_id, page_text, page_idx, metadata)
+        await save_ocr_text(analytiq_client, document_id, page_text, page_idx, metadata, team_id=team_id)
         logger.info(f"{team_id}/{document_id}: OCR text saved for page page_idx={page_idx}")
 
     text = "\n".join(page_text_map[k] for k in sorted(page_text_map))
     logger.info(
         f"{team_id}/{document_id}: Saving full OCR text metadata={metadata} length={len(text)}"
     )
-    await save_ocr_text(analytiq_client, document_id, text, metadata=metadata)
+    await save_ocr_text(analytiq_client, document_id, text, metadata=metadata, team_id=team_id)
     logger.info(f"{team_id}/{document_id}: OCR text save complete")
 
 
 async def get_ocr_metadata(analytiq_client, document_id: str) -> dict:
-    blob = await ad.mongodb.get_blob_async(
+    blob = await ad.blobstore.read_blob(
         analytiq_client, bucket=OCR_BUCKET, key=f"{document_id}_text"
     )
     if blob is None:
@@ -280,7 +283,7 @@ async def get_ocr_metadata(analytiq_client, document_id: str) -> dict:
 
 async def get_ocr_n_pages(analytiq_client, document_id: str) -> int:
     key = f"{document_id}_text"
-    blob = await ad.mongodb.get_blob_async(analytiq_client, bucket=OCR_BUCKET, key=key)
+    blob = await ad.blobstore.read_blob(analytiq_client, bucket=OCR_BUCKET, key=key)
     if blob is None:
         return 0
     if blob.get("metadata") is None:

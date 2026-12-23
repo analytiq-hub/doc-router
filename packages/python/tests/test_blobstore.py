@@ -411,13 +411,19 @@ async def test_the_sweep_leaves_other_environments_rows(test_db, blob_store):
 # -- the configuration ----------------------------------------------------------------------
 
 
-def test_the_tests_never_see_a_real_bucket():
-    assert not os.environ.get("AWS_S3_BUCKET_NAME")
-    assert not os.environ.get("BLOB_BACKEND")
-    assert ad.blobstore.make_blob_store(None) is None
+def test_the_tests_use_the_moto_bucket(default_blob_bucket, moto_s3_endpoint):
+    assert os.environ["AWS_S3_BUCKET_NAME"] == default_blob_bucket
+    assert os.environ["S3_ENDPOINT_URL"] == moto_s3_endpoint
+    assert os.environ["AWS_ACCESS_KEY_ID"] == "testing"
+    assert ad.blobstore.make_blob_store(None).describe().startswith(f"s3://{default_blob_bucket}/")
 
 
 def test_configured_backend(monkeypatch, tmp_path):
+    monkeypatch.delenv("BLOB_BACKEND")
+    monkeypatch.delenv("AWS_S3_BUCKET_NAME")
+    assert ad.blobstore.make_blob_store(None) is None
+    with pytest.raises(BlobStoreError, match="No blob store"):
+        ad.blobstore.require_store()
     assert ad.blobstore.configured_backend({}) is None
     assert ad.blobstore.configured_backend({"AWS_S3_BUCKET_NAME": "b"}) == "s3"
     assert ad.blobstore.configured_backend({"BLOB_BACKEND": "local", "AWS_S3_BUCKET_NAME": "b"}) == "local"
@@ -438,3 +444,19 @@ def test_configured_backend(monkeypatch, tmp_path):
     assert ad.blobstore.describe_configured_store() == "s3://my-bucket/prod/"
     monkeypatch.setenv("ENV", "pytest_" + "0" * 36)
     assert ad.blobstore.describe_configured_store().startswith("misconfigured:")
+
+
+@pytest.mark.asyncio
+async def test_s3_operations_share_one_client_per_event_loop(s3_blob_bucket):
+    """Opening an S3 client costs tens of milliseconds of CPU and a new connection pool: the store
+    reuses one per event loop (tests_scale stalled when every call opened its own)."""
+    store = ad.blobstore.make_s3_store(None, bucket=s3_blob_bucket, env_name="prod", encryption={})
+    async with store._open() as first:
+        pass
+    for i in range(5):
+        await store.put(store.doc_key(TEAM, DOC, f"f{i}.pdf"), b"x")
+    async with store._open() as again:
+        assert again is first
+    other = ad.blobstore.make_s3_store(None, bucket=s3_blob_bucket, env_name="prod", encryption={})
+    async with other._open() as shared:
+        assert shared is first  # same endpoint and settings: the same client

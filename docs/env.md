@@ -186,9 +186,30 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   - Used in startup process (`packages/python/app/startup.py`)
 
 ### `AWS_S3_BUCKET_NAME`
-- **Purpose**: S3 bucket name for file storage
-- **Default**: `"analytiq-data"`
-- **Usage**: AWS S3 operations (`packages/python/analytiq_data/aws/client.py`)
+- **Purpose**: The install's S3 bucket: the blob store keeps document files, OCR output and flow
+  files in it (under `<ENV>/teams/<team_id>/…`), and Textract its scratch copies (`textract/tmp/`).
+  See [blob_storage_backend_plan.md](blob_storage_backend_plan.md)
+- **Default**: none. The app refuses to start without a blob store: set this, or `BLOB_BACKEND=local`
+  and `LOCAL_BLOB_ROOT`
+- **Not editable in System > AWS** (it was until 2026-12-23): changing it would hide every stored
+  document. System > AWS shows it
+
+### `BLOB_BACKEND`
+- **Purpose**: Where document files, OCR output and flow files are kept: `s3` (the bucket above) or
+  `local` (a folder, `LOCAL_BLOB_ROOT`)
+- **Default**: `s3` when `AWS_S3_BUCKET_NAME` is set; otherwise none, and the app refuses to start
+- **Code**: `packages/python/analytiq_data/blobstore/`
+
+### `LOCAL_BLOB_ROOT`
+- **Purpose**: With `BLOB_BACKEND=local`, the folder files are kept in (`<root>/<ENV>/teams/…`).
+  Every process that reads or writes files (the backend, the workers) must see the same folder: one
+  host's disk, an NFS or SMB share, or a Kubernetes `ReadWriteMany` volume
+- **Checked at startup**: the app writes, reads and deletes a test file there, and refuses to start
+  if it cannot
+
+### `AWS_S3_SSE`, `AWS_S3_SSE_KMS_KEY_ID`
+- **Purpose**: Encryption of every S3 write (blob store files and Textract scratch copies), e.g.
+  `aws:kms` with a KMS key id. Empty: the bucket's default encryption
 
 ### `AWS_BEDROCK_API_KEY`
 - **Purpose**: AWS Bedrock API key for LLM services

@@ -1372,7 +1372,8 @@ export interface AWSConfig {
   /** Empty when the instance's IAM role is used (no stored keys). */
   access_key_id: string;
   secret_access_key: string;
-  s3_bucket_name: string;
+  /** GET only: the install's bucket, AWS_S3_BUCKET_NAME (not editable; ignored when sent). */
+  s3_bucket_name?: string;
   created_at: string;
   /** "access_keys": stored IAM user keys; "instance_role": the default chain (EC2 instance role). */
   credentials?: 'access_keys' | 'instance_role';

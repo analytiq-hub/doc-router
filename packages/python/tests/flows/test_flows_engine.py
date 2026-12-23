@@ -1399,7 +1399,7 @@ async def test_persist_run_data_offloads_binaryref_data_and_persists_storage_id(
 
     saved: dict[str, Any] = {}
 
-    async def _fake_save_blob_async(_client, *, bucket: str, key: str, blob: bytes, metadata: dict[str, Any], **_kw):
+    async def _fake_save_blob_async(_client, bucket: str, key: str, blob: bytes, metadata: dict[str, Any] | None = None, **_kw):
         saved["bucket"] = bucket
         saved["key"] = key
         saved["blob"] = blob
@@ -1415,7 +1415,7 @@ async def test_persist_run_data_offloads_binaryref_data_and_persists_storage_id(
     def _fake_get_async_db(_client=None):
         return _FakeDb()
 
-    monkeypatch.setattr(ad.mongodb.blob, "save_blob_async", _fake_save_blob_async)
+    monkeypatch.setattr(ad.blobstore, "write_blob", _fake_save_blob_async)
     monkeypatch.setattr(ad.common, "get_async_db", _fake_get_async_db)
 
     ref = ad.flows.BinaryRef(mime_type="text/plain", file_name="x.txt", data=b"abc")
@@ -1467,13 +1467,13 @@ async def test_persist_run_data_offloads_binaryref_data_and_persists_storage_id(
 async def test_save_execution_binary_blob_writes_flow_blobs(monkeypatch) -> None:
     saved: dict[str, Any] = {}
 
-    async def _fake_save_blob_async(_client, *, bucket: str, key: str, blob: bytes, metadata: dict[str, Any], **_kw):
+    async def _fake_save_blob_async(_client, bucket: str, key: str, blob: bytes, metadata: dict[str, Any] | None = None, **_kw):
         saved["bucket"] = bucket
         saved["key"] = key
         saved["blob"] = blob
         saved["metadata"] = metadata
 
-    monkeypatch.setattr(ad.mongodb.blob, "save_blob_async", _fake_save_blob_async)
+    monkeypatch.setattr(ad.blobstore, "write_blob", _fake_save_blob_async)
 
     ref = await ad.flows.save_execution_binary_blob(
         object(),

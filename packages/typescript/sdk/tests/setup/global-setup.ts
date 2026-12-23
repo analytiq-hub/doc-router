@@ -1,6 +1,7 @@
 import { TestServer, defaultTestConfig } from './test-server';
 import { MongoDBTestSetup } from './mongodb-setup';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 export default async function globalSetup() {
@@ -17,6 +18,10 @@ export default async function globalSetup() {
   process.env.ADMIN_EMAIL = 'test-admin@example.com';
   process.env.ADMIN_PASSWORD = 'test-admin-password-123';
   process.env.SES_FROM_EMAIL = 'test@example.com';
+  // Documents go to a local-disk blob store in a temporary folder: never a real bucket.
+  process.env.BLOB_BACKEND = 'local';
+  process.env.LOCAL_BLOB_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'docrouter-ts-blobs-'));
+  delete process.env.AWS_S3_BUCKET_NAME;
 
   // Start MongoDB setup
   const mongoSetup = new MongoDBTestSetup();

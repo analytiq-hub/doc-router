@@ -70,6 +70,8 @@ async def test_process_llm_msg_fails_when_ocr_required(test_db, mock_auth, setup
         file_key,
         _MINIMAL_PDF,
         metadata={"type": "application/pdf"},
+        team_id=TEST_TEAM_ID,
+        doc_id=document_id,
     )
     await test_db.docs.insert_one(
         {

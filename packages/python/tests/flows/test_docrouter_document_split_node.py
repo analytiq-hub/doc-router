@@ -75,7 +75,7 @@ async def test_execute_emits_one_item_per_page(monkeypatch) -> None:
 
     saved_blobs: list[dict[str, Any]] = []
 
-    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name):
+    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name, **_kw):
         saved_blobs.append(
             {
                 "execution_id": execution_id,
@@ -128,7 +128,7 @@ async def test_execute_respects_start_stop_step(monkeypatch) -> None:
         paired_item=None,
     )
 
-    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name):
+    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name, **_kw):
         return ad.flows.BinaryRef(mime_type=mime_type, file_name=file_name, data=blob)
 
     monkeypatch.setattr(ad.flows, "save_execution_binary_blob", fake_save_blob)
@@ -162,7 +162,7 @@ async def test_execute_stop_zero_splits_all_pages(monkeypatch) -> None:
         paired_item=None,
     )
 
-    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name):
+    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name, **_kw):
         return ad.flows.BinaryRef(mime_type=mime_type, file_name=file_name, data=blob)
 
     monkeypatch.setattr(ad.flows, "save_execution_binary_blob", fake_save_blob)
@@ -227,7 +227,7 @@ async def test_execute_empty_pdf_passthrough_assigns_item_index(monkeypatch) -> 
 
     saved_indices: list[int] = []
 
-    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name):
+    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name, **_kw):
         saved_indices.append(item_index)
         return ad.flows.BinaryRef(mime_type=mime_type, file_name=file_name, data=blob)
 
@@ -266,7 +266,7 @@ async def test_execute_empty_slice_silently_drops_input_item(monkeypatch) -> Non
         paired_item=None,
     )
 
-    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name):
+    async def fake_save_blob(_client, *, execution_id, node_id, item_index, property_name, blob, mime_type, file_name, **_kw):
         return ad.flows.BinaryRef(mime_type=mime_type, file_name=file_name, data=blob)
 
     monkeypatch.setattr(ad.flows, "save_execution_binary_blob", fake_save_blob)

@@ -172,6 +172,7 @@ async def _persist_batch_node_delta_mongo(
             node_id=node_id,
             base_lane_index=prior_completed_count,
             analytiq_client=context.analytiq_client,
+            team_id=getattr(context, "team_id", None),
         )
 
     node_path = f"run_data.{node_id}"

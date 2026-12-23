@@ -90,7 +90,7 @@ async def run_ocr(analytiq_client, team_id: str, doc_id: str) -> dict:
     )
 
     metadata = ad.ocr.ocr_blob_metadata(cfg, team_id=team_id)
-    await ad.ocr.save_ocr_json(analytiq_client, doc_id, payload, metadata=metadata, encoding="json")
+    await ad.ocr.save_ocr_json(analytiq_client, doc_id, payload, metadata=metadata, encoding="json", team_id=team_id)
     await ad.ocr.save_ocr_text_from_json(
         analytiq_client,
         doc_id,

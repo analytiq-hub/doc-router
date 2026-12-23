@@ -199,6 +199,8 @@ async def _save_single_uploaded_document(
         file_name=mongo_file_name,
         blob=content,
         metadata=file_metadata,
+        team_id=team_id,
+        doc_id=document_id,
     )
 
     if mime_type == "application/pdf":
@@ -209,7 +211,9 @@ async def _save_single_uploaded_document(
         pdf_blob = ad.common.file.convert_to_pdf(content, ext)
         pdf_id = ad.common.create_id()
         pdf_file_name = f"{pdf_id}.pdf"
-        await ad.common.save_file_async(analytiq_client, pdf_file_name, pdf_blob, file_metadata)
+        await ad.common.save_file_async(
+            analytiq_client, pdf_file_name, pdf_blob, file_metadata, team_id=team_id, doc_id=document_id
+        )
 
     document_metadata = {
         "_id": ObjectId(document_id),

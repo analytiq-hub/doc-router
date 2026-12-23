@@ -98,10 +98,13 @@ UPLOAD_DIR = "data"
 async def lifespan(app):
     # PUBLIC_URL (formerly NEXTAUTH_URL) must be set in production; refuse to start otherwise.
     ad.common.check_public_url()
+    # Documents are kept in the blob store: refuse to start without one (S3 or a local disk).
+    ad.blobstore.require_store()
     # Check MongoDB connectivity first
     await check_mongodb_connection(MONGODB_URI)
 
     analytiq_client = ad.common.get_analytiq_client()
+    await ad.blobstore.check_store_at_startup(analytiq_client)
     await startup.setup_admin(analytiq_client)
     # AWS Marketplace mode: every team is enterprise (no credits or plans).
     await ensure_team_types(ad.common.get_async_db(analytiq_client))

@@ -149,7 +149,6 @@ async def setup_api_creds(analytiq_client):
                 "type": "aws",
                 "access_key_id": encrypted_access_key,
                 "secret_access_key": encrypted_secret_key,
-                "s3_bucket_name": aws_s3_bucket,
                 "created_at": datetime.now(UTC),
             }
 

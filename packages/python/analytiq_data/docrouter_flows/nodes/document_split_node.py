@@ -210,6 +210,7 @@ class DocRouterDocumentSplitNode:
                 for page in pages:
                     page_ref = await ad.flows.save_execution_binary_blob(
                         context.analytiq_client,
+                        team_id=context.team_id,
                         execution_id=context.file_owner_id,
                         node_id=str(node["id"]),
                         item_index=output_item_index,

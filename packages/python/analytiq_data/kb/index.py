@@ -184,9 +184,14 @@ async def ocr_version(analytiq_client, doc: dict) -> str | None:
     doc_id = str(doc["_id"])
     if not ad.common.doc.ocr_supported(doc.get("user_file_name", "")):
         return f"file:{doc.get('mongo_file_name')}"
-    files = _db(analytiq_client)[f"{OCR_BUCKET}.files"]
+    db = _db(analytiq_client)
     for key in (f"{doc_id}_json", f"{doc_id}_list"):
-        found = await files.find_one({"filename": key}, {"_id": 1})
+        # In the blob store: its content (a new OCR result with other text is another version).
+        row = await ad.blobstore.find_blob(db, OCR_BUCKET, key)
+        if row:
+            return f"sha256:{row['sha256']}"
+        # Not yet moved out of GridFS: the GridFS file's id, as before.
+        found = await db[f"{OCR_BUCKET}.files"].find_one({"filename": key}, {"_id": 1})
         if found:
             return str(found["_id"])
     return None
@@ -348,7 +353,7 @@ async def _run_ocr(analytiq_client, doc: dict):
     await ad.common.doc.update_doc_state(analytiq_client, doc_id, ad.common.doc.DOCUMENT_STATE_OCR_PROCESSING)
     ocr_cfg = await ad.ocr.fetch_team_ocr_config(analytiq_client, team_id)
     ocr_json = await ad.ocr.run_document_ocr(analytiq_client, file["blob"], team_id=team_id, document_id=doc_id, cfg=ocr_cfg)
-    await ad.ocr.save_ocr_json(analytiq_client, doc_id, ocr_json, metadata=ad.ocr.ocr_blob_metadata(ocr_cfg))
+    await ad.ocr.save_ocr_json(analytiq_client, doc_id, ocr_json, metadata=ad.ocr.ocr_blob_metadata(ocr_cfg), team_id=team_id)
     await ad.ocr.save_ocr_text_from_json(
         analytiq_client, doc_id, ocr_json, force=True, team_id=team_id, ocr_type=ocr_cfg.mode, ocr_cfg=ocr_cfg
     )

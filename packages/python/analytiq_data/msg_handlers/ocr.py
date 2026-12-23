@@ -197,6 +197,7 @@ async def process_ocr_msg(analytiq_client, msg, force:bool=False, ocr_only:bool=
                 document_id,
                 ocr_json,
                 metadata=ad.ocr.ocr_blob_metadata(ocr_cfg),
+                team_id=team_id,
             )
             logger.info(f"OCR list for {document_id} has been saved.")
 

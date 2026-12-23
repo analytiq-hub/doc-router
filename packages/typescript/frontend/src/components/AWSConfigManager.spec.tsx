@@ -88,8 +88,8 @@ describe('AWSConfigManager regions', () => {
     fireEvent.change(screen.getByLabelText('Bedrock region'), { target: { value: ' eu-central-1 ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(createAWSConfig).toHaveBeenCalled())
+    expect(createAWSConfig.mock.calls[0][0]).not.toHaveProperty('s3_bucket_name')
     expect(createAWSConfig.mock.calls[0][0]).toMatchObject({
-      s3_bucket_name: 'my-bucket',
       region: 'eu-west-1',
       bedrock_region: 'eu-central-1',
       bedrock_scope: '',

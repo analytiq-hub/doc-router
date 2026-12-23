@@ -398,7 +398,7 @@ def test_pin_cleanup_removes_blob_when_storage_key_uses_prior_upload_revision(mo
     assert r2.status_code == 200, r2.text
     rev_b = r2.json()["revision"]["flow_revid"]
 
-    with patch("app.routes.flows.ad.mongodb.blob.delete_blob_async", side_effect=capture_delete):
+    with patch("app.routes.flows.ad.blobstore.remove_blob", side_effect=capture_delete):
         r3 = client.put(
             f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
             json={
@@ -431,7 +431,7 @@ async def test_delete_flow_removes_associated_flow_pins_blobs(flow_with_revision
     key = r_up.json()["storage_id"].split(":", 1)[1]
 
     aq_client = ad.common.get_analytiq_client()
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_pins", key) is not None
+    assert await ad.blobstore.read_blob(aq_client, "flow_pins", key) is not None
 
     r_del = client.delete(
         f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
@@ -439,4 +439,4 @@ async def test_delete_flow_removes_associated_flow_pins_blobs(flow_with_revision
     )
     assert r_del.status_code == 200, r_del.text
 
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_pins", key) is None
+    assert await ad.blobstore.read_blob(aq_client, "flow_pins", key) is None

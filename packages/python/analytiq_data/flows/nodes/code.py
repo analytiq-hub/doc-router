@@ -255,6 +255,7 @@ async def _stored_file(
         ) from None
     ref = await ad.flows.save_execution_binary_blob(
         context.analytiq_client,
+        team_id=context.team_id,
         execution_id=str(context.execution_id or ""),
         node_id=node_id,
         item_index=item_index,

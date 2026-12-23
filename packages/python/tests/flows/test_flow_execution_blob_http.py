@@ -145,6 +145,8 @@ async def test_execution_blob_files_roundtrip(flow_with_execution, mock_auth, te
         file_key,
         payload,
         metadata={"type": "application/pdf"},
+        team_id=TEST_TEAM_ID,
+        doc_id=document_id,
     )
     await db.docs.insert_one(
         {
@@ -181,7 +183,9 @@ async def test_execution_blob_files_wrong_team_not_found(flow_with_execution, mo
     aq_client = ad.common.get_analytiq_client()
     db = ad.common.get_async_db()
 
-    await ad.common.save_file_async(aq_client, file_key, b"x", metadata={"type": "application/pdf"})
+    await ad.common.save_file_async(
+        aq_client, file_key, b"x", metadata={"type": "application/pdf"}, team_id=other_team, doc_id=document_id
+    )
     await db.docs.insert_one(
         {
             "_id": ObjectId(document_id),

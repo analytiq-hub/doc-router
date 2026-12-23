@@ -73,8 +73,8 @@ async def _has_ocr(analytiq_client, doc_ids: list[str]) -> set[str]:
     if not doc_ids:
         return set()
     names = [f"{d}{suffix}" for d in doc_ids for suffix in ("_json", "_list")]
-    found = _db(analytiq_client)["ocr.files"].find({"filename": {"$in": names}}, {"filename": 1})
-    return {f["filename"].rsplit("_", 1)[0] async for f in found}
+    found = await ad.blobstore.find_metadata(analytiq_client, "ocr", names)
+    return {name.rsplit("_", 1)[0] for name in found}
 
 
 async def check_scope_size(analytiq_client, team_id: str, scope: Scope | Sequence[Scope], cfg: KbConfig) -> list[dict]:

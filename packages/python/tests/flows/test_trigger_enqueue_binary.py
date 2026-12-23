@@ -13,10 +13,10 @@ from analytiq_data.flows.triggers.enqueue import serialize_flow_items_for_trigge
 async def test_serialize_flow_items_for_trigger_offloads_binary(monkeypatch) -> None:
     saved: list[dict] = []
 
-    async def _fake_save(_client, *, bucket, key, blob, metadata=None):
-        saved.append({"bucket": bucket, "key": key, "blob": blob, "metadata": metadata})
+    async def _fake_save(_client, bucket, key, blob, metadata=None, **kw):
+        saved.append({"bucket": bucket, "key": key, "blob": blob, "metadata": metadata, "team_id": kw.get("team_id")})
 
-    monkeypatch.setattr(ad.mongodb.blob, "save_blob_async", _fake_save)
+    monkeypatch.setattr(ad.blobstore, "write_blob", _fake_save)
 
     items = [
         [
@@ -44,6 +44,7 @@ async def test_serialize_flow_items_for_trigger_offloads_binary(monkeypatch) -> 
         execution_id="exec1",
         trigger_node_id="trig1",
         analytiq_client=object(),
+        team_id="team1",
     )
 
     assert len(saved) == 2

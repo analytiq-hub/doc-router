@@ -1,4 +1,5 @@
-"""AWS configuration API: IAM user keys, or only a bucket (the EC2 instance role)."""
+"""AWS configuration API: IAM user keys, or the EC2 instance role. The bucket is AWS_S3_BUCKET_NAME,
+shown and never stored."""
 
 import pytest
 
@@ -15,7 +16,8 @@ SECRET = "Ab1+" * 10
 
 
 @pytest.mark.asyncio
-async def test_bucket_only_uses_instance_role(test_db, mock_auth):
+async def test_bucket_only_uses_instance_role(test_db, mock_auth, default_blob_bucket):
+    """A bucket sent by an older client is ignored: the bucket is AWS_S3_BUCKET_NAME."""
     r = client.post(URL, json={"s3_bucket_name": "my-bucket"}, headers=get_auth_headers())
     assert r.status_code == 200, r.text
     cfg = client.get(URL, headers=get_auth_headers()).json()
@@ -24,7 +26,7 @@ async def test_bucket_only_uses_instance_role(test_db, mock_auth):
     assert cfg == {
         "access_key_id": "",
         "secret_access_key": "",
-        "s3_bucket_name": "my-bucket",
+        "s3_bucket_name": default_blob_bucket,
         "credentials": "instance_role",
         "region": "",
         "bedrock_region": "",
@@ -33,10 +35,11 @@ async def test_bucket_only_uses_instance_role(test_db, mock_auth):
     assert effective["bedrock_scope"] == "global" and effective["ses"] == effective["region"]
     doc = await test_db.cloud_config.find_one({"type": "aws"})
     assert "access_key_id" not in doc and "secret_access_key" not in doc
+    assert "s3_bucket_name" not in doc
 
 
 @pytest.mark.asyncio
-async def test_keys_then_instance_role(test_db, mock_auth):
+async def test_keys_then_instance_role(test_db, mock_auth, default_blob_bucket):
     r = client.post(
         URL,
         json={"access_key_id": KEY_ID, "secret_access_key": SECRET, "s3_bucket_name": "b1"},
@@ -52,7 +55,7 @@ async def test_keys_then_instance_role(test_db, mock_auth):
                     headers=get_auth_headers())
     assert r.status_code == 200, r.text
     cfg = client.get(URL, headers=get_auth_headers()).json()
-    assert cfg["credentials"] == "instance_role" and cfg["s3_bucket_name"] == "b2"
+    assert cfg["credentials"] == "instance_role" and cfg["s3_bucket_name"] == default_blob_bucket
 
 
 @pytest.mark.asyncio
@@ -62,7 +65,6 @@ async def test_keys_then_instance_role(test_db, mock_auth):
         {"access_key_id": KEY_ID, "s3_bucket_name": "b"},  # secret missing
         {"secret_access_key": SECRET, "s3_bucket_name": "b"},  # key ID missing
         {"access_key_id": "short", "secret_access_key": SECRET, "s3_bucket_name": "b"},
-        {"s3_bucket_name": "  "},
     ],
 )
 async def test_invalid(test_db, mock_auth, body):
@@ -92,7 +94,8 @@ async def test_edit_settings_keeps_the_stored_secret(test_db, mock_auth):
     assert after["secret_access_key"] == before["secret_access_key"]
     keys = await ad.cloud.get_aws_config_dict(ad.common.get_analytiq_client())
     assert (keys["aws_access_key_id"], keys["aws_secret_access_key"]) == (KEY_ID, SECRET)
-    assert (after["s3_bucket_name"], after["region"]) == ("b2", "eu-west-1")
+    assert after["region"] == "eu-west-1"
+    assert "s3_bucket_name" not in after  # "b2" is ignored: the bucket is not editable
 
 
 @pytest.mark.asyncio

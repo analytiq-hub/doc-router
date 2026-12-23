@@ -35,9 +35,17 @@ async def get_file_async(analytiq_client, file_name: str) -> dict:
         dict
             file dataset metadata    
     """
-    return await ad.mongodb.get_blob_async(analytiq_client, bucket="files", key=file_name)
+    return await ad.blobstore.read_blob(analytiq_client, "files", file_name)
 
-async def save_file_async(analytiq_client, file_name:str, blob:bytes, metadata:dict):
+async def save_file_async(
+    analytiq_client,
+    file_name: str,
+    blob: bytes,
+    metadata: dict,
+    *,
+    team_id: str | None = None,
+    doc_id: str | None = None,
+):
     """
     Save the file asynchronously
     
@@ -50,8 +58,13 @@ async def save_file_async(analytiq_client, file_name:str, blob:bytes, metadata:d
             file blob
         metadata : dict
             file metadata
+        team_id, doc_id:
+            the document's team and id; found from the ``docs`` row when not given (a new
+            document's files are saved before its row, so its upload passes them)
     """
-    await ad.mongodb.save_blob_async(analytiq_client, bucket="files", key=file_name, blob=blob, metadata=metadata)
+    await ad.blobstore.write_blob(
+        analytiq_client, "files", file_name, blob, metadata, team_id=team_id, doc_id=doc_id
+    )
     logger.debug(f"File {file_name} has been saved.")
 
 async def delete_file_async(analytiq_client, file_name:str):
@@ -64,7 +77,7 @@ async def delete_file_async(analytiq_client, file_name:str):
         file_name : str
             File name
     """
-    await ad.mongodb.delete_blob_async(analytiq_client, bucket="files", key=file_name)
+    await ad.blobstore.remove_blob(analytiq_client, "files", file_name)
     logger.debug(f"File {file_name} has been deleted.")
 
 async def upload_file_async(analytiq_client, file_path: str, file_type: str = "application/pdf"):
@@ -99,8 +112,8 @@ async def upload_file_async(analytiq_client, file_path: str, file_type: str = "a
         "updated_at": datetime.now(UTC)
     }
 
-    # Save the file using the save_file function
-    await save_file_async(analytiq_client, file_name, blob, metadata)
+    # A development helper for files no document owns: kept in GridFS, outside the blob store.
+    await ad.mongodb.save_blob_async(analytiq_client, bucket="files", key=file_name, blob=blob, metadata=metadata)
 
 async def download_file_async(analytiq_client, file_name: str, output_path: str):
     """

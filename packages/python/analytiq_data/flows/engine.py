@@ -493,9 +493,12 @@ async def save_execution_binary_blob(
     blob: bytes,
     mime_type: str,
     file_name: str | None = None,
+    team_id: str | None = None,
 ) -> "ad.flows.BinaryRef":
     """
-    Upload bytes to GridFS ``flow_blobs`` for this execution and return a by-reference ``BinaryRef``.
+    Save bytes as a ``flow_blobs`` file of this execution and return a by-reference ``BinaryRef``.
+
+    ``team_id`` is the execution's team (found from its row when not given).
 
     Key shape matches ``_offload_binary_refs`` so execution blob download and purge stay consistent.
     When ``analytiq_client`` is None (engine unit tests without Mongo), returns inline ``data`` instead.
@@ -510,16 +513,17 @@ async def save_execution_binary_blob(
             file_size=len(blob),
         )
     key = f"{execution_id}/{node_id}/{item_index}/{property_name}"
-    await ad.mongodb.blob.save_blob_async(
+    await ad.blobstore.write_blob(
         analytiq_client,
-        bucket="flow_blobs",
-        key=key,
-        blob=blob,
-        metadata={
+        "flow_blobs",
+        key,
+        blob,
+        {
             "mime_type": mime_type,
             "file_name": fname,
             "file_size": len(blob),
         },
+        team_id=team_id,
     )
     return ad.flows.BinaryRef(
         mime_type=mime_type,
@@ -961,8 +965,10 @@ async def offload_flow_items_binary_refs(
     node_id: str,
     base_lane_index: int,
     analytiq_client: Any,
+    team_id: str | None = None,
 ) -> None:
-    """Upload inline ``BinaryRef.data`` for a contiguous slice of one output lane."""
+    """Save inline ``BinaryRef.data`` for a contiguous slice of one output lane as ``flow_blobs``
+    files (``team_id``: the execution's team, found from its row when not given)."""
 
     for offset, item in enumerate(items):
         if not isinstance(item, ad.flows.FlowItem):
@@ -978,16 +984,17 @@ async def offload_flow_items_binary_refs(
                 continue
             key = f"{execution_id}/{node_id}/{lane_index}/{prop}"
             ref.file_size = len(ref.data)
-            await ad.mongodb.blob.save_blob_async(
+            await ad.blobstore.write_blob(
                 analytiq_client,
-                bucket="flow_blobs",
-                key=key,
-                blob=ref.data,
-                metadata={
+                "flow_blobs",
+                key,
+                ref.data,
+                {
                     "mime_type": ref.mime_type,
                     "file_name": ref.file_name or "",
                     "file_size": ref.file_size,
                 },
+                team_id=team_id,
             )
             ref.storage_id = f"flow_blobs:{key}"
             ref.data = None
@@ -997,9 +1004,10 @@ async def _offload_binary_refs(
     run_data: dict[str, Any],
     execution_id: str,
     analytiq_client: Any,
+    team_id: str | None = None,
 ) -> None:
     """
-    Walk in-memory `run_data` and upload any inline `BinaryRef.data` to GridFS `flow_blobs`.
+    Walk in-memory `run_data` and save any inline `BinaryRef.data` as `flow_blobs` files.
 
     Mutates `BinaryRef` objects in-place:
     - If `ref.data` is set and `ref.storage_id` is empty, saves bytes to GridFS, sets `storage_id`, clears `data`.
@@ -1024,6 +1032,7 @@ async def _offload_binary_refs(
                 node_id=str(node_id),
                 base_lane_index=0,
                 analytiq_client=analytiq_client,
+                team_id=team_id,
             )
 
 
@@ -1041,7 +1050,7 @@ async def persist_run_data(
         return
 
     db = ad.common.get_async_db(context.analytiq_client)
-    await _offload_binary_refs(run_data, context.file_owner_id, context.analytiq_client)
+    await _offload_binary_refs(run_data, context.file_owner_id, context.analytiq_client, context.team_id)
     stored = _bson_serialize_run_data(run_data)
     patch: dict[str, Any] = {
         "run_data": stored,

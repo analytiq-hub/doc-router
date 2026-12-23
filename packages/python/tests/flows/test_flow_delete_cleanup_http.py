@@ -149,8 +149,8 @@ async def test_delete_flow_removes_all_associated_data(flow_with_associated_data
     db = ad.common.get_async_db()
     aq_client = ad.common.get_analytiq_client()
 
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_pins", pin_key) is not None
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", exec_blob_key) is not None
+    assert await ad.blobstore.read_blob(aq_client, "flow_pins", pin_key) is not None
+    assert await ad.blobstore.read_blob(aq_client, "flow_blobs", exec_blob_key) is not None
 
     r = client.delete(
         f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}",
@@ -168,8 +168,8 @@ async def test_delete_flow_removes_all_associated_data(flow_with_associated_data
     assert await db.flow_trigger_leases.count_documents({"flow_id": flow_id}) == 0
     assert await db.flow_webhook_routes.count_documents({"_id": "cleanup-test-leaf"}) == 0
 
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_pins", pin_key) is None
-    assert await ad.mongodb.blob.get_blob_async(aq_client, "flow_blobs", exec_blob_key) is None
+    assert await ad.blobstore.read_blob(aq_client, "flow_pins", pin_key) is None
+    assert await ad.blobstore.read_blob(aq_client, "flow_blobs", exec_blob_key) is None
 
     r_get = client.get(
         f"/v0/teams/{TEST_TEAM_ID}/flows/{flow_id}/executions/{exec_id}",

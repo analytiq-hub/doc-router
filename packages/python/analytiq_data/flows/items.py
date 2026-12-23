@@ -150,7 +150,7 @@ async def get_binary_stream(ref: BinaryRef, analytiq_client: Any, *, team_id: st
     import analytiq_data as ad
 
     await assert_storage_id_in_team(analytiq_client, sid, team_id)
-    result = await ad.mongodb.blob.get_blob_async(analytiq_client, bucket=bucket, key=key)
+    result = await ad.blobstore.read_blob(analytiq_client, bucket, key)
     if not result:
         raise ValueError(f"Binary blob not found for storage_id={sid!r}")
     blob = result.get("blob")
