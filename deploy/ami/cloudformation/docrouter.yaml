@@ -186,7 +186,8 @@ Resources:
         - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH for administrators }
       Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-docrouter" }]
 
-  # --- S3 bucket: Textract's input is staged under textract/tmp/ (deleted after OCR); documents later ---
+  # --- S3 bucket: documents, OCR output and flow files under prod/ (the blob store); Textract's
+  # scratch copies under textract/tmp/ (deleted after OCR) ---
   Bucket:
     Type: AWS::S3::Bucket
     DeletionPolicy: Delete  # deleting the stack stops here if the bucket is not empty

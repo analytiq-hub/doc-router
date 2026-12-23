@@ -14,6 +14,13 @@ data:
   DOCROUTER_WORKERS_ENABLED: {{ .Values.config.docrouterWorkersEnabled | quote }}
   N_UVICORN_WORKERS: {{ .Values.config.nUvicornWorkers | quote }}
   AWS_S3_BUCKET_NAME: {{ .Values.config.appBucketName | quote }}
+  BLOB_BACKEND: {{ include "doc-router.blobBackend" . | quote }}
+{{- if eq (include "doc-router.blobBackend" .) "local" }}
+  LOCAL_BLOB_ROOT: {{ .Values.storage.local.mountPath | quote }}
+{{- end }}
+{{- if .Values.config.s3SseKmsKeyId }}
+  AWS_S3_SSE_KMS_KEY_ID: {{ .Values.config.s3SseKmsKeyId | quote }}
+{{- end }}
   AWS_REGION: {{ .Values.config.region | quote }}
 {{- if .Values.config.bedrockRegion }}
   AWS_BEDROCK_REGION: {{ .Values.config.bedrockRegion | quote }}

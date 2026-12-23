@@ -562,6 +562,7 @@ async def main():
         supervisor.cancel()
         await pool.shutdown()
         await asyncio.gather(supervisor, return_exceptions=True)
+        await ad.blobstore.close_clients()
 
 if __name__ == "__main__":
     # Configure logging to ensure it's visible

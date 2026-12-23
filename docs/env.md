@@ -208,6 +208,8 @@ The DocRouter project uses a single `.env` file at the project root that is shar
   host's disk, an NFS or SMB share, or a Kubernetes `ReadWriteMany` volume
 - **Checked at startup**: the app writes, reads and deletes a test file there, and refuses to start
   if it cannot
+- **Docker Compose**: the folder is `/data/blobs` in the containers, the `doc-router-blobs` volume or
+  the host folder `LOCAL_BLOB_PATH`. **Helm**: `storage.backend: local` (see `deploy/README.md`)
 
 ### `AWS_S3_SSE`, `AWS_S3_SSE_KMS_KEY_ID`
 - **Purpose**: Encryption of every S3 write (blob store files and Textract scratch copies), e.g.

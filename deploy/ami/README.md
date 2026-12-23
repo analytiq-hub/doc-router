@@ -110,6 +110,25 @@ pair removed, the test KMS key scheduled for deletion after 7 days). The AMI mus
 shared with the test account; for a Region other than `us-east-1`, copy it from the seller account first
 (see the runbook, step 3).
 
+## Document files (the blob store)
+
+The instance keeps document files, OCR output and flow files in the stack's bucket under `prod/`
+(`BLOB_BACKEND` unset, `AWS_S3_BUCKET_NAME` from the stack; docs/blob_storage_backend_plan.md).
+An instance upgraded from a release that kept them in MongoDB (GridFS) reads the older ones from
+GridFS until they are moved:
+
+```bash
+cd /opt/docrouter
+DC="sudo docker compose -f docker-compose.embedded.yml -f docker-compose.ami.yml --env-file .env"
+$DC exec backend sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli migrate --from gridfs --to s3"
+$DC exec backend sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli status"
+sudo docrouter-backup     # then, when satisfied:
+$DC exec -it backend sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli purge --from gridfs"
+```
+
+`docrouter-backup` backs up the database only: the documents are in the bucket, which deleting the
+stack does not remove while it holds files.
+
 ## Release bundle
 
 `deploy/ami/build-bundle.sh <version>` → `dist/docrouter-ami-bundle-<version>.tar.gz` (+ `.sha256`).

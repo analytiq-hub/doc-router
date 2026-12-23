@@ -7,6 +7,7 @@ a real bucket: ``isolated_blob_store_env`` clears the developer's settings.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -460,3 +461,17 @@ async def test_s3_operations_share_one_client_per_event_loop(s3_blob_bucket):
     other = ad.blobstore.make_s3_store(None, bucket=s3_blob_bucket, env_name="prod", encryption={})
     async with other._open() as shared:
         assert shared is first  # same endpoint and settings: the same client
+
+
+@pytest.mark.asyncio
+async def test_close_clients_closes_the_loops_s3_client(s3_blob_bucket):
+    """A command closes its S3 client before its loop ends (no unclosed-session noise at exit)."""
+    from analytiq_data.blobstore import factory
+
+    store = ad.blobstore.make_s3_store(None, bucket=s3_blob_bucket, env_name="prod", encryption={})
+    await store.put(store.doc_key(TEAM, DOC, "f.pdf"), b"x")
+    loop = asyncio.get_running_loop()
+    assert factory._loop_clients.get(loop)
+    await ad.blobstore.close_clients()
+    assert not factory._loop_clients.get(loop)
+    assert await store.get(store.doc_key(TEAM, DOC, "f.pdf")) == b"x"  # a new client opens as needed

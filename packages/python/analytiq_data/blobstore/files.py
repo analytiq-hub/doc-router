@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from typing import Any
 
 from bson import ObjectId
@@ -30,6 +31,23 @@ from . import registry
 logger = logging.getLogger(__name__)
 
 _stores: dict[tuple, BlobStore] = {}
+# Whether `uv run blobstore purge --from gridfs` emptied GridFS, per database: the app then stops
+# reading it. Checked at most once a minute.
+_GRIDFS_RECHECK_SECS = 60.0
+_gridfs_retired: dict[str, tuple[bool, float]] = {}
+
+
+async def gridfs_retired(db: Any) -> bool:
+    """True once GridFS has been purged (``blobstore_state`` ``gridfs.purged_at``)."""
+    name = getattr(db, "name", "")
+    cached = _gridfs_retired.get(name)
+    now = time.monotonic()
+    if cached is not None and (cached[0] or now - cached[1] < _GRIDFS_RECHECK_SECS):
+        return cached[0]
+    state = await db["blobstore_state"].find_one({"_id": "gridfs"}, {"purged_at": 1})
+    retired = bool(state and state.get("purged_at"))
+    _gridfs_retired[name] = (retired, now)
+    return retired
 
 
 def _config_key() -> tuple:
@@ -179,6 +197,8 @@ async def read_blob(analytiq_client: Any, bucket: str, key: str) -> dict[str, An
             return found
     import analytiq_data as ad
 
+    if await gridfs_retired(db):
+        return None
     return await ad.mongodb.blob.get_blob_async(analytiq_client, bucket=bucket, key=key)
 
 
@@ -204,7 +224,8 @@ async def remove_blobs_by_prefix(analytiq_client: Any, bucket: str, prefix: str)
                 deleted += 1
     import analytiq_data as ad
 
-    deleted += await ad.mongodb.blob.delete_blobs_by_prefix_async(analytiq_client, bucket=bucket, prefix=prefix)
+    if not await gridfs_retired(db):
+        deleted += await ad.mongodb.blob.delete_blobs_by_prefix_async(analytiq_client, bucket=bucket, prefix=prefix)
     return deleted
 
 
@@ -232,7 +253,7 @@ async def find_metadata(analytiq_client: Any, bucket: str, keys: list[str]) -> d
         {"bucket": bucket, "key": {"$in": keys}, "state": registry.STATE_STORED}, {"key": 1, "metadata": 1}
     ):
         found[str(row["key"])] = dict(row.get("metadata") or {})
-    rest = [k for k in keys if k not in found]
+    rest = [] if await gridfs_retired(db) else [k for k in keys if k not in found]
     if rest:
         async for row in db[f"{bucket}.files"].find({"filename": {"$in": rest}}, {"filename": 1, "metadata": 1}):
             found.setdefault(str(row["filename"]), dict(row.get("metadata") or {}))
@@ -243,6 +264,6 @@ async def _remove_gridfs(analytiq_client: Any, bucket: str, key: str) -> None:
     import analytiq_data as ad
 
     db = _db(analytiq_client)
-    if await db[f"{bucket}.files"].find_one({"filename": key}, {"_id": 1}) is None:
+    if await gridfs_retired(db) or await db[f"{bucket}.files"].find_one({"filename": key}, {"_id": 1}) is None:
         return
     await ad.mongodb.blob.delete_blob_async(analytiq_client, bucket=bucket, key=key)

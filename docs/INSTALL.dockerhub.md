@@ -53,7 +53,9 @@ This will:
 - `MISTRAL_API_KEY` - Mistral API key
 - `AWS_ACCESS_KEY_ID` - AWS access key for S3/Textract
 - `AWS_SECRET_ACCESS_KEY` - AWS secret key
-- `AWS_S3_BUCKET_NAME` - S3 bucket name
+- `AWS_S3_BUCKET_NAME` - S3 bucket name: document files, OCR output and flow files are kept there
+  (required, unless `BLOB_BACKEND=local` keeps them in a folder, `LOCAL_BLOB_ROOT`; see
+  [env.md](env.md))
 - `SES_FROM_EMAIL` - AWS SES email for sending emails
 - `STRIPE_SECRET_KEY` - Stripe secret key
 - `STRIPE_WEBHOOK_SECRET` - Stripe webhook secret

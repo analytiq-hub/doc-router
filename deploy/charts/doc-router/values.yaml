@@ -44,8 +44,20 @@ config:
   bedrockScope: ""                      # optional; Bedrock inference profiles: global | geo ("": global)
                                         # (these three are defaults; values saved in System > AWS win)
   s3ServerSideEncryption: ""            # optional; SSE header on S3 uploads: "aws:kms" or "AES256"
+  s3SseKmsKeyId: ""                     # optional; the KMS key every S3 upload names (with aws:kms)
   corsOriginsExtra: ""                  # comma-separated extra CORS origins, e.g. https://make.powerautomate.com
   flowCodeRunner: "wasi"                # flows.code sandbox: wasi (default) | local (NO sandbox) | disabled
   flowCodeAllowUnsandboxed: ""          # "true" required for flowCodeRunner=local (trusted single-tenant only)
   flowCodeExternalAllow: ""             # optional; extra modules, importable only with flowCodeRunner=local (e.g. fitz)
   flowCodeBuiltinsDeny: ""              # optional; flows.code builtins deny list override
+
+# Where document files, OCR output and flow files are kept (docs/blob_storage_backend_plan.md).
+storage:
+  backend: s3                 # s3: config.appBucketName | local: the volume below
+  local:
+    mountPath: /data/blobs
+    # Every backend pod (with its queue workers) reads and writes the same files, so the volume
+    # must be ReadWriteMany: an NFS, EFS, CephFS or Longhorn storage class, or an existing claim.
+    existingClaim: ""         # use this PersistentVolumeClaim instead of creating one
+    storageClass: ""          # required to create one: a class that supports ReadWriteMany
+    size: 100Gi

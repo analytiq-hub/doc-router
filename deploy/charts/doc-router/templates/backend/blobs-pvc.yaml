@@ -1,0 +1,22 @@
+{{- if and (eq (include "doc-router.blobBackend" .) "local") (not .Values.storage.local.existingClaim) }}
+{{- if not .Values.storage.local.storageClass }}
+{{- fail "storage.backend=local needs storage.local.storageClass (a class that supports ReadWriteMany: NFS, EFS, CephFS, Longhorn) or storage.local.existingClaim" }}
+{{- end }}
+# Document files with storage.backend=local: shared by every backend pod (ReadWriteMany).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "doc-router.blobClaim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "doc-router.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # uninstalling the chart keeps the documents
+spec:
+  accessModes:
+  - ReadWriteMany
+  storageClassName: {{ .Values.storage.local.storageClass | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.local.size }}
+{{- end }}

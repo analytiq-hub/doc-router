@@ -46,6 +46,11 @@ spec:
             - ALL
         resources:
           {{- toYaml .Values.resources.backend | nindent 10 }}
+        {{- if eq (include "doc-router.blobBackend" .) "local" }}
+        volumeMounts:
+        - name: blobs
+          mountPath: {{ .Values.storage.local.mountPath }}
+        {{- end }}
         livenessProbe:
           httpGet:
             path: /docs
@@ -62,3 +67,9 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
+      {{- if eq (include "doc-router.blobBackend" .) "local" }}
+      volumes:
+      - name: blobs
+        persistentVolumeClaim:
+          claimName: {{ include "doc-router.blobClaim" . }}
+      {{- end }}

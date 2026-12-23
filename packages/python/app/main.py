@@ -159,6 +159,7 @@ async def lifespan(app):
     await ad.flows.stop_flow_trigger_service()
     await ad.licensing.stop_license_checker()
 
+    await ad.blobstore.close_clients()
     await ad.mongodb.close_shared_async_client()
 
 # Create the FastAPI app with the lifespan

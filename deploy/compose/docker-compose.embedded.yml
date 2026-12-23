@@ -68,6 +68,11 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_S3_BUCKET_NAME=${AWS_S3_BUCKET_NAME}
       - AWS_S3_SSE=${AWS_S3_SSE}
+      - AWS_S3_SSE_KMS_KEY_ID=${AWS_S3_SSE_KMS_KEY_ID:-}
+      # Where document files are kept: s3 (AWS_S3_BUCKET_NAME, the default when it is set) or
+      # local, the volume mounted at /data/blobs (docs/blob_storage_backend_plan.md).
+      - BLOB_BACKEND=${BLOB_BACKEND:-}
+      - LOCAL_BLOB_ROOT=/data/blobs
       - AWS_REGION=${AWS_REGION:-}
       - AWS_BEDROCK_REGION=${AWS_BEDROCK_REGION:-}
       - AWS_BEDROCK_SCOPE=${AWS_BEDROCK_SCOPE:-}
@@ -86,6 +91,10 @@ services:
       - FLOW_CODE_EXTERNAL_ALLOW=${FLOW_CODE_EXTERNAL_ALLOW}
       - FLOW_CODE_BUILTINS_DENY=${FLOW_CODE_BUILTINS_DENY}
     command: sh -c "cd /app/packages/python && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${N_UVICORN_WORKERS:-1}"
+    # Document files with BLOB_BACKEND=local: a named volume, or a folder on the host with
+    # LOCAL_BLOB_PATH=/path (the same folder for the backend and the worker).
+    volumes:
+      - ${LOCAL_BLOB_PATH:-doc-router-blobs}:/data/blobs
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -122,6 +131,11 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_S3_BUCKET_NAME=${AWS_S3_BUCKET_NAME}
       - AWS_S3_SSE=${AWS_S3_SSE}
+      - AWS_S3_SSE_KMS_KEY_ID=${AWS_S3_SSE_KMS_KEY_ID:-}
+      # Where document files are kept: s3 (AWS_S3_BUCKET_NAME, the default when it is set) or
+      # local, the volume mounted at /data/blobs (docs/blob_storage_backend_plan.md).
+      - BLOB_BACKEND=${BLOB_BACKEND:-}
+      - LOCAL_BLOB_ROOT=/data/blobs
       - AWS_REGION=${AWS_REGION:-}
       - AWS_BEDROCK_REGION=${AWS_BEDROCK_REGION:-}
       - AWS_BEDROCK_SCOPE=${AWS_BEDROCK_SCOPE:-}
@@ -138,6 +152,10 @@ services:
       - FLOW_CODE_EXTERNAL_ALLOW=${FLOW_CODE_EXTERNAL_ALLOW}
       - FLOW_CODE_BUILTINS_DENY=${FLOW_CODE_BUILTINS_DENY}
     command: sh -c "cd /app/packages/python && exec python3 worker/worker.py"
+    # Document files with BLOB_BACKEND=local: a named volume, or a folder on the host with
+    # LOCAL_BLOB_PATH=/path (the same folder for the backend and the worker).
+    volumes:
+      - ${LOCAL_BLOB_PATH:-doc-router-blobs}:/data/blobs
     restart: unless-stopped
     networks:
       - doc-router-local-network
@@ -256,6 +274,7 @@ networks:
     driver: bridge
 
 volumes:
+  doc-router-blobs:
   doc-router-mongodb-data:
   doc-router-mongodb-secrets:
   doc-router-mongot-data:

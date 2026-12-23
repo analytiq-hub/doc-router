@@ -91,7 +91,8 @@
 Add these variables to your `.env` file:
 
 ```bash
-# AWS Configuration
+# AWS Configuration. Document files, OCR output and flow files are kept in this bucket (the app does
+# not start without a store); BLOB_BACKEND=local and LOCAL_BLOB_ROOT=/path keep them on a disk instead.
 AWS_S3_BUCKET_NAME=your-bucket-name-here
 AWS_ACCESS_KEY_ID=your-access-key-id-here
 AWS_SECRET_ACCESS_KEY=your-secret-access-key-here

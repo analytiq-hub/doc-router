@@ -15,6 +15,7 @@ from .base import (
 )
 from .check import check_store
 from .factory import (
+    close_clients,
     configured_backend,
     describe_configured_store,
     make_blob_store,
@@ -65,6 +66,7 @@ __all__ = [
     "registry",
     "save_blob",
     "sweep",
+    "close_clients",
     "configured_backend",
     "describe_configured_store",
     "env_segment",

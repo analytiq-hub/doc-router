@@ -280,6 +280,48 @@ docker-compose -f docker-compose.embedded.yml up -d
 
 ---
 
+## Where document files are kept
+
+Document files, OCR output and flow files are kept in a blob store
+([blob_storage_backend_plan.md](../docs/blob_storage_backend_plan.md)): the install's S3 bucket
+(`AWS_S3_BUCKET_NAME`, the default) or a folder on a disk. The app does not start without one.
+
+- **Docker Compose:** `BLOB_BACKEND=local` in `.env` keeps them in the `doc-router-blobs` volume,
+  mounted at `/data/blobs` in the backend and the worker; `LOCAL_BLOB_PATH=/srv/docrouter-blobs`
+  uses that folder on the host instead. Back the folder up with the database.
+- **Kubernetes (Helm):** `storage.backend: local` with `storage.local.storageClass` (a class that
+  supports `ReadWriteMany`: NFS, EFS, CephFS, Longhorn) or `storage.local.existingClaim`: every
+  backend pod reads and writes the same files. The claim is kept when the chart is uninstalled.
+- **S3:** the role or keys need `s3:GetObject`, `PutObject`, `DeleteObject` and `ListBucket` on the
+  bucket (`<ENV>/*` for the documents, `textract/tmp/*` for Textract's scratch copies).
+
+### Upgrading from a release that kept files in MongoDB (GridFS)
+
+After the upgrade, new files go to the store and older ones are still read from GridFS. Move them
+when convenient, from a checkout with the install's `.env`:
+
+```bash
+uv run blobstore migrate --from gridfs --to s3     # or --to local; copies, checks, never deletes
+uv run blobstore status                            # what is copied, what is left, orphans
+uv run db backup dev                               # then, when satisfied:
+uv run blobstore purge --from gridfs               # deletes the copied files from GridFS (asks first)
+```
+
+In a container (Compose, Kubernetes) the same commands run in the backend image:
+
+```bash
+docker compose -f docker-compose.embedded.yml exec backend \
+  sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli migrate --from gridfs --to s3"
+kubectl exec deploy/backend -- \
+  sh -c "cd /app/packages/python && python -m analytiq_data.blobstore.cli status"
+```
+
+`migrate --from local --to s3` (or the reverse) moves an install from one store to another: run it
+while the app runs, stop the app, run it once more until it exits 0, change the settings, start the
+app, then `purge --from local`.
+
+---
+
 ## Post-Deploy: Integrations & Extensions
 
 ### MCP Server (AI assistant integration)

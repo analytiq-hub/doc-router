@@ -202,7 +202,7 @@ uv run blobstore purge   [--from gridfs|local|s3] [--from-root PATH] [--from-buc
 `--to` should be the store the app is configured with, since the app already writes new files there;
 the command says so when it differs.
 
-- **For each file** in the four GridFS buckets, oldest first:
+- **For each key** in the four GridFS buckets (its newest version, if an interrupted save left two):
   1. Find its team: `files` through `docs` (`mongo_file_name` or `pdf_file_name`); `ocr` through the
      document id in the key; `flow_blobs` through `flow_executions`; `flow_pins` through
      `flow_revisions` and `flows`.
@@ -266,7 +266,8 @@ source has been purged.
   confirmation, unless `--yes`. `--dry-run` only prints. It suggests `uv run db backup` first when it
   finds no recent backup in `backups/`.
 - **GridFS:** when all four buckets are empty, it drops their `.files` and `.chunks` collections and
-  records that GridFS is gone. This is the step that shrinks MongoDB.
+  records that GridFS is gone (`blobstore_state`): the app then stops reading GridFS. This is the step
+  that shrinks MongoDB.
 - **A local disk:** files are deleted, then the empty folders up to `<root>/<env>/`. **S3:** objects
   under `<env>/` are deleted; the bucket itself is left.
 - Like `migrate`, it can be stopped and run again.
@@ -398,6 +399,38 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
 - Textract reads the stored object with the app's credentials, as it read the scratch copy: the
   role needs `s3:GetObject` on `<env>/*` (and `kms:Decrypt` for a KMS-encrypted bucket), which the
   blob store already needs.
+
+**Phase 4 (2026-12-23): the commands and the deployment.**
+
+- **`uv run blobstore migrate|status|purge`** (`devtasks/blobstore.py`, which loads `.env`, then
+  `analytiq_data/blobstore/cli.py`; in a container `python -m analytiq_data.blobstore.cli`), on
+  `analytiq_data/blobstore/migrate.py`:
+  - `migrate --from gridfs --to s3|local`: each key's newest GridFS file is copied with a `blobs`
+    row carrying its metadata, its team found by `resolve_owner`, and its GridFS date (the OCR date
+    users see); the copy's SHA-256 is checked; a key that already has a row (copied before, or
+    written by the app since) is skipped; orphans are listed. A copy that does not verify is
+    removed and reported, and the command exits 1.
+  - `migrate --from local|s3 --to s3|local`: every `blobs` row's file is copied to the same key,
+    checked against the row on both sides; files without a row are listed. Both stores must be for
+    the same `ENV`; the same store at both ends is refused.
+  - `purge --from gridfs`: deletes the GridFS files whose copy in the store in use matches their
+    row (`--orphans`: also files nothing owns), asks first (`--yes`), and once all four buckets are
+    empty drops their collections and records it; the app's GridFS fallback then stops.
+    `purge --from local|s3` deletes an old store's files verified in the store in use, and refuses
+    the store in use.
+  - `status`: per GridFS bucket, files copied, left and orphans; or a store's files with rows,
+    verified in the store in use, and orphans.
+  - `uv run blobstore purge` says when `backups/` has no backup from the last day.
+- **Compose:** the backend and the worker get `BLOB_BACKEND`, `LOCAL_BLOB_ROOT=/data/blobs` and
+  `AWS_S3_SSE_KMS_KEY_ID`, and mount `${LOCAL_BLOB_PATH:-doc-router-blobs}` at `/data/blobs` (used
+  with `BLOB_BACKEND=local`).
+- **Helm:** `storage.backend: s3|local`; `local` creates a `ReadWriteMany` claim
+  (`storage.local.storageClass`, kept on uninstall) or uses `storage.local.existingClaim`, mounted
+  in the backend pods; the chart refuses `local` without either. `config.s3SseKmsKeyId` added.
+- **Docs:** `deploy/README.md` (where files are kept, upgrading from GridFS),
+  `deploy/ami/README.md` and a draft section in `deploy/ami/release-notes.md` (the `docker compose
+  exec` lines), `INSTALL.*`, `.env.example.*`.
+- Not done: the website's pages (with the release), `on_prem_installation_architecture.md`.
 
 ## Phases
 

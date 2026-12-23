@@ -86,6 +86,19 @@ async def _shared_client(key: tuple, open_cm) -> Any:
         return client
 
 
+async def close_clients() -> None:
+    """Close the S3 clients opened on the running loop (before the loop ends: a command's
+    ``asyncio.run``, the app's or the worker's shutdown), so nothing is left for the garbage
+    collector to complain about at exit."""
+    loop = asyncio.get_running_loop()
+    clients = _loop_clients.pop(loop, {})
+    for cm, _client in clients.values():
+        try:
+            await cm.__aexit__(None, None, None)
+        except Exception as e:
+            logger.warning(f"Blob store: closing an S3 client failed: {e}")
+
+
 def make_s3_store(
     analytiq_client: Any,
     bucket: str | None = None,

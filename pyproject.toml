@@ -78,6 +78,7 @@ deploy = "devtasks.deploy:deploy_main"   # deploy compose up|down|clean|logs [--
 ami = "devtasks.deploy:ami_main"         # the AWS Marketplace AMI: bundle | validate | build VERSION
 aws-marketplace = "devtasks.deploy:aws_marketplace_main"  # Marketplace releases (deploy/ami/aws_marketplace.py)
 db = "devtasks.db:main"                  # db backup dev | db restore dev backups/dev-<time>
+blobstore = "devtasks.blobstore:main"    # blobstore migrate --from gridfs|local|s3 --to local|s3 | status | purge --from ...
 flow-port = "devtasks.porting:main"      # flow-port node-dump | node-port | credential-dump | credential-port
 sdk = "devtasks.sdk:main"                # the Python SDK: sdk test | build | publish [--test]
 
