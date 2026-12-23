@@ -32,6 +32,9 @@ from .files import resolve_owner
 logger = logging.getLogger(__name__)
 
 STATE_COLLECTION = "blobstore_state"
+# A file in the store in use without a row is an orphan only once it is this old: a setup check
+# writes and deletes its test file within seconds.
+ORPHAN_MIN_AGE_SECS = 3600
 GRIDFS_STATE_ID = "gridfs"
 _LISTED = 20  # orphans and failures named in a report; the rest are counted
 
@@ -350,7 +353,20 @@ async def purge_store(
     say: Say = _quiet,
 ) -> Report:
     """Delete from ``source`` (an old store) the files whose copy in ``store`` (the store in use)
-    matches its row; with ``orphans``, also its files without a row."""
+    matches its row; with ``orphans``, also its files without a row.
+
+    ``source`` may be the store in use only with ``orphans``: then only its files without any
+    ``blobs`` row (in whatever state), older than an hour, are deleted, never a file a row refers
+    to. A write records its row before it uploads, so a file without one is never being written."""
+    in_use = source.describe() == store.describe()
+    if in_use:
+        if not orphans:
+            raise BlobStoreError(
+                f"{source.describe()} is the store in use: only its orphans can be purged (--orphans)"
+            )
+        if source.prefix != store.prefix:
+            raise BlobStoreError("The stores are for different environments")
+        return await _purge_orphans_in_use(db, source, dry_run=dry_run, say=say)
     _check_pair(source, store)
     report = Report()
     async for key in source.iter_keys(source.prefix):
@@ -375,6 +391,28 @@ async def purge_store(
         if not dry_run:
             await source.delete(key)
     say(f"{report.deleted} deleted from {source.describe()}, {report.left} left")
+    return report
+
+
+async def _purge_orphans_in_use(db: Any, store: BlobStore, *, dry_run: bool, say: Say) -> Report:
+    report = Report()
+    cutoff = datetime.now(UTC).timestamp() - ORPHAN_MIN_AGE_SECS
+    async for key in store.iter_keys(store.prefix):
+        if await db[registry.COLLECTION].find_one({"_id": key}, {"_id": 1}) is not None:
+            continue  # a row refers to it (stored, or being written or deleted): never touched
+        info = await store.stat(key)
+        if info is None:
+            continue
+        modified = _as_utc(info.last_modified)
+        if modified is not None and modified.timestamp() > cutoff:
+            report.left += 1  # too recent to be sure nothing is writing it
+            continue
+        report.orphan(key)
+        report.deleted += 1
+        report.deleted_bytes += info.size
+        if not dry_run:
+            await store.delete(key)
+    say(f"{report.deleted} orphan(s) deleted from {store.describe()}, {report.left} too recent to delete")
     return report
 
 

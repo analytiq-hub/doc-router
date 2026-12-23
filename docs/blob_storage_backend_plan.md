@@ -260,10 +260,12 @@ source has been purged.
   row, or whose copy is missing or different, is left and reported.
 - **Not the store in use:** it refuses a source that is the store the app is configured with
   (`BLOB_BACKEND` and its settings), so run it after the settings point at the new store.
-- **Orphans** (GridFS only) are left unless `--orphans` is given, after the list from `migrate` has
-  been checked.
-- **Asks first:** it prints what it will delete (counts and bytes per bucket) and asks for
-  confirmation, unless `--yes`. `--dry-run` only prints. It suggests `uv run db backup` first when it
+- **Orphans** are left unless `--orphans` is given, after the list from `migrate` has been checked.
+- **The store in use** can be purged only with `--orphans`, and then only of files no `blobs` row
+  refers to (in any state), older than an hour, such as an interrupted setup check's test file: a
+  write records its row before it uploads, so such a file is never being written.
+- **Asks first:** it prints what it will delete (counts and bytes per bucket) and asks y/N, unless
+  `--yes` (for scripts); without a terminal to answer it cancels. `--dry-run` only prints. It suggests `uv run db backup` first when it
   finds no recent backup in `backups/`.
 - **GridFS:** when all four buckets are empty, it drops their `.files` and `.chunks` collections and
   records that GridFS is gone (`blobstore_state`): the app then stops reading GridFS. This is the step
@@ -414,10 +416,10 @@ As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
     checked against the row on both sides; files without a row are listed. Both stores must be for
     the same `ENV`; the same store at both ends is refused.
   - `purge --from gridfs`: deletes the GridFS files whose copy in the store in use matches their
-    row (`--orphans`: also files nothing owns), asks first (`--yes`), and once all four buckets are
+    row (`--orphans`: also files nothing owns), asks first (y/N, unless `--yes`), and once all four buckets are
     empty drops their collections and records it; the app's GridFS fallback then stops.
-    `purge --from local|s3` deletes an old store's files verified in the store in use, and refuses
-    the store in use.
+    `purge --from local|s3` deletes an old store's files verified in the store in use; on the store
+    in use it needs `--orphans` and deletes only files no row refers to, older than an hour.
   - `status`: per GridFS bucket, files copied, left and orphans; or a store's files with rows,
     verified in the store in use, and orphans.
   - `uv run blobstore purge` says when `backups/` has no backup from the last day.

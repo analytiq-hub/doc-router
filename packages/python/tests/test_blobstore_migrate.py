@@ -231,8 +231,8 @@ async def test_the_same_store_or_another_environment_is_refused(test_db, local_s
     other_env = ad.blobstore.make_local_store(str(tmp_path / "other"), env_name="prod")
     with pytest.raises(BlobStoreError, match="different environments"):
         await mig.migrate_between_stores(test_db, other_env, _store())
-    with pytest.raises(BlobStoreError, match="same store"):
-        await mig.purge_store(test_db, _store(), _store())  # never the store in use
+    with pytest.raises(BlobStoreError, match="only its orphans"):
+        await mig.purge_store(test_db, _store(), _store())  # the store in use: orphans only
 
 
 # -- the command line -----------------------------------------------------------------------
@@ -259,6 +259,79 @@ async def test_the_command_line(test_db, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _q: "n")
     assert await _cli("purge", "--from", "gridfs") == 1  # asked, and declined
     assert await _gridfs_count(test_db) == 7
+
+    def no_terminal(_q):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_terminal)
+    assert await _cli("purge", "--from", "gridfs") == 1  # nobody to answer: cancelled
+    assert await _gridfs_count(test_db) == 7
+    monkeypatch.setattr("builtins.input", lambda _q: "y")
+    assert await _cli("purge", "--from", "gridfs", "--bucket", "files") == 0
+    assert await _gridfs_count(test_db) == 5  # the two copied document files
+
+    def not_asked(_q):
+        raise AssertionError("--yes asks nothing")
+
+    monkeypatch.setattr("builtins.input", not_asked)
     assert await _cli("purge", "--from", "gridfs", "--yes") == 0
     assert await _gridfs_count(test_db) == 1  # the orphan stays
-    assert "deleted 6 file(s)" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "deleted 2 file(s)" in out and "deleted 4 file(s)" in out  # the files bucket, then the rest
+
+
+
+# -- orphans in the store in use ------------------------------------------------------------
+
+
+async def _store_in_use_with_orphans(test_db):
+    """The store in use with a document's file (a row), a file being written (a pending row) and
+    two files no row refers to (an interrupted setup check)."""
+    store = _store()
+    doc = str(ObjectId())
+    kept = await ad.blobstore.registry.save_blob(test_db, store, team_id=TEST_TEAM_ID, bucket="ocr",
+                                                 key=f"{doc}_json", data=b"{}")
+    writing = store.ocr_key(TEST_TEAM_ID, doc, "text")
+    await test_db.blobs.insert_one({"_id": writing, "bucket": "ocr", "key": f"{doc}_text", "state": "pending",
+                                    "pending": {"at": datetime.now()}})
+    await store.put(writing, b"t")
+    orphans = [f"{store.prefix}setup-check/{ObjectId()}", f"{store.prefix}setup-check/{ObjectId()}"]
+    for key in orphans:
+        await store.put(key, b"DocRouter blob store check")
+    return store, kept["_id"], writing, orphans
+
+
+@pytest.mark.asyncio
+async def test_purge_orphans_in_the_store_in_use(test_db, monkeypatch):
+    store, kept, writing, orphans = await _store_in_use_with_orphans(test_db)
+    # Just written: too recent to be sure nothing is writing them.
+    recent = await mig.purge_store(test_db, store, store, orphans=True)
+    assert recent.deleted == 0 and recent.left >= 2
+    monkeypatch.setattr(mig, "ORPHAN_MIN_AGE_SECS", -60)  # as if they were an hour old
+
+    plan = await mig.purge_store(test_db, store, store, orphans=True, dry_run=True)
+    assert set(orphans) <= set(plan.orphans) and await store.stat(orphans[0]) is not None
+    report = await mig.purge_store(test_db, store, store, orphans=True)
+    for key in orphans:
+        assert await store.stat(key) is None
+    # Files a row refers to, stored or being written, are never touched.
+    assert await store.get(kept) == b"{}" and await store.get(writing) == b"t"
+    assert kept not in report.orphans and writing not in report.orphans
+
+
+@pytest.mark.asyncio
+async def test_purge_orphans_in_use_from_the_command_line(test_db, monkeypatch, capsys):
+    store, kept, writing, orphans = await _store_in_use_with_orphans(test_db)
+    monkeypatch.setattr(mig, "ORPHAN_MIN_AGE_SECS", -60)
+    assert await _cli("purge", "--from", "s3") == 1  # the store in use: --orphans needed
+    assert "only its orphans can be purged" in capsys.readouterr().out
+
+    asked = []
+    monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or "n")
+    assert await _cli("purge", "--from", "s3", "--orphans") == 1
+    assert asked and "Delete" in asked[0] and await store.stat(orphans[0]) is not None
+    monkeypatch.setattr("builtins.input", lambda _q: "y")
+    assert await _cli("purge", "--from", "s3", "--orphans") == 0
+    assert "is the store in use" in capsys.readouterr().out
+    assert all([await store.stat(k) is None for k in orphans])
+    assert await store.get(kept) == b"{}"

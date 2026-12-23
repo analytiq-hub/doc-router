@@ -64,14 +64,18 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--from", dest="source", default="gridfs", choices=["gridfs", "local", "s3"])
     ends(s, to=False)
 
-    d = sub.add_parser("purge", help="delete from the source what the store in use holds and matches")
+    d = sub.add_parser(
+        "purge",
+        help="delete from the source what the store in use holds and matches (asks first, unless --yes); "
+             "with --orphans on the store in use, only its files nothing refers to",
+    )
     d.add_argument("--from", dest="source", required=True, choices=["gridfs", "local", "s3"])
     ends(d, to=False)
     d.add_argument("--bucket", action="append", choices=["files", "ocr", "flow_blobs", "flow_pins"],
                    help="GridFS bucket(s) to purge (default all four); with --from gridfs")
     d.add_argument("--orphans", action="store_true", help="also delete files nothing refers to")
     d.add_argument("--dry-run", action="store_true", help="say what would be deleted; change nothing")
-    d.add_argument("--yes", action="store_true", help="do not ask before deleting")
+    d.add_argument("--yes", action="store_true", help="do not ask before deleting (for scripts)")
     return p
 
 
@@ -84,12 +88,13 @@ def _store(kind: str, root: str | None, bucket: str | None, aq: Any):
     return make_s3_store(aq, bucket=bucket or os.environ.get("AWS_S3_BUCKET_NAME", ""), env_name=env_name)
 
 
-def _report(report, *, verb: str) -> None:
+def _report(report, *, verb: str, dry_run: bool = False) -> None:
     if verb == "copied":
-        _say(f"copied {report.copied} file(s), {_size(report.copied_bytes)}; "
+        _say(f"{'would copy' if dry_run else 'copied'} {report.copied} file(s), {_size(report.copied_bytes)}; "
              f"{report.skipped} already there")
     else:
-        _say(f"deleted {report.deleted} file(s), {_size(report.deleted_bytes)}; {report.left} left")
+        _say(f"{'would delete' if dry_run else 'deleted'} {report.deleted} file(s), "
+             f"{_size(report.deleted_bytes)}; {report.left} left")
     if report.orphan_count:
         _say(f"{report.orphan_count} orphan(s), files nothing refers to"
              f"{' (not copied)' if verb == 'copied' else ''}:")
@@ -148,7 +153,7 @@ async def _run(args: argparse.Namespace) -> int:
                 )
             if args.dry_run:
                 _say("dry run: nothing was copied")
-            _report(report, verb="copied")
+            _report(report, verb="copied", dry_run=args.dry_run)
             return 0 if report.ok else 1
 
         if args.command == "status":
@@ -180,11 +185,18 @@ async def _run(args: argparse.Namespace) -> int:
                 source = _store(args.source, args.from_root, args.from_bucket, aq)
                 plan = await mig.purge_store(db, source, configured, orphans=args.orphans, dry_run=True)
                 where = source.describe()
-            _say(f"{where}: {plan.deleted} file(s), {_size(plan.deleted_bytes)}, are verified in "
-                 f"{configured.describe()} and can be deleted; {plan.left} would be left")
+            if args.source != "gridfs" and source.describe() == configured.describe():
+                _say(f"{where} is the store in use: {plan.deleted} orphan(s), {_size(plan.deleted_bytes)}, "
+                     f"files no row refers to, can be deleted; {plan.left} too recent to delete")
+            else:
+                _say(f"{where}: {plan.deleted} file(s), {_size(plan.deleted_bytes)}, are verified in "
+                     f"{configured.describe()} and can be deleted; {plan.left} would be left")
             if args.dry_run or plan.deleted == 0:
-                _report(plan, verb="deleted")
+                if args.dry_run:
+                    _say("dry run: nothing was deleted")
+                _report(plan, verb="deleted", dry_run=True)
                 return 0 if plan.ok else 1
+            # Asked y/N unless --yes; with no terminal to answer, it cancels.
             if not args.yes and not _confirm(f"Delete {plan.deleted} file(s) from {where}?"):
                 _say("cancelled: nothing was deleted")
                 return 1
