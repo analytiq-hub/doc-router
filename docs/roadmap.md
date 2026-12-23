@@ -195,21 +195,23 @@ one locked file instead of `requirements.txt`, `setup.py` and `packages/python/p
 
 ## 3. Blob storage (M–L)
 
-Move document and OCR bytes out of GridFS to a pluggable store: S3 and S3-compatible stores (MinIO), or
-a local disk, behind one interface, so an on-prem install keeps its documents on its own disk or object
-store instead of the MongoDB volume.
+Move document files, OCR output and flow files out of GridFS into a blob store: the install's S3
+bucket (`AWS_S3_BUCKET_NAME`) or a local disk (`LOCAL_BLOB_ROOT`), laid out as delta lays out its
+blobs. `uv run blobstore migrate` copies an install's existing GridFS files to the store, and
+`uv run blobstore purge`, run separately, deletes them from GridFS; `migrate --from local|s3 --to s3|local` moves an
+install from one backend to the other.
 
-- **The plan is written:** [blob_storage_backend_plan.md](blob_storage_backend_plan.md), phases 0 to 5
-  (the abstraction with no behavior change; the filesystem and S3 backends; a backfill with dual-read
-  from GridFS; Compose and Helm wiring; the cutover; dropping the GridFS collections).
-- **Take from delta** (`analytiq_data/blobstore/`, `design/blob-stores.md`): one contract test suite every
-  backend runs; S3-compatible settings (`S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_PATH_STYLE`) and
-  optional SSE; signed URLs, with the app's own signed links (`BLOB_SIGNER=proxy`) for the local disk; a
-  deletion outbox and sweeper (`blob_outbox.py`, `blob_janitor.py`) so an object is never orphaned by a
-  restart between the database write and the store call; the store's identity (bucket and prefix, never a
-  path) recorded at setup. Azure and GCS only when a customer needs them (written but untested in delta).
-- Textract still reads from S3; on a non-S3 store, OCR uploads to the scratch bucket as today.
-- Update [flow_ocr_cache_plan.md](flow_ocr_cache_plan.md) to build on the blob store instead of a new
+- **The plan:** [blob_storage_backend_plan.md](blob_storage_backend_plan.md), revised 2026-12-22.
+- **Decided 2026-12-22:** two backends, one per install, S3 the default (as delta's `S3BlobStore` and
+  `LocalBlobStore`; no GridFS backend, MinIO, Azure or GCS); one bucket per install, from the
+  environment (the System > AWS bucket setting is removed); delta's key layout,
+  `<env>/teams/<team_id>/docs/<doc_id>/…` and `…/flows/…`, on both; Textract reads stored PDFs in
+  place on S3 and from a scratch copy on a local disk; no store identity check (unlike delta); existing files are copied by one command (from
+  GridFS, or from the other backend) and deleted from the source by another, not by a background task.
+- **Taken from delta** (`analytiq_data/blobstore/`, `design/blob-stores.md`): the key layout and the
+  environment prefix check, the local store, the deletion
+  outbox and sweeper, the test isolation with moto and the contract tests on every backend.
+- Update [flow_ocr_cache_plan.md](flow_ocr_cache_plan.md) to build on the store instead of a new
   GridFS bucket.
 
 ## 4. Knowledge bases as in delta (L)

@@ -1,227 +1,342 @@
-# Blob storage backend plan (move file/OCR bytes out of MongoDB)
+# Blob storage: documents and OCR in S3 or on a local disk
 
-Plan to stop storing PDF originals and OCR output as MongoDB GridFS binaries and
-move them to a pluggable **filesystem or S3-compatible backend**, so a customer's
-28TB disk (or any on-prem/cloud object store) can hold document bytes instead of
-the Mongo data volume. Must work identically under Docker Compose (single node)
-and Kubernetes (multi-replica backend).
+Roadmap item 3. Revised 2026-12-22 after reading doc-router-delta's blob store
+(`../doc-router-delta/docs/design/blob-stores.md`, `analytiq_data/blobstore/`). The first version of
+this plan (filesystem and MinIO backends with a metadata collection, GridFS kept as a backend) is
+replaced.
 
-**Related docs:**
+Document files, OCR output and flow files move out of MongoDB GridFS into a blob store: the install's
+S3 bucket (`AWS_S3_BUCKET_NAME`), or a local disk (`LOCAL_BLOB_ROOT`). Both use delta's key layout.
+`uv run blobstore migrate` copies an install's existing GridFS files to the store; `uv run blobstore
+purge`, run separately, deletes them from GridFS. After that, MongoDB holds no file bytes. The same
+commands move an install from one backend to the other (`--from local`, `--from s3`).
 
-- [On-prem installation architecture](./on_prem_installation_architecture.md) — customer-infra deployment target for this plan; §"AWS services used" currently overstates S3's role (see below) and should be corrected once this ships.
-- [Flow OCR cache plan](./flow_ocr_cache_plan.md) — proposes a *new* GridFS bucket (`flow_ocr_cache`); should build directly on the `BlobStore` abstraction below instead of adding a fifth GridFS bucket.
-- [Conditional OCR upload plan](./conditional_ocr_upload_plan.md) — touches the same `ocr` bucket semantics (`ocr_config_fingerprint`); no conflict, but read before touching `ocr/ocr.py`.
-- [Textract polling plan](./textract_polling_plan.md) — touches `aws/textract.py`'s S3 scratch-bucket path, which stays out of scope here (see Non-goals).
-- [indexes.md](./indexes.md) — new metadata collection needs an `IndexSpec` entry.
+## Decisions (2026-12-22)
 
-**Implementation order:** Phase 0 (abstraction, no behavior change) → Phase 1 (fs + S3 backends) → Phase 2 (backfill + dual-read) → Phase 3 (Compose/Helm deployment wiring) → Phase 4 (cutover) → Phase 5 (drop legacy GridFS collections).
+- **Two backends, one per install:** S3 (the default) or a local disk, as delta's `S3BlobStore` and
+  `LocalBlobStore`. GridFS is not kept as a backend. Not ported: Azure, GCS, MinIO.
+- **S3 uses one bucket per install: `AWS_S3_BUCKET_NAME`, from the environment only.** Today a
+  sysadmin can change the bucket on the System > AWS page (`cloud_config.s3_bucket_name`, seeded from
+  the environment at first start, and the stored value wins). That setting is removed: changing it
+  would make every stored document unreadable.
+- **Delta's key layout, team first** (below), the same on both backends. Every blob call names the
+  team.
+- **Existing files are moved by commands, not a background task.** `uv run blobstore migrate`
+  copies each file from a source to a target, both named and required (`--from gridfs|local|s3
+  --to local|s3`), and checks it; it never deletes anything. Deleting from the source is a separate
+  command, `uv run blobstore purge`, run when the operator chooses.
+- **Textract reads each PDF where it is stored** on S3. On a local disk it uploads a scratch copy to
+  `AWS_S3_BUCKET_NAME`, as today, when the install has one; otherwise Textract is not offered.
+- **No store identity check** (delta records `s3://<bucket>/<prefix>` at first start and refuses a
+  changed one). Nothing in the database depends on which store holds the files, so switching stores
+  is: copy, change the settings, start. The cost: a mistyped bucket, root or `ENV` starts the app
+  against an empty store, with documents showing as missing, so the settings are checked at setup
+  (below), not recorded.
+- **Not ported from delta:** plugin call files (`calls/…`), connector PDF caches, Postgres
+  transactions (MongoDB equivalents are named where needed).
 
----
+## Choosing the backend
 
-## Goals
+```
+BLOB_BACKEND=s3|local          # unset: s3 when AWS_S3_BUCKET_NAME is set; otherwise the app refuses to start
+AWS_S3_BUCKET_NAME=…           # s3
+AWS_S3_SSE=…                   # s3: encryption of every write (empty: the bucket's default)
+LOCAL_BLOB_ROOT=/data/blobs    # local
+```
 
-1. Get PDF/OCR bytes out of MongoDB's storage engine so Mongo's own disk stays small regardless of document volume — the customer's 28TB disk should hold *blobs*, not force a 28TB Mongo volume.
-2. One code path where **backend choice (filesystem vs. S3-compatible) is orthogonal to orchestrator (Compose vs. Kubernetes)**. Each backend is wired to whichever orchestrator via that orchestrator's own native volume primitive — Docker bind mount/volume for Compose, PV/PVC for Kubernetes — so the same container image and application code run unmodified in both, and an operator can pick filesystem-on-local-disk in either place, not just Compose.
-3. **Zero changes to callers.** Every blob read/write in the codebase already goes through one module (`ad.mongodb.blob`) — the redesign happens there, not at each call site.
-4. Safe, resumable migration of existing GridFS data with no downtime and no silent data loss.
-5. Preserve today's per-team data isolation and the existing `bucket:key` addressing scheme used throughout flows (`BinaryRef.storage_id = "files:{key}"` etc.).
-
-## Non-goals
-
-- Changing the request/response API (base64 JSON upload, multipart upload, streaming download) — those already fully materialize blobs in memory today and that behavior is unchanged here.
-- Streaming/chunked I/O to reduce memory use during upload/download — real limitation (`save_blob_async`/`get_blob_async` load the whole blob into memory), but orthogonal to *where* bytes end up at rest. Worth a follow-up, not bundled in.
-- Touching `aws/textract.py`'s ephemeral S3 scratch upload (`textract/tmp/{date}/{uuid}`, deleted right after the Textract job completes). That path is already S3, already transient, and unrelated to at-rest storage.
-- Per-team or per-bucket backend selection. v1 is one backend for the whole deployment; call out as a future option.
-- Encryption-at-rest implementation — S3 backends get SSE for free; filesystem backend relies on infra-level disk encryption (LUKS/dm-crypt), out of app scope.
-
----
-
-## Current behavior (baseline)
-
-Everything funnels through one module: `analytiq_data/mongodb/blob.py`, built directly on `motor`'s `AsyncIOMotorGridFSBucket`:
-
-| Function | Behavior |
+| Install | Backend |
 |---|---|
-| `get_blob_async(client, bucket, key)` | Look up `db[f"{bucket}.files"]` by `filename`, open GridFS download stream by `_id`, read fully into memory. |
-| `save_blob_async(client, bucket, key, blob, metadata, chunk_size_bytes=8MB)` | Delete any existing blob at `key`, then `upload_from_stream(filename=key, source=blob, metadata=metadata)`. |
-| `delete_blob_async` / `delete_blobs_by_prefix_async` / `delete_flow_pins_for_flow_async` | GridFS deletes with retry/verification. |
+| AWS Marketplace AMI (CloudFormation creates the bucket) | `s3` |
+| Kubernetes (Helm) | `s3`; `local` only with a `ReadWriteMany` volume |
+| Docker Compose on one host | either; `local` with a volume on the host's disk |
+| On-prem without S3 | `local` |
+| Development | `s3` with a shared dev bucket (keys under `dev/`), or `local` |
 
-GridFS buckets in active use today (each becomes two Mongo collections, `{bucket}.files` + `{bucket}.chunks`):
+The backend is chosen at setup. Moving an install to another store is `migrate --from … --to …`
+(below), then changing the settings. At startup the app logs the store it uses
+(`s3://<bucket>/<env>/` or `local:<root>/<env>/`), and the setup check (System > AWS, and a new
+check for a local root) says whether it can be read and written.
 
-| Bucket | Written from | Shape |
-|---|---|---|
-| `files` | `analytiq_data/common/file.py` (`save_file_async` etc.), called from `app/routes/documents.py` upload/convert-to-PDF paths | 1–2 blobs per document (original + converted PDF) |
-| `ocr` | `analytiq_data/ocr/ocr.py` (`save_ocr_json`, `save_ocr_text`) | up to N+2 blobs per document: 1 JSON payload, 1 full-text blob, N per-page text blobs |
-| `flow_blobs` | `analytiq_data/flows/engine.py`, `app/routes/flows.py` | execution-scoped binaries (OCR JSON copies for trace/download, etc.) |
-| `flow_pins` | `app/routes/flows.py` | pinned test-fixture binaries |
+## Key layout
 
-Planned addition: `flow_ocr_cache` (see `flow_ocr_cache_plan.md`) — should be built on the new abstraction, not as a fifth GridFS bucket.
-
-No caller talks to GridFS directly except the migration file (`migrations/migration.py`, e.g. `AddGridFSFilesBucketIndexes`, `OcrPayloadTextractEnvelopeMigration`) — that's the existing precedent for a migration that iterates GridFS content directly.
-
-**Deployment today:** no PVC and no volume mount exists for backend/worker in either Docker Compose or the Helm chart — all blob bytes physically live inside Mongo's own volume (external Atlas/DocumentDB in production, or the embedded/kind Mongo's named volume in dev). Compose already runs a separate `queue-worker` service; the Helm chart does not — it runs workers in-process inside the `backend` Deployment (`DOCROUTER_WORKERS_ENABLED=1`, `replicaCount.backend: 2`). This last point matters: **any local-disk-backed design in Kubernetes must be readable/writable from 2+ concurrently-running backend pods**, which local disk without a shared filesystem cannot do.
-
-`on_prem_installation_architecture.md` currently lists S3 as used for "Document binaries, Textract temp uploads, exports" — only the Textract temp-upload part is real today; this plan is what makes the "document binaries" part actually true.
-
----
-
-## Target design
-
-### `BlobStore` abstraction
-
-New subpackage `analytiq_data/storage/` with a small protocol matching the *existing* function signatures exactly, so no caller changes:
-
-```python
-class BlobStore(Protocol):
-    async def get(self, bucket: str, key: str) -> dict | None: ...      # {"blob", "metadata", "upload_date"}
-    async def save(self, bucket: str, key: str, blob: bytes, metadata: dict) -> None: ...
-    async def delete(self, bucket: str, key: str) -> None: ...
-    async def delete_by_prefix(self, bucket: str, prefix: str) -> int: ...
-```
-
-`analytiq_data/mongodb/blob.py`'s public functions become thin dispatchers to a module-level `BlobStore` instance selected at process startup. Every existing caller (`common/file.py`, `ocr/ocr.py`, `flows/engine.py`, `flows/items.py`, `flows/triggers/enqueue.py`, `worker/worker.py`, `app/routes/flows.py`) is untouched.
-
-### Backends
-
-1. **`GridFSBlobStore`** — today's code, moved as-is behind the protocol. Default backend for any deployment that hasn't migrated, so shipping Phase 0 is a no-op for existing installs.
-2. **`FilesystemBlobStore`** — writes to `{FS_ROOT}/{bucket}/{shard}/{key}` where `shard` is a short prefix of a hash of `key` (e.g. first 4 hex chars), not `{FS_ROOT}/{bucket}/{key}` directly — see "Filesystem backend at scale" below for why. `FS_ROOT` is a single mounted directory, e.g. `/data/docrouter-blobs`, provided by whatever volume the orchestrator mounts there (Docker bind mount/volume in Compose, a PVC in Kubernetes — either works, see Deployment shapes).
-3. **`S3BlobStore`** — writes to `s3://{BUCKET}/{S3_PREFIX}/{bucket}/{key}`, reusing the AWS session/credential plumbing already built in `analytiq_data/aws/aws_client.py` (same assumed-role pattern used for Textract). Works against real AWS S3 *or* any S3-compatible endpoint (MinIO, Ceph RGW) via a configurable endpoint URL.
-
-Both new backends need a place to answer "does this key exist / list by prefix" without listing the object store on every call — reuse a single new Mongo collection for that, described next.
-
-### Metadata sidecar collection
-
-Replaces `{bucket}.files` (not `{bucket}.chunks` — those go away entirely). One collection, `blob_meta`, shared by both new backends:
-
-| Field | Notes |
-|---|---|
-| `_id` | `{bucket}:{key}` |
-| `bucket`, `key` | indexed, unique together |
-| `metadata` | the existing free-form dict callers already pass in |
-| `upload_date` | replaces GridFS `uploadDate` |
-| `size_bytes` | |
-| `backend` | `"fs"` \| `"s3"` — lets fs and s3 rows coexist during a backend switch |
-| `location` | relative fs path or S3 key |
-
-This mirrors the shape GridFS already exposed (`{bucket}.files` metadata document), so `get_blob_async`'s return shape (`{"blob", "metadata", "upload_date"}`) doesn't change for callers.
-
-### Backend selection
-
-One deployment-wide setting, not per-bucket or per-team in v1:
+Every key starts with the environment, then the team. On S3 a key is the object key; on a local disk
+it is a path under `LOCAL_BLOB_ROOT`.
 
 ```
-BLOB_STORAGE_BACKEND=gridfs|fs|s3   # default: gridfs (no behavior change for existing installs)
-BLOB_STORAGE_FS_ROOT=/data/docrouter-blobs        # fs backend
-BLOB_STORAGE_S3_BUCKET=...                        # s3 backend; can reuse AWS_S3_BUCKET_NAME
-BLOB_STORAGE_S3_PREFIX=docrouter-blobs
-BLOB_STORAGE_S3_ENDPOINT_URL=...                  # optional, for MinIO/Ceph
+<bucket or LOCAL_BLOB_ROOT>/
+├── <env>/teams/<team_id>/docs/<doc_id>/<file_name>          files: original upload, PDF rendition
+├── <env>/teams/<team_id>/docs/<doc_id>/ocr/json              ocr: <doc_id>_json
+├── <env>/teams/<team_id>/docs/<doc_id>/ocr/text              ocr: <doc_id>_text
+├── <env>/teams/<team_id>/docs/<doc_id>/ocr/text_page_<n>     ocr: <doc_id>_text_page_<n>
+├── <env>/teams/<team_id>/flows/<execution_id>/…              flow_blobs: <execution_id>/…
+├── <env>/teams/<team_id>/flows/pins/<flow_revid>/…           flow_pins: pin/<flow_revid>/…
+└── textract/tmp/<date>/<uuid>                                 S3 only: Textract scratch (see below)
 ```
 
-New installs are expected to set this explicitly (`fs` for a simple single-node Compose box, `s3` for Kubernetes).
+- **`<env>`** is `ENV`, written as a key segment: lowercase, `_` turned into `-`, and checked
+  against delta's rule (`^[a-z][a-z0-9-]{0,31}$`) at startup. The Marketplace AMI pins `ENV=prod`
+  (`deploy/ami/files/firstboot.sh`), so its keys start with `prod/`. The prefix lets dev and test
+  share a bucket or a disk; each Marketplace stack has its own bucket.
+- **Deleting a team, a document or a flow run is one prefix delete.** The store refuses any key
+  outside `<env>/` before any I/O, and a prefix delete must end with `/`.
+- **The keys stored in MongoDB don't change.** `docs.mongo_file_name`, `docs.pdf_file_name`, the OCR
+  key names and every `BinaryRef.storage_id` (`flow_blobs:<key>`, `flow_pins:<key>`) in `run_data`
+  and `pin_data` stay as they are. The store maps `(team, bucket, key)` to its key, so no stored
+  document is rewritten.
+- **`ad.flows.delete_flow_executions` keeps working** (resume handover, `inherited_file_runs`): a
+  run's prefix becomes `<env>/teams/<team>/flows/<execution_id>/`.
+- `textract/tmp/` stays outside `<env>/`, so the bucket's lifecycle rule for it never reaches stored
+  files.
 
----
+## The store
 
-## Deployment shapes
+New package `analytiq_data/blobstore/`, after delta's:
 
-Backend choice (`fs` vs `s3`) and orchestrator (Compose vs Kubernetes) are independent axes — pick per-deployment, not one-per-orchestrator. Each cell below uses that orchestrator's native volume primitive to get bytes to the disk.
+- **The interface:** `put`, `get`, `head`, `get_range`, `open_stream`, `delete`, `delete_prefix`,
+  and `native_location(key)`: `(bucket, key)` on S3, `None` on a local disk.
+- **Key helpers**, shared by both backends: `doc_key(team_id, doc_id, name)`,
+  `ocr_key(team_id, doc_id, part)`, `flow_key(team_id, key)`, `pin_key(team_id, flow_revid, …)`,
+  `team_prefix`, `flow_prefix`.
+- **`S3BlobStore(bucket, env)`:** encryption from `AWS_S3_SSE`; the AWS session and credentials in
+  `analytiq_data/aws/aws_client.py`; the bucket's region from `HeadBucket`, as today.
+- **`LocalBlobStore(root, env)`**, ported from delta's `local.py`:
+  - A key with an empty, `.` or `..` part, a backslash or a colon, or that resolves outside the root,
+    is refused.
+  - A write goes to a temporary file in the same folder, is flushed, then renamed into place, so a
+    reader never sees half a file. File I/O runs in threads.
+  - A delete removes the file or folder, then the folders left empty, up to `<root>/<env>/`.
+  - Every process that reads or writes files (the backend, the workers) must see the same root: one
+    host's disk under Compose, an NFS or SMB share, or a Kubernetes `ReadWriteMany` volume.
+  - Use XFS (or ext4 with enough inodes) for a large corpus: a document has up to N+2 OCR files.
+- **Downloads** keep going through the app's routes, as today, on both backends. Signed URLs (S3
+  presigned URLs, delta's app-signed links for a local disk, `links.py`) come with the first feature
+  that needs them, such as the PDF viewer's range requests (roadmap item 14).
 
-### Docker Compose
+`analytiq_data/mongodb/blob.py` stops being the blob API. It is kept only for the migration, which
+reads GridFS. The callers (`common/file.py`, `ocr/ocr.py`, `flows/engine.py`, `flows/items.py`,
+`flows/triggers/enqueue.py`, `flows/run_files.py`, `app/routes/flows.py`, `worker/worker.py`, about 20
+sites) move to the store and pass the team: every one of them already has it in scope (the document,
+the execution or the flow).
 
-- **`fs` backend (the straightforward choice for a single customer box with a local 28TB disk)** — bind-mount (or named volume backed by that disk) at the same path in `backend` and `queue-worker`:
+### No orphaned files
 
-  ```yaml
-  volumes:
-    - /mnt/customer-28tb-disk:/data/docrouter-blobs
-  ```
+MongoDB and the store can't be written in one transaction, so take delta's outbox:
 
-  Single host, single writer set — no RWX concern. Simplest, lowest-risk option, matches how the disk is physically attached.
+- **Before an upload**, record its key in `blob_outbox` (`{key, created_at}`). After the database row
+  that refers to it is written, delete the outbox entry. If the process dies in between, the sweeper
+  deletes the file later.
+- **Before a delete**, record the keys or prefixes to delete in `blob_outbox`, delete the database
+  rows, then the files. A failed delete stays in the outbox and is retried.
+- **The sweeper** runs in the worker's hourly cleanup (where `delete_flow_executions` already runs),
+  handling entries older than 15 minutes.
 
-- **`s3` backend** — add a `minio` service to `docker-compose.yml` with its own volume, point `BLOB_STORAGE_S3_ENDPOINT_URL` at it. Useful when the operator wants Compose to mirror a Kubernetes deployment's backend for testing, or already has an external S3-compatible target.
+## Textract
 
-### Kubernetes
+- **On S3:** Textract reads the document's PDF in place (`S3Object` from `native_location`), so the
+  upload to `textract/tmp/` and the delete after it go away for stored files. This is what delta
+  does. A flow's PDF is a flow file, also in S3 and read in place.
+- **On a local disk:** `native_location` is `None`, so Textract gets a scratch copy in
+  `AWS_S3_BUCKET_NAME` under `textract/tmp/`, deleted after the job, as today. Delta hides Textract on
+  a non-S3 store instead; keeping the scratch copy lets an on-prem install with AWS credentials still
+  use Textract.
+- **On a local disk without a bucket:** Textract is not offered. The OCR engine list hides it, a new
+  team's default OCR is the PDF's text, and a run that asks for Textract fails saying why.
+- The setup check (`aws/setup_check.py`) also tests a read and a delete under `<env>/` on S3.
 
-- **`fs` backend** — works the same way as Compose *if* the PVC is RWX (NFS/EFS/Longhorn/CephFS `storageClass`), because `replicaCount.backend: 2` plus in-process workers means 2+ pods need concurrent read/write access to the same bytes, and plain `ReadWriteOnce` local-disk PVs can't do that. If the customer's 28TB disk is already exported over NFS (or the cluster has an RWX-capable storage class pointed at it), this is a fully supported first-class option, not a fallback — same `FilesystemBlobStore` code as Compose, just mounted via a PVC instead of a bind mount.
-- **`s3` backend** — recommended default when there's no RWX storage available, since it sidesteps the shared-filesystem requirement entirely:
-  - **Self-hosted MinIO** — single-replica StatefulSet with a PVC bound to the 28TB disk (`ReadWriteOnce` is fine — only one MinIO pod touches the volume), exposed in-cluster as `minio.docrouter.svc.cluster.local:9000`. `S3BlobStore` points at it via `BLOB_STORAGE_S3_ENDPOINT_URL`. Add as an optional subchart/StatefulSet in `deploy/charts/doc-router`, gated behind `storage.backend: minio`.
-  - **Real S3** (or the customer's existing S3-compatible gateway) — same `S3BlobStore` code path, no MinIO needed, just credentials.
+## Moving files: `uv run blobstore`
 
-**Bottom line for the 28TB-disk customer specifically:** if that disk can be exported as NFS to the cluster, `fs` backend + RWX PVC is the simplest match for "just use my disk." If it can only be attached to one node as local block storage, MinIO-on-PV is the way to get it usable from 2+ backend replicas without standing up NFS.
+A versioned migration can't copy a large corpus: it blocks startup. And a background task would run
+unattended on every install. Instead, an operator runs commands, in two separate steps: copy, then
+(when satisfied) delete from the source.
 
-Helm changes needed (Phase 3): a `storage.backend` value (`s3-external` \| `minio` \| `filesystem`), conditional MinIO StatefulSet + PVC + Service template, conditional filesystem PVC template (documents the RWX `storageClass` requirement when `filesystem` is chosen), volumeMounts added to `backend/deployment.yaml` (and a worker Deployment, if/when one is split out of the combined backend — currently there isn't one in the Helm chart, unlike Compose).
+```
+uv run blobstore migrate --from gridfs|local|s3 --to local|s3
+                         [--from-root PATH] [--from-bucket NAME] [--to-root PATH] [--to-bucket NAME]
+                         [--dry-run] [--bucket files|ocr|flow_blobs|flow_pins] [--concurrency 4]
+uv run blobstore status  [--from …]
+uv run blobstore purge   [--from gridfs|local|s3] [--from-root PATH] [--from-bucket NAME]
+                         [--dry-run] [--orphans] [--yes]
+```
 
-### Filesystem backend at scale (does Docker/a 28TB volume actually work?)
+- **`migrate` takes both ends, and both are required:** `--from gridfs|local|s3` and
+  `--to local|s3`. Nothing is inferred from `BLOB_BACKEND`, so the command says in full what it copies
+  where. A local disk's path is `--from-root` / `--to-root` (default `LOCAL_BLOB_ROOT`), a bucket is
+  `--from-bucket` / `--to-bucket` (default `AWS_S3_BUCKET_NAME`). The two ends must be different
+  stores (different backends, or two local roots, or two buckets); the command prints both
+  identities (`s3://<bucket>/<env>/`, `local:<root>/<env>/`) before it starts.
+- All three read `MONGODB_URI`, `ENV` and the backend's settings from `.env`, as `uv run db` does
+  (`packages/python/devtasks/db.py`), or from the process environment, which wins. In a container
+  without the repository (Compose, the Marketplace AMI, Kubernetes), the same code runs as
+  `python -m analytiq_data.blobstore.cli <command>` inside the backend image, which sees the same
+  `LOCAL_BLOB_ROOT` volume as the app.
+- Every copy is recorded in `blob_migration` (`source`, `source_key`, `target`, `target_key`,
+  `size`, `sha256`, `copied_at`). Running a command again skips what is recorded, so each can be
+  stopped and restarted at any point.
 
-Yes — a bind mount or `local`-driver named volume is just the host filesystem mounted into the container; it bypasses the container's overlay/union filesystem entirely, so **Docker imposes no size ceiling**. The constraints that actually matter are at the host-filesystem level, not the container runtime:
+### `migrate --from gridfs --to local|s3`: GridFS to the store
 
-- **Filesystem choice**: prefer **XFS** over ext4 for this volume. ext4's inode count is fixed at `mkfs` time — with potentially tens of millions of small OCR text blobs (recall: up to N+2 blobs per document in the `ocr` bucket alone), it's possible to exhaust inodes long before exhausting space. XFS allocates inodes dynamically.
-- **Directory fanout**: don't write `{bucket}/{key}` flat — millions of files in one directory degrades lookup performance on most filesystems. Use the sharded layout noted above (`{bucket}/{shard}/{key}`).
-- **Backup practicality**: full-copy backup of 28TB is impractical; plan for filesystem snapshots or incremental (rsync-style) backup. This is separate from `backup_db.py`, which only backs up Mongo.
-- **Docker Desktop note (not applicable to this customer's Linux server deployment, but worth stating explicitly)**: Docker Desktop's VM-disk-size limit only applies to *named volumes* stored inside the Desktop VM's virtual disk. A bind mount of a host path passes straight through to the host filesystem and isn't subject to that limit. Since production here is Docker Engine on a Linux box, this doesn't apply at all.
+`--to` should be the store the app is configured with, since the app already writes new files there;
+the command says so when it differs.
 
----
+- **For each file** in the four GridFS buckets, oldest first:
+  1. Find its team: `files` through `docs` (`mongo_file_name` or `pdf_file_name`); `ocr` through the
+     document id in the key; `flow_blobs` through `flow_executions`; `flow_pins` through
+     `flow_revisions` and `flows`.
+  2. Write it to its key with its metadata. On S3 the upload carries its SHA-256
+     (`ChecksumSHA256`, which S3 checks on arrival).
+  3. Read the size and SHA-256 back from the store and compare them with the GridFS file.
+  4. Record the copy.
+- **GridFS is not touched.** No file is deleted and no collection dropped. A file written to GridFS
+  after a run (by an older release still running somewhere) is copied by the next run.
+- **A file no row refers to** (an orphan, such as a document's file left by a failed delete) has no
+  team, so no key. It is listed and not copied.
+- **A mismatch** is retried, then reported and not recorded. The command exits non-zero while any
+  file is uncopied, saying how many and why.
+- **`--dry-run`** lists what would be copied, by bucket, with counts, bytes and orphans.
+- **The app keeps running.** From the release that ships the store, the app writes only to the store
+  and reads it first, falling back to GridFS for a file not yet copied. So it works before
+  `migrate`, between `migrate` and `purge`, and after. Once GridFS has been purged, the fallback is
+  skipped; a later release removes it.
 
-## Migration (existing GridFS data → new backend)
+### `migrate --from local|s3 --to s3|local`: from one store to another
 
-Cannot be a normal blocking versioned migration (`migrate.py`/pre-install Helm hook) at 28TB scale — that path holds a lock and blocks deploys. Instead:
+The layout is the same on both backends, so no team lookup is needed: every file under the source's
+`<env>/` is copied to the same key in the target. The same works between two buckets or two local
+roots, to move an install's files without changing backend. `textract/tmp/` is not copied.
 
-### Phase 2a — Offline/online backfill tool
+- **For each file** under `<env>/`: copy it (streamed), compare size and SHA-256 of source and
+  target, and record it. A mismatch is retried, then reported and not recorded.
+- **The source is not touched,** so the app keeps running on it while the copy runs.
+- **Switching over:**
+  1. Run `migrate --from <old> --to <new>`, while the app keeps running on the old store, as often as
+     needed. Each run copies only what is new.
+  2. Stop the app and the workers, so no file is written during the last pass.
+  3. Run `migrate --from <old> --to <new>` once more. It copies what was written since the last run
+     and exits zero only when every file under the source's `<env>/` is copied and verified; with any
+     file left, it says which. Don't go on until it exits zero.
+  4. Change `.env` (or the Compose file, or the Helm values) to the new backend, and start the app.
+     Pending entries in `blob_outbox` carry over: their keys are the same in the new store.
+- **Downtime** is steps 2 to 4: the last pass copies only what was written since the previous run.
+- **`--dry-run`** lists what would be copied, with counts and bytes, and checks that both stores can
+  be reached.
 
-New script, same pattern as `analytiq_data/migrations/backup_db.py`: `migrate_blobs.py --bucket ocr --backend s3 ...`
+### `status`
 
-- Iterate `{bucket}.files` (source of truth for what exists), stream each blob out via the existing `GridFSBlobStore.get`, write it via the target backend's `.save`, insert the `blob_meta` row.
-- **Resumable**: skip any `(bucket, key)` that already has a `blob_meta` row for the target backend — safe to stop/restart.
-- Does not touch or delete GridFS originals — this is a copy, not a move, until Phase 5.
-- Verify byte-for-byte parity (`size_bytes` + optional sha256) between source and destination as it goes; log/report any mismatch instead of silently continuing.
+Per source: files in it, copied, not copied (with why), orphans (GridFS only), and whether the
+source has been purged.
 
-### Phase 2b — Dual-read fallback (the actual cutover mechanism)
+### `purge`: delete from the source, separately
 
-`get_blob_async` on the new backend checks `blob_meta` first; if no row exists yet for that key, falls back to a direct GridFS read (old code path, kept around unmodified). `save_blob_async` always writes to the new backend once cutover flag is flipped. This means:
+- **Deletes only what is verified in the target.** For each source file recorded in
+  `blob_migration`, it checks the target's copy again (size and SHA-256 against the record: S3's
+  `ChecksumSHA256` from `HeadObject`, or the file hashed on a local disk) and deletes the source file
+  only when they match. A file not copied, or whose copy is missing or different, is left and
+  reported.
+- **Not the store in use:** it refuses a source that is the store the app is configured with
+  (`BLOB_BACKEND` and its settings), so run it after the settings point at the new store.
+- **Orphans** (GridFS only) are left unless `--orphans` is given, after the list from `migrate` has
+  been checked.
+- **Asks first:** it prints what it will delete (counts and bytes per bucket) and asks for
+  confirmation, unless `--yes`. `--dry-run` only prints. It suggests `uv run db backup` first when it
+  finds no recent backup in `backups/`.
+- **GridFS:** when all four buckets are empty, it drops their `.files` and `.chunks` collections and
+  records that GridFS is gone. This is the step that shrinks MongoDB.
+- **A local disk:** files are deleted, then the empty folders up to `<root>/<env>/`. **S3:** objects
+  under `<env>/` are deleted; the bucket itself is left.
+- Like `migrate`, it can be stopped and run again.
 
-- New uploads immediately land on the new backend.
-- Old, not-yet-backfilled documents keep reading correctly from GridFS in the background.
-- The backfill tool can run at whatever pace is safe for a 28TB corpus, with zero read-path downtime.
+### Upgrading an install
 
-### Phase 2c — Cleanup migration (Phase 5)
+The release notes and `INSTALL.*` say to choose the backend (S3 unless there is no bucket), run
+`migrate` after upgrading, and `purge` once the install has run on the store for a while. For the
+Marketplace AMI, `deploy/ami/README.md` gives the `docker compose exec` lines. Until `migrate` runs,
+everything works through the GridFS fallback; until `purge` runs, MongoDB stays large.
 
-Once the backfill reports 100% coverage (row count in `blob_meta` matches `{bucket}.files` count, per bucket) and a retention window has passed (e.g. 2 weeks, with a `backup_db.py`/mongodump snapshot taken beforehand as a safety net), add one final versioned migration following the `AddGridFSFilesBucketIndexes` precedent: drop `{bucket}.files` and `{bucket}.chunks` for all four buckets. This is the step that actually reclaims Mongo disk space — everything before it is additive/safe.
+## Backups
 
----
+After the cutover, `uv run db backup` holds the database without the files, and a restore needs the
+files too:
+
+- **S3:** document turning on S3 versioning for the bucket (or AWS Backup). The CloudFormation stack
+  already keeps the bucket when the stack is deleted (`Retain`).
+- **Local disk:** back up `LOCAL_BLOB_ROOT` with the database: file system snapshots, or an
+  incremental copy (rsync). A full copy of a large corpus is impractical.
+- `uv run db restore` warns when the dump predates the cutover.
+
+## Deployment
+
+- **Compose:** with `local`, one volume (a bind mount of the host's disk, or a named volume) mounted
+  at `LOCAL_BLOB_ROOT` in both the backend and the queue worker. With `s3`, nothing new.
+- **Helm:** `storage.backend: s3|local`. With `local`, a `ReadWriteMany` PVC (NFS, EFS, CephFS,
+  Longhorn) mounted in the backend pods; the chart refuses `local` without a storage class that
+  supports it, since `replicaCount.backend` is 2 and workers run inside the backend pods.
+- **Marketplace AMI:** `s3` only (the stack's bucket); nothing changes in the template beyond the IAM
+  policy below.
+- **IAM for `s3`:** `s3:GetObject`, `PutObject`, `DeleteObject` and `ListBucket` on `<env>/*`, plus
+  the existing `textract/tmp/*`.
+
+## Tests
+
+As delta's (`tests/conftest.py`, `test_blobstore_contract.py`):
+
+- **Isolation (autouse):** clear `AWS_*` credentials, `AWS_S3_*`, `BLOB_*`, `LOCAL_BLOB_ROOT` and
+  `ENV` overrides from the developer's shell and `.env`, and set dummy credentials. A test run can
+  never reach the real bucket or disk.
+- **moto:** a new dev dependency. Our S3 client is async (aiobotocore), which moto's in-process mock
+  does not intercept reliably, so tests use `ThreadedMotoServer` and point the store at it. That needs
+  an internal `S3_ENDPOINT_URL` setting for tests; it is not offered to users.
+- **Every API test runs on moto by default,** through the same fixture, so the roughly 2,000 tests
+  that upload documents need no change. An `api_local` fixture runs the app on a local store under
+  `tmp_path`, for a set of tests that cover uploads, OCR, flow files, deletes and the migration.
+- **Contract tests, run on both backends:** put, get, replace, missing keys, ranges, streaming,
+  prefix delete, keys outside `<env>/` refused. Local only: paths outside the root refused, atomic
+  writes, empty folders removed.
+- **`migrate --from gridfs --to local|s3` tests:** `--from` and `--to` both required; a GridFS corpus copied with teams resolved
+  and GridFS left unchanged; a run stopped in the middle and run again copies nothing twice; a file
+  added to GridFS later is copied by the next run; a mismatch is not recorded and exits non-zero;
+  orphans listed and not copied; `--dry-run` changes nothing; the GridFS fallback reads a file not
+  yet copied.
+- **`migrate --from local|s3 --to s3|local` tests:** the same store at both ends refused; local to S3, S3 to local and bucket to bucket, every file under `<env>/` copied
+  to the same key, `textract/tmp/` skipped; a rerun copies only new files; the last pass exits non-zero
+  while any file is unverified; the app then starts on the new store with every document readable.
+- **`purge` tests:** deletes only files recorded and verified in the target; leaves a file whose copy
+  is missing or different; refuses the store the app is configured with;
+  leaves orphans unless `--orphans`; asks before deleting unless `--yes`; drops the GridFS
+  collections only when all four buckets are empty; removes empty folders on a local disk.
+- **Textract on a local disk:** the scratch copy is made and deleted; without a bucket, Textract is
+  hidden and a run asking for it fails with the reason.
+- **Outbox tests:** a crash between upload and row leaves a file the sweeper deletes; a failed delete
+  is retried.
 
 ## Phases
 
-1. **Phase 0 — Abstraction, no behavior change.** `BlobStore` protocol, `GridFSBlobStore` wrapping today's code verbatim, `blob_meta` collection schema defined (unused), `BLOB_STORAGE_BACKEND` config defaulting to `gridfs`. Ship this alone first; it's a refactor with an identical test surface.
-2. **Phase 1 — New backends.** `FilesystemBlobStore`, `S3BlobStore`, unit tests (round-trip save/get/delete/delete_by_prefix per backend), wire `fs` backend into Compose for local/dev testing.
-3. **Phase 2 — Backfill + dual-read.** `migrate_blobs.py`, dual-read fallback in `get_blob_async`, parity verification, run against a staging copy first.
-4. **Phase 3 — Deployment wiring.** Helm `storage.backend` value + MinIO/filesystem PVC templates, Compose volume docs, update `on_prem_installation_architecture.md` to reflect real S3 usage.
-5. **Phase 4 — Cutover.** New installs default to `s3`/`minio`; existing installs run backfill in production, verify coverage, flip `BLOB_STORAGE_BACKEND`, monitor error rates and latency.
-6. **Phase 5 — Cleanup migration.** Drop legacy `{bucket}.files`/`{bucket}.chunks` collections once coverage + retention window are confirmed.
+1. **The store, unused:** `analytiq_data/blobstore/` with both backends, key helpers, the `ENV`
+   check, the startup log of the store and the setup check, test isolation and moto, contract tests on both backends.
+2. **Cutover:** callers move to the store with the team; writes go to the store; reads fall back to
+   GridFS; the outbox and the sweeper; the bucket setting removed from System > AWS and the API (a
+   migration unsets `cloud_config.s3_bucket_name`).
+3. **Textract:** in place on S3; the scratch copy, or Textract hidden, on a local disk.
+4. **`uv run blobstore migrate|status|purge`,** with `--from` and `--to` (both required), the
+   Compose and Helm wiring for `local`, and the upgrade instructions.
+5. **A later release:** the GridFS fallback and `analytiq_data/mongodb/blob.py` removed.
 
----
+Phases 1 to 4 ship in one release.
 
-## Test plan
+## Also to update
 
-| Test | Assert |
-|---|---|
-| Backend round-trip (fs, s3, gridfs) | save → get → delete → get returns `None`, for each backend independently |
-| `delete_by_prefix` | matches today's `flow_blobs`/`flow_pins` prefix-delete semantics on new backends |
-| Dual-read fallback | key present only in GridFS still reads correctly through new backend's `get` |
-| Backfill resumability | interrupt mid-run, restart, verify no duplicate work and full coverage |
-| Backfill parity | byte-for-byte (size + hash) match between source GridFS blob and migrated blob |
-| Coverage check | `blob_meta` row count == `{bucket}.files` row count per bucket before Phase 5 runs |
-| Compose smoke test | upload → OCR → download round-trip with `fs` backend and a real bind mount |
-| Kubernetes smoke test | same round-trip against MinIO-backed `s3` backend with `replicaCount.backend: 2` |
-| Team isolation | unchanged — bucket/key namespacing carries over identically to new backends |
-
----
+- [flow_ocr_cache_plan.md](flow_ocr_cache_plan.md): store its cache under
+  `<env>/teams/<team>/docs/<doc_id>/…` instead of a new GridFS bucket.
+- [on_prem_installation_architecture.md](on_prem_installation_architecture.md): document files are in
+  S3 or on the install's disk; Textract on a local disk needs a bucket for its scratch copies.
+- `INSTALL.*`, `deploy/README.md`, `.env.example.*` and the Helm values: `BLOB_BACKEND`,
+  `LOCAL_BLOB_ROOT`, and the IAM policy for `s3`.
+- The website (`../docrouter.github.io`): where documents are stored, in the install and security
+  pages. The release notes: choosing the backend, running `uv run blobstore migrate` after upgrading
+  and `purge` later, moving between backends, backups.
 
 ## Open questions
 
-1. **Is the customer's 28TB disk a single node's local disk, or exportable as NFS?** If it's NFS-exportable (or the cluster already has an RWX storage class), `fs` backend + RWX PVC is the simplest match in Kubernetes too. If it's node-local block storage only, MinIO-on-PV is the path that works without standing up NFS. Compose is unaffected either way (single host, bind mount just works).
-2. **Backend granularity** — v1 is one global backend. If a customer later needs per-team region pinning (e.g. data residency), that's a `blob_meta`/config extension, not a redesign, since `backend` is already a per-row field.
-3. **Should Textract's ephemeral S3 scratch path (`aws/textract.py`) be unified onto `S3BlobStore`'s session/config?** Out of scope per Non-goals above, but worth revisiting once `S3BlobStore` exists, since it would consolidate two separate S3 client setups into one.
-
----
-
-## Summary
-
-All blob I/O already funnels through one module (`analytiq_data/mongodb/blob.py`), which makes this a contained refactor: introduce a `BlobStore` protocol behind it, add `Filesystem` and `S3` implementations, and migrate existing GridFS data via a resumable backfill tool with a dual-read fallback — no caller in the codebase needs to change. Backend choice (filesystem or S3-compatible) is independent of orchestrator: Docker Compose can bind-mount local disk directly or point at a MinIO container; Kubernetes can mount an RWX PVC onto that same filesystem backend or use MinIO/real S3 when only node-local block storage is available (needed because `replicaCount.backend: 2` means multiple pods share the data). A 28TB volume is not a Docker limitation — bind mounts bypass the container filesystem entirely — but does call for XFS (dynamic inodes) and a sharded key layout instead of a flat directory. A final cleanup migration drops the legacy GridFS collections once the backfill is verified complete, which is the step that actually shrinks Mongo's own storage footprint.
+- **How long to keep the GridFS fallback** before phase 5: one release, or until installs report
+  the move complete. An install that never runs the command keeps needing it.
+- **An S3-compatible store (MinIO)?** The S3 store could take an endpoint URL, but Textract can't read
+  from one; with the local backend available, it isn't needed now.
