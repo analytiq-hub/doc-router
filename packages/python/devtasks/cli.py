@@ -136,13 +136,18 @@ def _tests_ui(debug: bool) -> int:
 def _tests_aws_cfn(ami: str, region: str, kms: bool) -> int:
     script = AMI_DIR / "test" / "cfn-test.sh"
     up = [script, "up", ami, region] + (["--kms"] if kms else [])
-    status = run("tests", up, check=False)
-    if status == 0:
-        status = run("tests", [script, "check"], check=False)
-    if status == 0:
-        status = run("tests", [script, "update"], check=False)
-    down = run("tests", [script, "down"], check=False)  # always, so nothing is left running
-    return status or down
+    status = 1
+    try:
+        status = run("tests", up, check=False)
+        if status == 0:
+            status = run("tests", [script, "check"], check=False)
+        if status == 0:
+            status = run("tests", [script, "update"], check=False)
+    finally:  # always, also after a failure or Ctrl-C, so nothing is left running
+        if (AMI_DIR / "dist" / "cfn-test" / "state").exists():
+            down = run("tests", [script, "down"], check=False)
+            status = status or down
+    return status
 
 
 def tests_main(argv: list[str] | None = None) -> None:

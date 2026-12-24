@@ -58,6 +58,7 @@ cmd_up() {
   aws sts get-caller-identity --query Account --output text
   MYIP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
   STACK="$NAME-$(date +%Y%m%d%H%M%S)"; KEY=$STACK; KMS=""
+  save  # from here on, down removes whatever was created, even if up stops partway
   aws ec2 create-key-pair --key-name "$KEY" --key-type ed25519 --query KeyMaterial --output text > "$S/key.pem"
   chmod 600 "$S/key.pem"
   if [ "$USE_KMS" = 1 ]; then
@@ -183,11 +184,31 @@ cmd_down() {
   IID=$(output InstanceId 2>/dev/null || true); BUCKET=$(output BucketName 2>/dev/null || true)
   aws cloudformation update-termination-protection --stack-name "$STACK" --no-enable-termination-protection >/dev/null || true
   [ -n "$IID" ] && [ "$IID" != None ] && aws ec2 modify-instance-attribute --instance-id "$IID" --no-disable-api-termination || true
-  [ -n "$BUCKET" ] && [ "$BUCKET" != None ] && aws s3 rm "s3://$BUCKET" --recursive --quiet || true
-  aws cloudformation delete-stack --stack-name "$STACK"
-  echo "deleting $STACK..."; aws cloudformation wait stack-delete-complete --stack-name "$STACK"
-  aws ec2 delete-key-pair --key-name "$KEY"
-  [ -n "$KMS" ] && aws kms schedule-key-deletion --key-id "$KMS" --pending-window-in-days 7 >/dev/null && echo "KMS key scheduled for deletion"
+  # Every step runs even if one fails; the state is kept (so down can run again) unless all succeeded.
+  # The instance may still write to the bucket until it is terminated, which stops the bucket's delete:
+  # then the bucket is emptied again and the delete retried.
+  local left=0 try
+  for try in 1 2 3; do
+    [ -n "$BUCKET" ] && [ "$BUCKET" != None ] && aws s3 rm "s3://$BUCKET" --recursive --quiet || true
+    aws cloudformation delete-stack --stack-name "$STACK" || true
+    echo "deleting $STACK..."
+    aws cloudformation wait stack-delete-complete --stack-name "$STACK" 2>/dev/null && break
+    echo "the stack was not deleted (attempt $try); emptying the bucket again" >&2
+    [ "$try" = 3 ] && left=1
+  done
+  aws ec2 delete-key-pair --key-name "$KEY" >/dev/null || left=1
+  # The KMS key only once the stack (whose disk and bucket use it) is gone; already pending is done.
+  if [ -n "$KMS" ] && [ "$left" = 0 ]; then
+    if [ "$(aws kms describe-key --key-id "$KMS" --query KeyMetadata.KeyState --output text 2>/dev/null)" = PendingDeletion ]; then
+      echo "KMS key already scheduled for deletion"
+    else
+      aws kms schedule-key-deletion --key-id "$KMS" --pending-window-in-days 7 >/dev/null && echo "KMS key scheduled for deletion" || left=1
+    fi
+  fi
+  if [ "$left" = 1 ]; then
+    echo "not everything was removed (see above); run: $0 down" >&2
+    exit 1
+  fi
   mv "$S" "$S.removed-$(date +%Y%m%d%H%M%S)"
   echo "test stack removed"
 }
