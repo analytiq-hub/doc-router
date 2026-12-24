@@ -116,7 +116,12 @@ cmd_check() {
   rsh "sudo docker exec -w /app/packages/python docrouter-backend-1 python3 -c '
 import asyncio, json
 import analytiq_data as ad
-r = asyncio.run(ad.aws.run_setup_check(ad.common.get_analytiq_client(), save=False))
+async def main():
+    try:
+        return await ad.aws.run_setup_check(ad.common.get_analytiq_client(), save=False)
+    finally:
+        await ad.blobstore.close_clients()  # the shared S3 client: no unclosed-session noise at exit
+r = asyncio.run(main())
 for c in r[\"checks\"]:
     print(c[\"status\"], c[\"name\"], \"-\", c[\"detail\"])
 '" > "$S/setup-check.txt" 2>&1 || true
